@@ -36,3 +36,11 @@ The [memory policy](docs/MEMORY-POLICY.md) keeps current status separate from hi
 ## Drop-in setup
 
 Open your project in any compatible AI development assistant and say: **Initialize the Agentic Team Blueprint for this project.** See [Onboarding](docs/ONBOARDING.md) and [Synchronization](docs/SYNCHRONIZATION.md). Native Claude and Codex adapters are generated from canonical roles and skills. No mandatory API key or model.
+
+## Three core capabilities
+
+- **Team Builder:** Initialize a new project's engineering team.
+- **Team Auditor:** Evaluate an existing project's agents, skills, hooks, memory and instructions against actual code.
+- **Team Modernizer:** Propose and, only after approval, migrate existing configurations without blindly replacing useful work.
+
+Existing-project adoption requires the [read-only audit and migration gate](docs/EXISTING-PROJECT-AUDIT.md).

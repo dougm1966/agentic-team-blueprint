@@ -2,17 +2,19 @@
 
 ## Current condition
 
-- Canonical team roles, skills, generated Claude/Codex templates and synchronization tooling exist.
-- Drop-in conversational onboarding and memory lifecycle rules are documented.
+- Canonical roles, skills, generated Claude/Codex templates and synchronization tooling exist.
+- Drop-in onboarding includes mandatory existing-project audit and approval-gated modernization.
+- Memory lifecycle rules and read-only size checks are documented.
 - Routing and models remain UNSET.
 
 ## Blockers
 
-- Python fixture execution and native runtime/installed-project compatibility still require verification.
+- Python fixture execution, native runtime and installed-project compatibility remain unverified.
+- Existing-project audit and migration have not been exercised on a target project.
 - Distribution license remains unresolved.
 
 ## Next action
 
-- Review the updated Blueprint and separately authorize validation.
+- Review updated Blueprint and separately authorize isolated validation.
 
 See [knowledge index](KNOWLEDGE-INDEX.md) and [active checklist](EXECUTION-CHECKLIST.md).

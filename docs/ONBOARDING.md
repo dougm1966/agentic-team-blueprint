@@ -7,12 +7,13 @@ Copy this Blueprint into a separate folder inside your project, or provide its r
 ## Assistant setup procedure
 
 1. Identify the target project root, Git state, existing instructions, tools, native authentication and documentation. Do not mistake the Blueprint folder for the project root.
-2. Ask only for unresolved essentials: project goal, active lead, available models, budget, permissions, data policy and verification expectations.
-3. Propose exact file additions and merges; reconcile conflicts with the owner. Never overwrite existing instructions, install dependencies or change global settings without approval.
-4. After approval, adopt the canonical rules, roles, skills, relevant adapters and memory controls. Initialize fresh snapshots, not Blueprint development history. Preserve existing project history.
-5. Reuse existing desktop or CLI authentication. No mandatory API key, provider, subscription or terminal wizard. If direct API integration is chosen, explain secure environment or credential-manager setup; never request keys in chat or commit them.
-6. Verify installed role loading and supported models; keep routing UNSET until owner-approved and verified. Check synchronization and memory. If Python is unavailable, document manual comparisons and mark automated gates pending; do not install Python without permission.
-7. Report configured, verified and unavailable capabilities. Propose a harmless pilot for separate approval; do not automatically start it.
+2. Classify the target as new or existing. For existing or uncertain projects, complete the mandatory [existing-project audit](EXISTING-PROJECT-AUDIT.md) and present its migration report before proposing team changes. Do not activate the new team during discovery.
+3. Ask only for unresolved essentials: project goal, active lead, available models, budget, permissions, data policy and verification expectations.
+4. Propose exact file additions and merges; reconcile conflicts with the owner. Never overwrite existing instructions, install dependencies or change global settings without approval.
+5. After approval, adopt the canonical rules, roles, skills, relevant adapters and memory controls. Initialize fresh snapshots, not Blueprint development history. Preserve existing project history.
+6. Reuse existing desktop or CLI authentication. No mandatory API key, provider, subscription or terminal wizard. If direct API integration is chosen, explain secure environment or credential-manager setup; never request keys in chat or commit them.
+7. Verify installed role loading and supported models; keep routing UNSET until owner-approved and verified. Check synchronization and memory. If Python is unavailable, document manual comparisons and mark automated gates pending; do not install Python without permission.
+8. Report configured, verified and unavailable capabilities. Propose a harmless pilot for separate approval; do not automatically start it.
 
 ## Other platforms
 

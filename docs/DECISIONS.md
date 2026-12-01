@@ -16,3 +16,8 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 
 - Owner approved canonical roles and skills, generated adapters, synchronization and format checks, mandatory gate and extensibility.
 - Drop-in conversational onboarding is preferred; no mandatory wizard, terminal or API keys. Native runtime compatibility remains pending.
+
+## Existing-project onboarding
+
+- Owner approved mandatory read-only audit and evidence-based migration for existing or uncertain projects as a core feature.
+- Preserve useful agents, skills, application behavior and history; compare against actual source before recommending changes. Exact migration scope requires separate owner approval.
