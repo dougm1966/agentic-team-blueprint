@@ -12,7 +12,7 @@ Copy this Blueprint into a separate folder inside your project, or provide its r
 4. Propose exact file additions and merges; reconcile conflicts with the owner. Never overwrite existing instructions, install dependencies or change global settings without approval.
 5. After approval, adopt the canonical rules, roles, skills, relevant adapters and memory controls. Initialize fresh snapshots, not Blueprint development history. Preserve existing project history.
 6. Reuse existing desktop or CLI authentication. No mandatory API key, provider, subscription or terminal wizard. If direct API integration is chosen, explain secure environment or credential-manager setup; never request keys in chat or commit them.
-7. Verify installed role loading and supported models; keep routing UNSET until owner-approved and verified. Check synchronization and memory. If Python is unavailable, document manual comparisons and mark automated gates pending; do not install Python without permission.
+7. Verify installed role loading and supported models; keep routing UNSET until owner-approved and verified. Check synchronization, memory, installed-file integrity and actual host permission boundaries as specified in [Installed checks](INSTALLED-CHECK.md). Adopt the approved manifest with the project. If Python is unavailable, document manual comparisons and mark automated gates pending; do not install Python without permission.
 8. Report configured, verified and unavailable capabilities. Propose a harmless pilot for separate approval; do not automatically start it.
 
 ## Other platforms

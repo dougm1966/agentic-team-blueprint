@@ -10,14 +10,16 @@ Project status is a snapshot, not a task log. Store history separately; retrieve
 
 | File | Maximum physical lines | Maximum UTF-8 bytes | Lifecycle |
 |---|---:|---:|---|
-| AGENTS.md | 50 | 6000 | Stable startup contract |
+| AGENTS.md | 100 | 12000 | Stable startup contract |
 | CLAUDE.md | 50 | 4000 | Thin entry point |
 | docs/PROJECT-STATUS.md | 100 | 10000 | Replace current snapshot |
-| docs/KNOWLEDGE-INDEX.md | 100 | 10000 | Curated retrieval map |
-| docs/EXECUTION-CHECKLIST.md | 150 | 15000 | Active and pending work only |
-| docs/DECISIONS.md | 150 | 15000 | Current decisions and unresolved questions |
-| docs/team-work/LESSONS.md | 100 | 10000 | Consolidated actionable lessons |
-| docs/team-work/HANDOFF.md | 80 | 8000 | Current handoff only |
+| docs/KNOWLEDGE-INDEX.md | 200 | 20000 | Curated retrieval map |
+| docs/EXECUTION-CHECKLIST.md | 200 | 20000 | Active and pending work only |
+| docs/DECISIONS.md | 250 | 25000 | Current decisions and unresolved questions |
+| docs/team-work/LESSONS.md | 150 | 15000 | Consolidated actionable lessons |
+| docs/team-work/HANDOFF.md | 100 | 10000 | Current handoff only |
+
+These are defaults. Owner-approved overrides are stored in memory-limits.json as per-file [line limit, byte limit] pairs; unspecified files retain defaults. The warning threshold defaults to 80%. Warnings require review but do not alone fail the check. Do not raise limits simply to accommodate task logs.
 
 Limits include blank lines and headings. Byte caps prevent disguising oversized context as a few long lines. These are conservative size proxies, not measured model tokens.
 

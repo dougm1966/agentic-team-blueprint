@@ -15,15 +15,16 @@
 Edit canonical sources, never shared instructions in generated copies. From the Blueprint root with Python 3.11+:
 
 - `python scripts/sync-team.py` — read-only drift and format check.
+- `python scripts/sync-team.py --preview` — show drift without modifying files.
 - `python scripts/sync-team.py --write` — regenerate managed templates only when approved.
 - `python scripts/check-memory.py` — memory check.
 - `python -m unittest discover -s tests -v` — fixture tests.
 
-The checker compares generated templates byte-for-byte, detects missing and unexpected files, checks role schema and parses generated TOML. Claude frontmatter is generated using constrained fields. Native runtime acceptance is a separate test.
+The checker compares generated templates after normalizing Windows CRLF line endings, detects missing and unexpected files, checks role schema and parses generated TOML. Claude frontmatter is generated using constrained fields. Native runtime acceptance is a separate test.
 
 ## Mandatory completion gate
 
-Before completing a change to team instructions, roles, skills or adapters, review canonical rules for contradictions, regenerate approved templates, run both checks and relevant tests, and independently compare adopted project copies against canonical intent and approved model settings. Report failures or unavailable checks; do not claim the gate passed. Generated template parity alone does not establish installed-project parity. Natural-language contradictions require independent judgment.
+Before completing a change to team instructions, roles, skills or adapters, review canonical rules for contradictions, regenerate approved templates, run both checks and relevant tests, and independently compare adopted project copies against canonical intent and approved model settings. Report failures or unavailable checks; do not claim the gate passed. Generated template parity alone does not establish installed-project parity. Use the [installed-project check](INSTALLED-CHECK.md) with the owner-approved manifest; review unlisted files and native runtime separately. Natural-language contradictions require independent judgment.
 
 ## Extensibility
 

@@ -40,5 +40,10 @@ class SyncTests(unittest.TestCase):
     def test_repository(self):
         self.assertEqual(MOD.check(ROOT, MOD.expected(ROOT)), [])
 
+    def test_windows_line_endings(self):
+        p = self.root / "templates/claude/agents/team-manager.md"
+        p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n"))
+        self.assertEqual(MOD.check(self.root, self.files), [])
+
 if __name__ == "__main__":
     unittest.main()

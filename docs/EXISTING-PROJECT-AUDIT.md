@@ -59,7 +59,7 @@ Every item gets an evidence-backed recommendation, rationale, risk, dependencies
 
 Use [Audit and migration report template](team-work/AUDIT-MIGRATION-TEMPLATE.md). Present findings before writing anything to the target project. If report persistence is authorized, save under the approved task record, not PROJECT-STATUS.md.
 
-Plan must include:
+Prepare an exact-path [migration manifest](team-work/MIGRATION-MANIFEST-TEMPLATE.md) with baseline and expected hashes before approval. Plan must include:
 
 - Current baseline and observed capabilities.
 - Recommended target role/skill mapping and platform adapters.
@@ -80,7 +80,7 @@ Do not equate approval to investigate with approval to migrate. Obtain explicit 
 - Archive obsolete configurations only after validating their recoverability and ensuring they will not be loaded accidentally.
 - Migrate current-state memory without discarding decisions, evidence or unresolved work. Keep historical details outside startup snapshots.
 - Reconcile exact model availability and permissions; keep dispatch blocked until owner-approved routing and required verification.
-- Run relevant synchronization, memory, compatibility and application checks. Use independent reviewers to verify the actual diff, preserved behavior, approved scope and recovery plan.
+- Run relevant synchronization, memory, [installed-file integrity and permission checks](INSTALLED-CHECK.md), compatibility and application checks. Use independent reviewers to verify the actual diff, preserved behavior, approved scope and recovery plan.
 
 ## 7. Acceptance gate
 

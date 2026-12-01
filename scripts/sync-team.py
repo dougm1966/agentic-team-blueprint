@@ -49,11 +49,16 @@ def expected(root):
             result[f"templates/{platform}/skills/{p.parent.name}/SKILL.md"] = p.read_bytes()
     return result
 
+def normalized(data):
+    return data.replace(b'\r\n', b'\n')
+
 def check(root, files):
     errors = []
     for rel, data in files.items():
         p = root / rel
-        if not p.is_file() or p.read_bytes() != data:
+        if any(q.is_symlink() for q in [p, *p.parents] if root in q.parents):
+            errors.append(f"Symlink in managed path: {rel}")
+        elif not p.is_file() or normalized(p.read_bytes()) != normalized(data):
             errors.append(f"Missing or drifted: {rel}")
     for platform in ADAPTERS:
         for sub in ("agents", "skills"):
@@ -65,11 +70,18 @@ def check(root, files):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
-    parser.add_argument("--write", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true")
+    mode.add_argument("--preview", action="store_true")
     args = parser.parse_args()
     root = args.root.resolve()
     try:
         files = expected(root)
+        if args.preview:
+            for item in check(root, files):
+                print(item)
+            print("Preview only; no files changed.")
+            return 0
         if args.write:
             for rel in files:
                 p = root / rel
@@ -77,6 +89,8 @@ def main():
                     raise ValueError(f"Symlink in managed path: {rel}")
             for rel, data in files.items():
                 p = root / rel
+                if p.is_file() and normalized(p.read_bytes()) == normalized(data):
+                    continue
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_bytes(data)
         errors = check(root, files)

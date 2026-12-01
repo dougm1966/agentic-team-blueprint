@@ -5,3 +5,5 @@
 /private/
 /scratch/
 *.log
+__pycache__/
+*.pyc

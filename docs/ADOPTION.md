@@ -21,3 +21,7 @@
 ## Drop-in setup
 
 Follow [Onboarding](ONBOARDING.md) and [Synchronization](SYNCHRONIZATION.md). Adopt canonical sources and checks together with adapters. No required API keys or wizard.
+
+## Installed configuration
+
+Adopt memory-limits.json, scripts/check-installed.py and its tests along with the existing checks. Follow [installed checks](INSTALLED-CHECK.md) and preserve the owner-approved manifest. Verify effective instruction precedence and permission restrictions in each actual host before dispatch.
