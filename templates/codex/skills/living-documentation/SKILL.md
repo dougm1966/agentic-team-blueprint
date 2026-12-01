@@ -1,0 +1,6 @@
+---
+name: living-documentation
+description: Reusable living-documentation guidance for an authorized task.
+---
+Maintain canonical policy, architecture, decisions, checklist and evidence; avoid redundant documents. Preserve dated historical evidence. Record revision, truth label, handoff and next action.
+Canonical authority: AGENTS.md and docs/team-work/README.md in the adopted project.
