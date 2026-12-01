@@ -1,5 +1,7 @@
 # Validation plan
+
 Status: not executed. Static file presence is not runtime verification.
+
 - Parse all role definitions; verify five matching role names, platform-specific fields, valid approved model IDs (once configured), shared skill parity and canonical links. Ensure no unresolved placeholders at dispatch.
 - In isolated scratch repository, verify no lead when UNSET; confirm only owner changes routing, workers see bounded brief, and unauthorized write is denied by actual host permissions.
 - Test Claude and Codex native role loading separately. Record version, invocation, requested and observed model, output, exit status; do not assume desktop loads CLI roles.
