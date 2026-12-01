@@ -35,3 +35,5 @@ Run the read-only sync checker and unit tests. Verify installed configuration se
 
 - Exercise configurable memory limits and 80% warnings, cross-platform line endings, synchronization preview, missing and drifted installed files, invalid manifest paths and symlinks.
 - Verify owner-approved migration manifest coverage, effective instruction precedence, native memory loading and actual denied-write/denied-external-action probes in an isolated host.
+
+- Exercise missing canonical skills, linked paths, Windows reserved names, invalid schema and preflight failure without writes. Verify Claude restricted tools and Codex parent-session permission inheritance in actual clients; see [platform compatibility](PLATFORM-COMPATIBILITY.md).

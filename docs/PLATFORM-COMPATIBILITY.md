@@ -1,0 +1,25 @@
+# Platform compatibility — source review
+
+Reviewed 2026-12-01 against published documentation. This is not an installed-runtime test.
+
+| Capability | Claude Code | Codex |
+|---|---|---|
+| Project role location | .claude/agents/*.md | .codex/agents/*.toml |
+| Role metadata | YAML frontmatter and Markdown body | name, description, developer_instructions and optional model |
+| Model selection | Resolve supported model or alias during adoption | Resolve available model during adoption |
+| Read-only architect and security reviewer | Generated tools allowlist: Read, Grep, Glob | Parent-session restrictions; custom agent file does not override sandbox_mode or approval_policy |
+| Verifier | Separate approved isolated test environment | Separate approved isolated test environment |
+
+Claude tool allowlists exclude shell and MCP for these two roles by default. Do not add Bash merely to inspect source: shell access can write. This restriction still requires native validation, and does not authorize access to confidential files.
+
+Codex supports disabling selected capabilities in custom agent files; this alone is not a complete read-only boundary. Use an appropriately restricted parent session or a separately restricted environment for independent review. Do not pretend that per-agent sandbox overrides work. Validate the installed client and effective parent configuration. If the required boundary is unavailable, stop and report.
+
+For either platform, check effective nested/user/project instructions, native memory, hooks, connected services, actual model resolution and available tool permissions. No silent model substitution. Record client version and observed results. The manager and builder remain subject to the owner-approved scope and host controls. Model placeholders are deliberately unresolved in distribution templates.
+
+## Primary references
+
+- Claude custom subagents: https://code.claude.com/docs/en/sub-agents
+- Claude settings and precedence: https://code.claude.com/docs/en/settings
+- Codex custom subagents: https://developers.openai.com/codex/subagents
+
+These pages describe supported configuration, not proof that a particular desktop installation behaves as expected. The installed-project validation remains mandatory.

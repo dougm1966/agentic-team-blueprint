@@ -33,5 +33,12 @@ class InstalledTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MOD.check(self.root,self.manifest)
 
+    def test_windows_unsafe_paths(self):
+        for name in ("CON", "NUL.txt", "folder/file. ", "folder/aux.md", "C:foo"):
+            with self.subTest(name=name):
+                self.record(name)
+                with self.assertRaises(ValueError):
+                    MOD.check(self.root,self.manifest)
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 name: team-architect
 description: architect for an authorized engineering task.
 model: MODEL_ID_REQUIRED
+tools: Read, Grep, Glob
 skills:
   - team-governance
 ---

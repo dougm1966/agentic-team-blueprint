@@ -9,13 +9,24 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = {"manager", "architect", "builder", "security-reviewer", "verifier"}
+READ_ONLY = {"architect", "security-reviewer"}
+REQUIRED_SKILLS = {"engineering-quality", "existing-project-audit", "independent-verification", "living-documentation", "security-privacy-review", "team-governance", "ui-accessibility-review"}
+
+def safe_path(root, path):
+    for p in [path, *path.parents]:
+        if root in p.parents and (p.is_symlink() or getattr(p, "is_junction", lambda: False)()):
+            raise ValueError(f"Linked managed path: {p.relative_to(root)}")
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise ValueError("Managed path escapes root")
+    return path
 
 def claude(role, item):
     desc = item["description"]
     if not re.fullmatch(r"[a-z-]+ for an authorized engineering task\.", desc):
         raise ValueError("Invalid Claude description")
     body = "\n".join("- " + line for line in item["instructions"])
-    return (f"---\nname: team-{role}\ndescription: {desc}\nmodel: MODEL_ID_REQUIRED\n"
+    tools = "tools: Read, Grep, Glob\n" if role in READ_ONLY else ""
+    return (f"---\nname: team-{role}\ndescription: {desc}\nmodel: MODEL_ID_REQUIRED\n{tools}"
             f"skills:\n  - team-governance\n---\n\n{body}\n")
 
 def codex(role, item):
@@ -31,17 +42,25 @@ def codex(role, item):
 ADAPTERS = {"claude": (".md", claude), "codex": (".toml", codex)}
 
 def expected(root):
-    data = json.loads((root / "canonical/roles.json").read_text(encoding="utf-8"))
-    if data["schema_version"] != 1 or set(data["roles"]) != ROLES:
+    root = root.resolve()
+    data = json.loads(safe_path(root, root / "canonical/roles.json").read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1 or not isinstance(data.get("roles"), dict) or set(data["roles"]) != ROLES:
         raise ValueError("Invalid role schema")
     result = {}
-    skills = sorted((root / "canonical/skills").glob("*/SKILL.md"))
-    if not any(p.parent.name == "team-governance" for p in skills):
-        raise ValueError("Missing governance skill")
+    skills = sorted(safe_path(root, root / "canonical/skills").glob("*/SKILL.md"))
+    missing = REQUIRED_SKILLS - {p.parent.name for p in skills}
+    if missing:
+        raise ValueError(f"Missing canonical skills: {sorted(missing)}")
+    for p in skills:
+        safe_path(root, p)
+        if not p.is_file() or not p.read_text(encoding="utf-8").strip():
+            raise ValueError(f"Invalid skill: {p.parent.name}")
     for platform, (suffix, render) in ADAPTERS.items():
         for role, item in data["roles"].items():
-            if set(item) != {"description", "instructions"} or not item["instructions"] or not isinstance(item["instructions"], list):
+            if not isinstance(item, dict) or set(item) != {"description", "instructions"} or not item["instructions"] or not isinstance(item["instructions"], list):
                 raise ValueError(f"Invalid role: {role}")
+            if not isinstance(item["description"], str):
+                raise ValueError(f"Invalid description: {role}")
             if any(not isinstance(x, str) or not x.strip() or "\n" in x or "\r" in x for x in item["instructions"]):
                 raise ValueError(f"Invalid instructions: {role}")
             result[f"templates/{platform}/agents/team-{role}{suffix}"] = render(role, item).encode("utf-8")
@@ -53,16 +72,17 @@ def normalized(data):
     return data.replace(b'\r\n', b'\n')
 
 def check(root, files):
+    root = root.resolve()
     errors = []
     for rel, data in files.items():
         p = root / rel
-        if any(q.is_symlink() for q in [p, *p.parents] if root in q.parents):
-            errors.append(f"Symlink in managed path: {rel}")
-        elif not p.is_file() or normalized(p.read_bytes()) != normalized(data):
+        safe_path(root, p)
+        if not p.is_file() or normalized(p.read_bytes()) != normalized(data):
             errors.append(f"Missing or drifted: {rel}")
     for platform in ADAPTERS:
         for sub in ("agents", "skills"):
-            for p in (root / "templates" / platform / sub).rglob("*"):
+            for p in safe_path(root, root / "templates" / platform / sub).rglob("*"):
+                safe_path(root, p)
                 if p.is_file() and p.relative_to(root).as_posix() not in files:
                     errors.append(f"Unexpected template: {p.relative_to(root)}")
     return errors
@@ -85,8 +105,12 @@ def main():
         if args.write:
             for rel in files:
                 p = root / rel
-                if any(q.is_symlink() for q in [p, *p.parents] if root in q.parents):
-                    raise ValueError(f"Symlink in managed path: {rel}")
+                safe_path(root, p)
+                if p.exists() and not p.is_file():
+                    raise ValueError(f"Not a regular file: {rel}")
+            unexpected = [item for item in check(root, files) if item.startswith("Unexpected")]
+            if unexpected:
+                raise ValueError("; ".join(unexpected))
             for rel, data in files.items():
                 p = root / rel
                 if p.is_file() and normalized(p.read_bytes()) == normalized(data):

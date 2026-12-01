@@ -45,5 +45,14 @@ class SyncTests(unittest.TestCase):
         p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n"))
         self.assertEqual(MOD.check(self.root, self.files), [])
 
+    def test_missing_canonical_skill(self):
+        (self.root / "canonical/skills/engineering-quality/SKILL.md").unlink()
+        with self.assertRaises(ValueError):
+            MOD.expected(self.root)
+
+    def test_read_only_claude_roles(self):
+        for role in ("architect", "security-reviewer"):
+            self.assertIn(b"tools: Read, Grep, Glob\n", self.files[f"templates/claude/agents/team-{role}.md"])
+
 if __name__ == "__main__":
     unittest.main()

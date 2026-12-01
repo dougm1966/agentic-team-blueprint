@@ -2,6 +2,7 @@
 name: team-security-reviewer
 description: security-reviewer for an authorized engineering task.
 model: MODEL_ID_REQUIRED
+tools: Read, Grep, Glob
 skills:
   - team-governance
 ---

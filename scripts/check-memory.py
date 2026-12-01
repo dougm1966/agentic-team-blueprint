@@ -23,12 +23,12 @@ DATED = re.compile(r"^\s*(?:#{1,6}\s+|[-*+]\s+)?\d{4}-\d{2}-\d{2}\b", re.M)
 
 def settings(root):
     path = root / "memory-limits.json"
-    if not path.exists():
-        return DEFAULTS.copy(), 80
     if path.is_symlink():
         raise ValueError("memory-limits.json must not be a symlink")
+    if not path.exists():
+        return DEFAULTS.copy(), 80
     data = json.loads(path.read_text(encoding="utf-8"))
-    if set(data) != {"warning_percent", "limits"}:
+    if not isinstance(data, dict) or set(data) != {"warning_percent", "limits"} or not isinstance(data["limits"], dict):
         raise ValueError("Invalid memory settings fields")
     warning = data["warning_percent"]
     if type(warning) is not int or not 1 <= warning < 100:
@@ -43,6 +43,7 @@ def settings(root):
     return limits, warning
 
 def inspect(root):
+    root = root.resolve()
     errors, warnings = [], []
     try:
         limits, threshold = settings(root)
@@ -51,7 +52,7 @@ def inspect(root):
     for name, (line_cap, byte_cap) in limits.items():
         path = root / name
         try:
-            if any(p.is_symlink() for p in [path, *path.parents] if root in p.parents):
+            if any(p.is_symlink() or getattr(p, "is_junction", lambda: False)() for p in [path, *path.parents] if root in p.parents) or not path.resolve().is_relative_to(root):
                 raise ValueError("symlink in managed path")
             data = path.read_bytes()
             content = data.decode("utf-8")

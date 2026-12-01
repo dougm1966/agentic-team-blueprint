@@ -1,7 +1,7 @@
 # Framework execution checklist
 
 - [ ] Review specification and choose distribution license.
-- [ ] Validate static role metadata, shared skill parity and links.
+- [ ] Execute Python checks and regression fixtures; obtain independent review of hardening changes.
 - [ ] Validate native Claude and Codex role loading and exact model availability.
 - [ ] Test isolated read-only and bounded-write delegation, fresh independent review, handoffs and blocked permissions.
 - [ ] Test new-project adoption and mandatory existing-project audit/migration against isolated legacy fixtures, including dirty work, conflicts and recovery.
