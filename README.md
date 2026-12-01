@@ -32,3 +32,7 @@ See [AGENTS.md](AGENTS.md) for the engineering contract and [execution checklist
 ## Long-term project memory
 
 The [memory policy](docs/MEMORY-POLICY.md) keeps current status separate from historical task records. Mandatory completion maintenance, bounded startup/retrieval and a read-only size checker prevent unchecked document growth. See [current status](docs/PROJECT-STATUS.md) and the [knowledge index](docs/KNOWLEDGE-INDEX.md). Native enforcement remains to be tested.
+
+## Drop-in setup
+
+Open your project in any compatible AI development assistant and say: **Initialize the Agentic Team Blueprint for this project.** See [Onboarding](docs/ONBOARDING.md) and [Synchronization](docs/SYNCHRONIZATION.md). Native Claude and Codex adapters are generated from canonical roles and skills. No mandatory API key or model.

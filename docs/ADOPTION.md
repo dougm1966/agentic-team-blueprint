@@ -17,3 +17,7 @@
 - Initialize fresh snapshots and an active-only queue; do not copy historical project data.
 - For existing projects, inspect and preserve all history before trimming bloated documents. Obtain approval for migration scope.
 - Run the check in the target repository and validate the completion gate. Do not declare runtime enforcement until tested.
+
+## Drop-in setup
+
+Follow [Onboarding](ONBOARDING.md) and [Synchronization](SYNCHRONIZATION.md). Adopt canonical sources and checks together with adapters. No required API keys or wizard.

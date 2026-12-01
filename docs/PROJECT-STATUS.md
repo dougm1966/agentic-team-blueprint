@@ -2,24 +2,17 @@
 
 ## Current condition
 
-- Blueprint documentation and five-role templates exist.
-- Routing and model selection remain UNSET.
-- Document lifecycle and memory guardrails are being established; native runtime validation remains pending.
+- Canonical team roles, skills, generated Claude/Codex templates and synchronization tooling exist.
+- Drop-in conversational onboarding and memory lifecycle rules are documented.
+- Routing and models remain UNSET.
 
-## Active work
+## Blockers
 
-- None authorized beyond the memory safeguard update.
-
-## Blockers and risks
-
-- License selection and native agent compatibility remain unresolved.
-- Cross-application delegation and independent verification are not runtime-verified.
+- Python fixture execution and native runtime/installed-project compatibility still require verification.
+- Distribution license remains unresolved.
 
 ## Next action
 
-- Review the updated Blueprint and authorize the next validation task separately.
+- Review the updated Blueprint and separately authorize validation.
 
-## Reference
-
-- [Active checklist](EXECUTION-CHECKLIST.md)
-- [Knowledge index](KNOWLEDGE-INDEX.md)
+See [knowledge index](KNOWLEDGE-INDEX.md) and [active checklist](EXECUTION-CHECKLIST.md).

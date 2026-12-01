@@ -44,3 +44,7 @@ ACTIVE ROUTE: UNSET
 - Apply the mandatory [memory lifecycle](../MEMORY-POLICY.md) before reporting completion or handing off.
 - Preserve task evidence, remove completed queue entries, replace status and handoff snapshots, consolidate lessons, and run the read-only memory check.
 - Do not claim completion if the check fails or cannot run. Report the blocker.
+
+## Synchronization gate
+
+- Follow [Synchronization](../SYNCHRONIZATION.md) for all team configuration changes. Verify canonical and generated copies, then check installed configurations. Report native compatibility separately.

@@ -1,0 +1,21 @@
+# Drop-in onboarding
+
+Copy this Blueprint into a separate folder inside your project, or provide its repository location to your AI development assistant. Do not overwrite existing files. Open the target project in your preferred desktop application and say:
+
+> Initialize the Agentic Team Blueprint for this project. Investigate read-only first and follow the onboarding guide. Ask for approval before changing files.
+
+## Assistant setup procedure
+
+1. Identify the target project root, Git state, existing instructions, tools, native authentication and documentation. Do not mistake the Blueprint folder for the project root.
+2. Ask only for unresolved essentials: project goal, active lead, available models, budget, permissions, data policy and verification expectations.
+3. Propose exact file additions and merges; reconcile conflicts with the owner. Never overwrite existing instructions, install dependencies or change global settings without approval.
+4. After approval, adopt the canonical rules, roles, skills, relevant adapters and memory controls. Initialize fresh snapshots, not Blueprint development history. Preserve existing project history.
+5. Reuse existing desktop or CLI authentication. No mandatory API key, provider, subscription or terminal wizard. If direct API integration is chosen, explain secure environment or credential-manager setup; never request keys in chat or commit them.
+6. Verify installed role loading and supported models; keep routing UNSET until owner-approved and verified. Check synchronization and memory. If Python is unavailable, document manual comparisons and mark automated gates pending; do not install Python without permission.
+7. Report configured, verified and unavailable capabilities. Propose a harmless pilot for separate approval; do not automatically start it.
+
+## Other platforms
+
+Any assistant capable of reading project files can use the generic instructions conversationally. Native roles, delegation and tool permissions require platform-specific validation. Add adapters as needed; no native support is claimed before testing.
+
+A terminal wizard remains optional future work.

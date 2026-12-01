@@ -11,3 +11,8 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 
 - Owner approved mandatory document lifecycle and additional memory safeguards: bounded startup, targeted retrieval, size checks, archive and deduplication.
 - Initial line/byte caps and discretionary retrieval budgets are defined in MEMORY-POLICY.md; exact token measurement and native hooks remain unverified.
+
+## Platform portability
+
+- Owner approved canonical roles and skills, generated adapters, synchronization and format checks, mandatory gate and extensibility.
+- Drop-in conversational onboarding is preferred; no mandatory wizard, terminal or API keys. Native runtime compatibility remains pending.
