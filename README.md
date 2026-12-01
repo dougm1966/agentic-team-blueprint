@@ -17,7 +17,7 @@ A model-independent framework for organizing AI-assisted software development, a
 <td align="center"><h2>5</h2>Defined agent roles</td>
 <td align="center"><h2>7</h2>Reusable skills</td>
 <td align="center"><h2>2</h2>Platform template sets</td>
-<td align="center"><h2>2</h2>Validation utilities</td>
+<td align="center"><h2>3</h2>Validation utilities</td>
 </tr>
 </table>
 
@@ -112,15 +112,15 @@ flowchart LR
 
 | Active document | Line limit |
 | :--- | ---: |
-| Universal startup instructions | 50 |
+| Universal startup instructions | 100 |
 | Current project status | 100 |
-| Knowledge index | 100 |
-| Active task checklist | 150 |
-| Current decisions | 150 |
-| Reusable lessons | 100 |
-| Current handoff | 80 |
+| Knowledge index | 200 |
+| Active task checklist | 200 |
+| Current decisions | 250 |
+| Reusable lessons | 150 |
+| Current handoff | 100 |
 
-Additional byte limits are specified in the [memory policy](docs/MEMORY-POLICY.md). At task completion, the manager is instructed to preserve evidence, remove completed queue entries, replace the current snapshot, consolidate lessons and run the memory checker.
+These default limits are owner-configurable, with warnings at 80% capacity. Additional byte limits are specified in the [memory policy](docs/MEMORY-POLICY.md). At task completion, the manager is instructed to preserve evidence, remove completed queue entries, replace the current snapshot, consolidate lessons and run the memory checker.
 
 Historical records have no equivalent fixed size cap; the project must still follow its data retention rules. Retrieval is targeted and budgeted rather than loading the entire history on every task. No vector database or external memory service is required.
 
@@ -192,8 +192,9 @@ agentic-team-blueprint/
 │   └── archive/            Historical record conventions
 ├── scripts/
 │   ├── sync-team.py        Template generation and drift detection
-│   └── check-memory.py     Document size and lifecycle checks
-└── tests/                  Unit-test fixtures for both utilities
+│   ├── check-memory.py     Document size and lifecycle checks
+│   └── check-installed.py  Approved installed-file integrity checks
+└── tests/                  Unit-test fixtures for validation utilities
 ```
 
 ### Inspect the checks yourself
@@ -206,7 +207,7 @@ python scripts/check-memory.py
 python -m unittest discover -s tests -v
 ```
 
-The first two commands are read-only by default. The separate `--write` option on the synchronization utility regenerates managed templates and should be used only within approved scope.
+The first two commands are read-only by default. See [installed checks](docs/INSTALLED-CHECK.md) for checking an adopted project's approved manifest. The separate `--write` option on the synchronization utility regenerates managed templates and should be used only within approved scope.
 
 ## Evidence and development status
 
@@ -214,7 +215,7 @@ The first two commands are read-only by default. The separate `--write` option o
 | :--- | :--- |
 | Role definitions and generated platform templates | Native desktop/CLI loading and exact model availability |
 | Shared skill instructions and project policies | Actual delegation, cross-platform handoffs and host permissions |
-| Synchronization and memory-checking source code | Execution of Python checks and unit tests |
+| Synchronization, memory and installed-integrity checking source code | Execution of Python checks and unit tests |
 | Onboarding, audit and migration procedures | End-to-end adoption and recovery in real projects |
 
 No measured token savings, security certification, universal runtime compatibility or autonomous repair capability is claimed. The repository is public; distribution licensing has not yet been selected.

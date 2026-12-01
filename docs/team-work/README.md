@@ -54,3 +54,7 @@ ACTIVE ROUTE: UNSET
 - During initial discovery, the available assistant acts as read-only onboarding coordinator, not an activated Blueprint manager. Do not dispatch an unconfigured team.
 - Follow [the mandatory audit](../EXISTING-PROJECT-AUDIT.md) and its report template; require owner-approved migration scope before modifications.
 - Retain specialized project capabilities as bounded extensions when justified; keep shared policy and adapters synchronized.
+
+## Installed permissions and configuration gate
+
+Follow [installed checks](../INSTALLED-CHECK.md) before dispatch and when managed files change. Verify actual host restrictions; role prompts alone do not establish permissions. Keep the approved manifest under owner control. Stop if an expected boundary cannot be established.

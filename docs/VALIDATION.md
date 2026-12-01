@@ -30,3 +30,8 @@ Run the read-only sync checker and unit tests. Verify installed configuration se
 - Verify findings cite actual source and configuration, distinguish untested claims, and classify every relevant component.
 - Reject migration without exact owner approval. Simulate baseline drift and partial failure; stop without destroying existing work.
 - In a separately approved isolated migration, verify retained capabilities, historical memory, exact diff, synchronization, native loading, application regression checks and recovery. Test unavailable runtime separately.
+
+## Hardening checks
+
+- Exercise configurable memory limits and 80% warnings, cross-platform line endings, synchronization preview, missing and drifted installed files, invalid manifest paths and symlinks.
+- Verify owner-approved migration manifest coverage, effective instruction precedence, native memory loading and actual denied-write/denied-external-action probes in an isolated host.

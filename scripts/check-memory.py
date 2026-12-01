@@ -1,54 +1,94 @@
 #!/usr/bin/env python3
-"""Read-only document lifecycle checks. Python 3.8+, standard library only."""
+"""Read-only memory checks with owner-configurable limits. Python 3.11+."""
 import argparse
+import json
 from pathlib import Path
 import re
 import sys
 
-LIMITS = {
-    "AGENTS.md": (50, 6000),
+DEFAULTS = {
+    "AGENTS.md": (100, 12000),
     "CLAUDE.md": (50, 4000),
     "docs/PROJECT-STATUS.md": (100, 10000),
-    "docs/KNOWLEDGE-INDEX.md": (100, 10000),
-    "docs/EXECUTION-CHECKLIST.md": (150, 15000),
-    "docs/DECISIONS.md": (150, 15000),
-    "docs/team-work/LESSONS.md": (100, 10000),
-    "docs/team-work/HANDOFF.md": (80, 8000),
+    "docs/KNOWLEDGE-INDEX.md": (200, 20000),
+    "docs/EXECUTION-CHECKLIST.md": (200, 20000),
+    "docs/DECISIONS.md": (250, 25000),
+    "docs/team-work/LESSONS.md": (150, 15000),
+    "docs/team-work/HANDOFF.md": (100, 10000),
 }
-DONE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\]\s", re.M)
-HISTORY = re.compile(r"^\s*#{1,6}\s+(?:completed tasks?|task log|task history|completion log|changelog|historical work)\b", re.I | re.M)
+LIMITS = DEFAULTS
+DONE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\](?:\s|$)", re.M)
+HISTORY = re.compile(r"^\s*#{1,6}\s+(?:completed tasks?|task log|task history|completion log|changelog|historical work|work completed|recent completions)\b", re.I | re.M)
+DATED = re.compile(r"^\s*(?:#{1,6}\s+|[-*+]\s+)?\d{4}-\d{2}-\d{2}\b", re.M)
 
-def check(root):
-    problems = []
-    for name, (line_cap, byte_cap) in LIMITS.items():
+def settings(root):
+    path = root / "memory-limits.json"
+    if not path.exists():
+        return DEFAULTS.copy(), 80
+    if path.is_symlink():
+        raise ValueError("memory-limits.json must not be a symlink")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if set(data) != {"warning_percent", "limits"}:
+        raise ValueError("Invalid memory settings fields")
+    warning = data["warning_percent"]
+    if type(warning) is not int or not 1 <= warning < 100:
+        raise ValueError("warning_percent must be an integer from 1 to 99")
+    limits = DEFAULTS.copy()
+    for name, pair in data["limits"].items():
+        if name not in DEFAULTS or not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError(f"Invalid limit: {name}")
+        if any(type(x) is not int or x <= 0 for x in pair):
+            raise ValueError(f"Limits must be positive integers: {name}")
+        limits[name] = tuple(pair)
+    return limits, warning
+
+def inspect(root):
+    errors, warnings = [], []
+    try:
+        limits, threshold = settings(root)
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        return [f"Invalid memory configuration: {exc}"], []
+    for name, (line_cap, byte_cap) in limits.items():
         path = root / name
         try:
+            if any(p.is_symlink() for p in [path, *path.parents] if root in p.parents):
+                raise ValueError("symlink in managed path")
             data = path.read_bytes()
             content = data.decode("utf-8")
-        except (OSError, UnicodeError) as exc:
-            problems.append(f"{name}: cannot read required UTF-8 file: {exc}")
+        except (OSError, UnicodeError, ValueError) as exc:
+            errors.append(f"{name}: cannot read required UTF-8 file: {exc}")
             continue
-        lines = len(content.splitlines())
-        if lines > line_cap:
-            problems.append(f"{name}: {lines} lines exceeds {line_cap}")
-        if len(data) > byte_cap:
-            problems.append(f"{name}: {len(data)} bytes exceeds {byte_cap}")
+        if not content.strip():
+            errors.append(f"{name}: required document is empty")
+        for value, cap, unit in [(len(content.splitlines()), line_cap, "lines"), (len(data), byte_cap, "bytes")]:
+            if value > cap:
+                errors.append(f"{name}: {value} {unit} exceeds {cap}")
+            elif value * 100 >= cap * threshold:
+                warnings.append(f"{name}: {value}/{cap} {unit}; review capacity")
         if name.endswith("EXECUTION-CHECKLIST.md") and DONE.search(content):
-            problems.append(f"{name}: completed checkbox; preserve task record then remove from active queue")
-        if name.endswith("PROJECT-STATUS.md") and (HISTORY.search(content) or DONE.search(content)):
-            problems.append(f"{name}: possible task history; keep only current state")
-    return problems
+            errors.append(f"{name}: completed checkbox; preserve task record then remove from active queue")
+        if name.endswith("PROJECT-STATUS.md"):
+            if HISTORY.search(content) or DONE.search(content):
+                errors.append(f"{name}: possible task history; keep only current state")
+            if len(DATED.findall(content)) >= 3:
+                warnings.append(f"{name}: repeated dated entries; review for task-log growth")
+    return errors, warnings
+
+def check(root):
+    return inspect(root.resolve())[0]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args()
-    problems = check(args.root)
-    if problems:
-        for problem in problems:
-            print(problem, file=sys.stderr)
+    errors, warnings = inspect(args.root.resolve())
+    for item in warnings:
+        print("WARNING:", item, file=sys.stderr)
+    for item in errors:
+        print("FAIL:", item, file=sys.stderr)
+    if errors:
         return 1
-    print("PASS: required memory documents, size limits and basic lifecycle checks.")
+    print("PASS: memory checks; review any capacity warnings.")
     return 0
 
 if __name__ == "__main__":
