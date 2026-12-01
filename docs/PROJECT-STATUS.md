@@ -5,6 +5,7 @@
 - Canonical roles, skills, generated Claude/Codex templates and synchronization tooling exist.
 - Drop-in onboarding includes mandatory existing-project audit and approval-gated modernization.
 - Memory checks support configurable limits and warnings; installed-file integrity checks and migration manifest templates exist.
+- Static platform compatibility review and additional validation hardening are recorded; execution and independent review are pending.
 - Routing and models remain UNSET.
 
 ## Blockers
@@ -15,6 +16,6 @@
 
 ## Next action
 
-- Review updated Blueprint and separately authorize isolated validation.
+- Run isolated Python tests, independent review and native permission/installation validation when an appropriate environment is available.
 
 See [knowledge index](KNOWLEDGE-INDEX.md) and [active checklist](EXECUTION-CHECKLIST.md).

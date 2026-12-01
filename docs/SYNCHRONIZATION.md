@@ -29,3 +29,5 @@ Before completing a change to team instructions, roles, skills or adapters, revi
 ## Extensibility
 
 Register a new format adapter in scripts/sync-team.py. Map the same roles and skills into the platform's documented schema. Check instruction precedence, supported models, tool permissions and credential handling; add fixtures and native smoke tests. No model or provider is mandatory. Generic conversational adoption remains available without a native adapter. This is not a cross-platform execution engine.
+
+The seven baseline skills are required; removing a baseline capability requires an approved framework revision. Regeneration refuses unexpected templates and linked or escaping managed paths during preflight. Use only in trusted, quiescent directories; this is not a transactional installer or a sandbox. See [platform compatibility](PLATFORM-COMPATIBILITY.md) for adapter-specific controls.

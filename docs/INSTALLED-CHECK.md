@@ -32,3 +32,5 @@ Before dispatch, verify actual host-enforced read-only tools or sandbox for arch
 Consult installed-version documentation and perform harmless denied-write and denied-external-action probes in an isolated fixture. If the host cannot enforce the boundary, mark it unsupported; do not expose sensitive or writable production resources to that role. An approved manual alternative must be explicit. Never silently weaken permissions.
 
 Inspect native project/user memory and hooks as separately authorized surfaces; do not let them override canonical project rules or inflate automatic startup context. Do not change global settings without separate permission.
+
+See [platform compatibility](PLATFORM-COMPATIBILITY.md) for documented Claude tool allowlists and Codex parent-session restrictions. Use trusted, quiescent directories; path validation is not a sandbox or protection against concurrent hostile filesystem changes.
