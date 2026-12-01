@@ -63,3 +63,7 @@
 - No mandatory runtime, paid model, operating system or stack.
 - Platform-native agent loading and cross-app delegation must be tested on the target installation.
 - This framework is not a scheduler or autonomous process by itself.
+
+## Existing-project modernization
+
+For existing or uncertain projects, the mandatory [audit and migration workflow](EXISTING-PROJECT-AUDIT.md) runs before team activation. Compare agent and skill capabilities against actual application code, preserve useful project-specific assets and present an evidence-backed migration plan. Audit authorization never authorizes repairs.

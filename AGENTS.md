@@ -34,3 +34,4 @@
 - PowerShell commands begin with Set-Location to the intended directory.
 
 - For team instruction, role, skill or adapter changes, follow docs/SYNCHRONIZATION.md; canonical sources govern and synchronization is a mandatory completion gate.
+- Before adopting into an existing or uncertain project, follow docs/EXISTING-PROJECT-AUDIT.md; complete read-only discovery and obtain approval of the migration report before team changes.

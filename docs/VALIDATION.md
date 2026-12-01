@@ -21,3 +21,12 @@ Status: not executed. Static file presence is not runtime verification.
 ## Synchronization tests
 
 Run the read-only sync checker and unit tests. Verify installed configuration separately; inject role drift and missing skills and confirm failures. Test conversational onboarding in an existing project without overwriting files.
+
+## Existing-project audit and migration fixtures
+
+- Classify clean empty, existing-code-only, legacy-agent-only and uncertain targets; require audit for all but genuinely new projects.
+- Use a synthetic legacy repository containing duplicate agents, missing skill links, nested contradictory instructions, broken shell-specific hooks, stale docs, a bloated status file and useful project-specific skills.
+- Prove read-only discovery causes no target writes, hook execution, secret disclosure or team dispatch. Preserve dirty/untracked files and record inaccessible areas.
+- Verify findings cite actual source and configuration, distinguish untested claims, and classify every relevant component.
+- Reject migration without exact owner approval. Simulate baseline drift and partial failure; stop without destroying existing work.
+- In a separately approved isolated migration, verify retained capabilities, historical memory, exact diff, synchronization, native loading, application regression checks and recovery. Test unavailable runtime separately.

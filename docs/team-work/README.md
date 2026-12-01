@@ -48,3 +48,9 @@ ACTIVE ROUTE: UNSET
 ## Synchronization gate
 
 - Follow [Synchronization](../SYNCHRONIZATION.md) for all team configuration changes. Verify canonical and generated copies, then check installed configurations. Report native compatibility separately.
+
+## Existing-project adoption gate
+
+- During initial discovery, the available assistant acts as read-only onboarding coordinator, not an activated Blueprint manager. Do not dispatch an unconfigured team.
+- Follow [the mandatory audit](../EXISTING-PROJECT-AUDIT.md) and its report template; require owner-approved migration scope before modifications.
+- Retain specialized project capabilities as bounded extensions when justified; keep shared policy and adapters synchronized.

@@ -4,7 +4,7 @@
 - [ ] Validate static role metadata, shared skill parity and links.
 - [ ] Validate native Claude and Codex role loading and exact model availability.
 - [ ] Test isolated read-only and bounded-write delegation, fresh independent review, handoffs and blocked permissions.
-- [ ] Test adoption into an empty project and an existing project without overwrites.
+- [ ] Test new-project adoption and mandatory existing-project audit/migration against isolated legacy fixtures, including dirty work, conflicts and recovery.
 - [ ] Decide whether to implement optional installer/validation automation.
 - [ ] Validate memory check and lifecycle in adopted projects and native agent runtimes.
 

@@ -14,5 +14,6 @@ Retrieve only the relevant source; this index is not a reading list.
 | Current transfer | [Handoff](team-work/HANDOFF.md) |
 | Architecture | [Blueprint](BLUEPRINT.md) |
 | Setup and checks | [Adoption](ADOPTION.md), [Validation](VALIDATION.md) |
+| Existing-project audit | [Audit workflow](EXISTING-PROJECT-AUDIT.md), [Report template](team-work/AUDIT-MIGRATION-TEMPLATE.md) |
 | Historical tasks | docs/team-work/<task-id>/ |
 | Superseded decisions and lessons | docs/archive/ |
