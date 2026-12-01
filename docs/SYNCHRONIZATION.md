@@ -1,0 +1,30 @@
+# One team, one set of rules, one shared memory
+
+| Source | Authority |
+|---|---|
+| AGENTS.md | Universal engineering contract |
+| CLAUDE.md | Thin Claude entry point |
+| canonical/roles.json | Five model-independent roles |
+| canonical/skills/ | Shared skill source |
+| templates/claude/ and templates/codex/ | Generated platform adapters |
+| docs/team-work/README.md | Owner-approved routing |
+| Project memory | Shared current state and history |
+
+## Synchronization procedure
+
+Edit canonical sources, never shared instructions in generated copies. From the Blueprint root with Python 3.11+:
+
+- `python scripts/sync-team.py` — read-only drift and format check.
+- `python scripts/sync-team.py --write` — regenerate managed templates only when approved.
+- `python scripts/check-memory.py` — memory check.
+- `python -m unittest discover -s tests -v` — fixture tests.
+
+The checker compares generated templates byte-for-byte, detects missing and unexpected files, checks role schema and parses generated TOML. Claude frontmatter is generated using constrained fields. Native runtime acceptance is a separate test.
+
+## Mandatory completion gate
+
+Before completing a change to team instructions, roles, skills or adapters, review canonical rules for contradictions, regenerate approved templates, run both checks and relevant tests, and independently compare adopted project copies against canonical intent and approved model settings. Report failures or unavailable checks; do not claim the gate passed. Generated template parity alone does not establish installed-project parity. Natural-language contradictions require independent judgment.
+
+## Extensibility
+
+Register a new format adapter in scripts/sync-team.py. Map the same roles and skills into the platform's documented schema. Check instruction precedence, supported models, tool permissions and credential handling; add fixtures and native smoke tests. No model or provider is mandatory. Generic conversational adoption remains available without a native adapter. This is not a cross-platform execution engine.

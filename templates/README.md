@@ -1,8 +1,5 @@
-# Platform templates
+# Generated platform templates
 
-- These are deliberately not active native agent directories.
-- During approved adoption, resolve MODEL_ID_REQUIRED to a supported exact model, validate format against installed runtime and copy Claude agents to .claude/agents, Codex agents to .codex/agents, Claude skills to .claude/skills and Codex skills to .agents/skills.
-- Keep shared copies identical.
-- Set routing in the target guide.
-- Do not overwrite existing files without approval.
-- No installer or runtime claimed.
+These files are not active native agent directories. Their sources are canonical/roles.json and canonical/skills/. See docs/SYNCHRONIZATION.md.
+
+During approved adoption, resolve MODEL_ID_REQUIRED using supported model IDs. Validate installed runtime compatibility. Copy Claude agents to .claude/agents, Codex agents to .codex/agents, Claude skills to .claude/skills and Codex skills to .agents/skills. Preserve existing project files and approved platform-specific settings. Do not overwrite them automatically.

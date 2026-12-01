@@ -17,3 +17,7 @@ Status: not executed. Static file presence is not runtime verification.
 - Verify repeated completions keep status short, preserve task history, remove completed queue entries and maintain a current handoff.
 - Verify oversize files, missing files, completed queue entries and history headings cause failure; verify checks never write files.
 - Check actual agent retrieval and budget estimates; verify no bulk historical loading. The static checker alone cannot prove these behaviors.
+
+## Synchronization tests
+
+Run the read-only sync checker and unit tests. Verify installed configuration separately; inject role drift and missing skills and confirm failures. Test conversational onboarding in an existing project without overwriting files.
