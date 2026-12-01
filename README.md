@@ -28,3 +28,7 @@ One active manager; bounded parallel work; economical models for routine tasks; 
 - Do not assume an existing project's permissions or data classification.
 
 See [AGENTS.md](AGENTS.md) for the engineering contract and [execution checklist](docs/EXECUTION-CHECKLIST.md) for framework development.
+
+## Long-term project memory
+
+The [memory policy](docs/MEMORY-POLICY.md) keeps current status separate from historical task records. Mandatory completion maintenance, bounded startup/retrieval and a read-only size checker prevent unchecked document growth. See [current status](docs/PROJECT-STATUS.md) and the [knowledge index](docs/KNOWLEDGE-INDEX.md). Native enforcement remains to be tested.

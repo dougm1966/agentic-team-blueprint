@@ -10,3 +10,10 @@ Status: not executed. Static file presence is not runtime verification.
 - Review secrets redaction, malicious external instruction, unauthorized deployment and destructive action gates. Verify host sandbox independently; prompt rules alone do not enforce access.
 - Test adoption into existing dirty repository; no unintended overwrites, no global settings edits.
 - Record source/test/live claims separately. Do not report full success if any gate is untested.
+
+## Memory safeguards
+
+- Run `python -m unittest discover -s tests -v` and `python scripts/check-memory.py` from the repository root.
+- Verify repeated completions keep status short, preserve task history, remove completed queue entries and maintain a current handoff.
+- Verify oversize files, missing files, completed queue entries and history headings cause failure; verify checks never write files.
+- Check actual agent retrieval and budget estimates; verify no bulk historical loading. The static checker alone cannot prove these behaviors.

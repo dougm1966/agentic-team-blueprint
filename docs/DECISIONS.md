@@ -6,3 +6,8 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 - License, distribution terms, automated installer, and additional platform adapters remain unresolved.
 - No third-party skill code incorporated.
 - Do not treat public visibility as an open-source license.
+
+## Memory governance
+
+- Owner approved mandatory document lifecycle and additional memory safeguards: bounded startup, targeted retrieval, size checks, archive and deduplication.
+- Initial line/byte caps and discretionary retrieval budgets are defined in MEMORY-POLICY.md; exact token measurement and native hooks remain unverified.
