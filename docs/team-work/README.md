@@ -24,7 +24,7 @@ ACTIVE ROUTE: UNSET
 - Same builder never certifies own work.
 - Escalate hard questions to architect.
 
-- Manager reads lead authorities, workers read brief and named files plus routing headers.
+- Manager follows the bounded startup and retrieval rules in [Memory policy](../MEMORY-POLICY.md); workers read brief and named files plus routing headers.
 - Give each assignment exact model, tool, paths, limits, permissions, criteria, stop.
 - No extra coordinator or overlapping live writers.
 - Manager records evidence attribution.
@@ -38,3 +38,9 @@ ACTIVE ROUTE: UNSET
 - Maintain one queue.
 - Lessons in LESSONS.md; major policy/routing changes need approval.
 - No automatic next task.
+
+## Completion gate
+
+- Apply the mandatory [memory lifecycle](../MEMORY-POLICY.md) before reporting completion or handing off.
+- Preserve task evidence, remove completed queue entries, replace status and handoff snapshots, consolidate lessons, and run the read-only memory check.
+- Do not claim completion if the check fails or cannot run. Report the blocker.

@@ -10,3 +10,10 @@
 
 - For a new project: complete design and approval before application coding.
 - For existing projects: preserve current branch, uncommitted work and established sources of truth.
+
+## Memory setup
+
+- Adopt MEMORY-POLICY.md, PROJECT-STATUS.md, KNOWLEDGE-INDEX.md, HANDOFF.md, archive conventions, scripts/check-memory.py and tests/test_memory.py along with the existing instructions.
+- Initialize fresh snapshots and an active-only queue; do not copy historical project data.
+- For existing projects, inspect and preserve all history before trimming bloated documents. Obtain approval for migration scope.
+- Run the check in the target repository and validate the completion gate. Do not declare runtime enforcement until tested.

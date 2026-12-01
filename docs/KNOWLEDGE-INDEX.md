@@ -1,0 +1,18 @@
+# Knowledge index
+
+Retrieve only the relevant source; this index is not a reading list.
+
+| Need | Canonical location |
+|---|---|
+| Current project condition | [Project status](PROJECT-STATUS.md) |
+| Active work | [Execution checklist](EXECUTION-CHECKLIST.md) |
+| Product and environment policy | [Project policy](PROJECT-POLICY.md) |
+| Team roles and model routing | [Team operating guide](team-work/README.md) |
+| Memory limits and maintenance | [Memory policy](MEMORY-POLICY.md) |
+| Current decisions | [Decisions](DECISIONS.md) |
+| Reusable lessons | [Lessons](team-work/LESSONS.md) |
+| Current transfer | [Handoff](team-work/HANDOFF.md) |
+| Architecture | [Blueprint](BLUEPRINT.md) |
+| Setup and checks | [Adoption](ADOPTION.md), [Validation](VALIDATION.md) |
+| Historical tasks | docs/team-work/<task-id>/ |
+| Superseded decisions and lessons | docs/archive/ |
