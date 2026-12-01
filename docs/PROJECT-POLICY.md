@@ -1,5 +1,7 @@
 # Project policy — fill before adoption
+
 Status: UNCONFIGURED. Do not infer permissions from this template.
+
 - Project objective and exclusions:
 - Canonical product specification and architecture:
 - Repository/branch strategy and source authority:
