@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+/secrets/
+/private/
+/scratch/
+*.log
