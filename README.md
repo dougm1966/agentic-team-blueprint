@@ -218,7 +218,7 @@ The first two commands are read-only by default. See [installed checks](docs/INS
 | Synchronization, memory and installed-integrity checking source code | Execution of Python checks and unit tests |
 | Onboarding, audit and migration procedures | End-to-end adoption and recovery in real projects |
 
-No measured token savings, security certification, universal runtime compatibility or autonomous repair capability is claimed. The repository is public; distribution licensing has not yet been selected.
+No measured token savings, security certification, universal runtime compatibility or autonomous repair capability is claimed. The project is released under the [MIT License](LICENSE).
 
 [Current project status](docs/PROJECT-STATUS.md) · [Validation plan](docs/VALIDATION.md) · [Development checklist](docs/EXECUTION-CHECKLIST.md)
 

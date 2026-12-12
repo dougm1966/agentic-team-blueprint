@@ -12,7 +12,7 @@
 
 - Python test execution and native runtime / installed-project compatibility remain to be verified.
 - Existing-project audit and migration have not been exercised on a target project.
-- Distribution license remains unresolved.
+- License: MIT (owner decision, 2026-12-12). Not yet published.
 
 ## Next action
 

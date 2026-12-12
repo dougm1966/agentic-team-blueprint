@@ -1,6 +1,6 @@
 # Framework execution checklist
 
-- [ ] Review specification and choose distribution license.
+- [ ] Review specification.
 - [ ] Execute Python checks and regression fixtures; obtain independent review of hardening changes.
 - [ ] Validate native Claude and Codex role loading and exact model availability.
 - [ ] Test isolated read-only and bounded-write delegation, fresh independent review, handoffs and blocked permissions.
