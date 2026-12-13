@@ -98,6 +98,8 @@ Read the [📚 full guide](docs/GUIDE.md) for limits, formats and test evidence.
 
 </details>
 
+> 🗣️ **Does it save tokens? Does it stop scope creep?** We have not measured it. Try it and [tell us](https://github.com/dougm1966/agentic-team-blueprint/issues).
+
 <div align="center">
 
 📄 [MIT License](LICENSE) · **Look first. Approve what you understand. Check the result.**
