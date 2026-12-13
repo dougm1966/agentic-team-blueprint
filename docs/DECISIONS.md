@@ -7,6 +7,11 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 - Automated installer, and additional platform adapters remain unresolved.
 - No third-party skill code incorporated.
 
+## Learning loop and operations (2026-12-12)
+
+- Owner approved: learning loop for skills and roles, single-app fallback in both directions (default ON), skill loading for restricted roles, shared-skill pointers for Claude, and a shell for the Claude verifier.
+- Workers read only their brief, its named files and the routing lines.
+
 ## Memory governance
 
 - Owner approved mandatory document lifecycle and additional memory safeguards: bounded startup, targeted retrieval, size checks, archive and deduplication.

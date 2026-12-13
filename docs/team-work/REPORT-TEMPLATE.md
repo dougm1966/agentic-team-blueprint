@@ -15,4 +15,6 @@ Commands, exit codes and evidence paths:
 
 Findings / required repairs / unverified items / blockers:
 
+Doc/skill fixes found (`None` if none; else file, wrong text, proposed text, evidence, class):
+
 Next action and stop:

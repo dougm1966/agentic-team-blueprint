@@ -15,7 +15,7 @@
 - The architect advises on difficult choices.
 - Builder implements bounded authorized changes; independent security/privacy reviewer and verifier start fresh, preferably in another model family/application.
 - A same-builder self-check is not independent verification.
-- If required gates cannot be met, stop and report; no silent model substitution or permission bypass.
+- If required gates cannot be met, stop and report; no silent model substitution or permission bypass. The one exception is the labeled single-app fallback in docs/team-work/README.md.
 
 - Use the smallest durable solution; avoid speculative scope, temporary patches represented as complete, needless agents or duplicated policy.
 - Every brief states outcome, exclusions, ownership, allowed checks, acceptance criteria and stop conditions.

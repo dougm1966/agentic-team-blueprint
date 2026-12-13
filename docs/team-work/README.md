@@ -2,11 +2,22 @@
 
 ACTIVE LEAD: UNSET
 ACTIVE ROUTE: UNSET
+SINGLE-APP FALLBACK: ON
 
 - Only owner changes these.
 - Choose Claude, Codex or approved adapter as lead.
 - Routes: blended (cross-app delegation), single-app (explicitly accepted limitation) or approved custom route.
 - UNSET blocks work dispatch.
+- Only these lines are the current setting. Handoff notes are history and do not set the lead.
+- To switch, the owner says "Switch lead to Claude" or "Switch lead to Codex". The agent changes that line, replaces HANDOFF.md and reports it.
+
+## When one application is not available
+
+- With `SINGLE-APP FALLBACK: ON`, the available application builds and checks. This works in both directions.
+- Reviewer and verifier still start fresh sessions. The builder never certifies its own work.
+- The lead writes "not cross-model" in the brief and the report, and does not wait.
+- If the lead application itself is not available, the owner tells the other application to switch the lead.
+- Set `OFF` to hold the work instead. The owner changes this line.
 
 ## Model mapping (complete before execution)
 
@@ -20,7 +31,7 @@ ACTIVE ROUTE: UNSET
 
 - One lead; cross-app review follows builder, not lead.
 - Reviewer and verifier start fresh and do not edit application code.
-- If required cross-app gate is unavailable, report pending; owner may approve explicit single-app limitation, not a silent fallback.
+- If the other application is unavailable, follow the single-app fallback setting. Never fall back silently.
 - Same builder never certifies own work.
 - Escalate hard questions to architect.
 

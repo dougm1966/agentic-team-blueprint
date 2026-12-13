@@ -17,7 +17,7 @@ def check(root, manifest):
     errors = []
     for name, digest in data["files"].items():
         rel = PurePosixPath(name)
-        if rel.is_absolute() or not rel.parts or ".." in rel.parts or "\\" in name or ":" in name or rel.as_posix() != name or any(part.endswith((".", " ")) or re.search(r"[<>|?*\"\x00-\x1f]", part) or re.fullmatch(r"(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\\..*)?", part, re.I) for part in rel.parts):
+        if rel.is_absolute() or not rel.parts or ".." in rel.parts or "\\" in name or ":" in name or rel.as_posix() != name or any(part.endswith((".", " ")) or re.search(r"[<>|?*\"\x00-\x1f]", part) or re.fullmatch(r"(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\..*)?", part, re.I) for part in rel.parts):
             raise ValueError(f"Invalid relative path: {name}")
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ValueError(f"Invalid digest: {name}")

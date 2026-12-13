@@ -9,7 +9,11 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = {"manager", "architect", "builder", "security-reviewer", "verifier"}
-READ_ONLY = {"architect", "security-reviewer"}
+# Restricted Claude tool lists; unlisted roles inherit all tools. Skill lets a role load skills per job.
+CLAUDE_TOOLS = {"architect": "Read, Grep, Glob, Skill", "security-reviewer": "Read, Grep, Glob, Skill",
+                "verifier": "Read, Grep, Glob, Bash, Skill"}
+# Claude preloads this skill in full; its other skills are pointers to the shared copy in .agents/skills.
+PRELOADED = {"team-governance"}
 REQUIRED_SKILLS = {"engineering-quality", "existing-project-audit", "independent-verification", "living-documentation", "security-privacy-review", "team-governance", "ui-accessibility-review"}
 
 def safe_path(root, path):
@@ -25,9 +29,18 @@ def claude(role, item):
     if not re.fullmatch(r"[a-z-]+ for an authorized engineering task\.", desc):
         raise ValueError("Invalid Claude description")
     body = "\n".join("- " + line for line in item["instructions"])
-    tools = "tools: Read, Grep, Glob\n" if role in READ_ONLY else ""
+    tools = f"tools: {CLAUDE_TOOLS[role]}\n" if role in CLAUDE_TOOLS else ""
     return (f"---\nname: team-{role}\ndescription: {desc}\nmodel: MODEL_ID_REQUIRED\n{tools}"
             f"skills:\n  - team-governance\n---\n\n{body}\n")
+
+def pointer(name, data):
+    text = data.decode("utf-8").replace("\r\n", "\n")
+    if not text.startswith("---\n") or "\n---\n" not in text[4:]:
+        raise ValueError(f"Skill needs a YAML header: {name}")
+    header = text[:text.index("\n---\n", 4) + 5]
+    body = (f"Pointer. Read `.agents/skills/{name}/SKILL.md` from the project root in full and follow it. "
+            "Resolve relative paths in that file from its own folder.")
+    return f"{header}\n{body}\n".encode("utf-8")
 
 def codex(role, item):
     body = "\n".join(item["instructions"])
@@ -65,7 +78,10 @@ def expected(root):
                 raise ValueError(f"Invalid instructions: {role}")
             result[f"templates/{platform}/agents/team-{role}{suffix}"] = render(role, item).encode("utf-8")
         for p in skills:
-            result[f"templates/{platform}/skills/{p.parent.name}/SKILL.md"] = p.read_bytes()
+            name, data_bytes = p.parent.name, p.read_bytes()
+            if platform == "claude" and name not in PRELOADED:
+                data_bytes = pointer(name, data_bytes)
+            result[f"templates/{platform}/skills/{name}/SKILL.md"] = data_bytes
     return result
 
 def normalized(data):

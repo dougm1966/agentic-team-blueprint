@@ -8,9 +8,10 @@ Reviewed 2026-12-01 against published documentation. This is not an installed-ru
 | Role metadata | YAML frontmatter and Markdown body | name, description, developer_instructions and optional model |
 | Model selection | Resolve supported model or alias during adoption | Resolve available model during adoption |
 | Read-only architect and security reviewer | Generated tools allowlist: Read, Grep, Glob | Parent-session restrictions; custom agent file does not override sandbox_mode or approval_policy |
-| Verifier | Separate approved isolated test environment | Separate approved isolated test environment |
+| Verifier | Shell allowed for authorized checks; use an isolated test environment | Use an isolated test environment |
+| Skills | Skill tool in restricted tool lists; pointer files to .agents/skills | Full skills in .agents/skills |
 
-Claude tool allowlists exclude shell and MCP for these two roles by default. Do not add Bash merely to inspect source: shell access can write. This restriction still requires native validation, and does not authorize access to confidential files.
+Claude tool allowlists exclude shell and MCP for the architect and security reviewer. The verifier has a shell so that it can run tests; a shell can write, so bound it with host permissions. Do not add Bash merely to inspect source. This restriction still requires native validation, and does not authorize access to confidential files.
 
 Codex supports disabling selected capabilities in custom agent files; this alone is not a complete read-only boundary. Use an appropriately restricted parent session or a separately restricted environment for independent review. Do not pretend that per-agent sandbox overrides work. Validate the installed client and effective parent configuration. If the required boundary is unavailable, stop and report.
 

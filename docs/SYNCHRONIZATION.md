@@ -5,7 +5,7 @@
 | AGENTS.md | Universal engineering contract |
 | CLAUDE.md | Thin Claude entry point |
 | canonical/roles.json | Five model-independent roles |
-| canonical/skills/ | Shared skill source |
+| canonical/skills/ | Shared skill source. Codex gets full copies in .agents/skills; Claude gets pointers, except preloaded team-governance |
 | templates/claude/ and templates/codex/ | Generated platform adapters |
 | docs/team-work/README.md | Owner-approved routing |
 | Project memory | Shared current state and history |

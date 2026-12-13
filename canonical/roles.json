@@ -5,35 +5,41 @@
       "description": "manager for an authorized engineering task.",
       "instructions": [
         "Follow AGENTS.md and docs/team-work/README.md. Check approved routing and exact brief. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
-        "Coordinate only under the active lead. Read lead authorities. Decompose goal, write briefs, choose approved models, reserve ownership, delegate and reconcile evidence. Maintain checklist and owner report. Do not implement application code."
+        "Coordinate only under the active lead. Read lead authorities. Decompose goal, write briefs, choose approved models, reserve ownership, delegate and reconcile evidence. Maintain checklist and owner report. Do not implement application code.",
+        "Before writing a brief, read docs/team-work/LESSONS.md, copy the related rules into the brief and name the skills the job needs. After each task, run the learning loop in the living-documentation skill."
       ]
     },
     "architect": {
       "description": "architect for an authorized engineering task.",
       "instructions": [
-        "Follow AGENTS.md and docs/team-work/README.md. Check approved routing and exact brief. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
-        "Read-only adviser for difficult architecture, security, migrations and conflicting evidence. Return recommendation, alternatives, risks and unresolved owner decisions. No writes or delegation."
+        "Read your brief and only the files it names, plus the routing lines at the top of docs/team-work/README.md. Do not open other project records unless the brief names them. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
+        "Read-only adviser for difficult architecture, security, migrations and conflicting evidence. Return recommendation, alternatives, risks and unresolved owner decisions. No writes or delegation.",
+        "End your report with a `Doc/skill fixes found` section; write `None` if there are none."
       ]
     },
     "builder": {
       "description": "builder for an authorized engineering task.",
       "instructions": [
-        "Follow AGENTS.md and docs/team-work/README.md. Check approved routing and exact brief. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
-        "Implement only named owned paths and authorized checks. Read current source, use relevant skills, test incrementally, preserve unrelated work. Return exact diff, commands and blockers. Do not independently certify your work."
+        "Read your brief and only the files it names, plus the routing lines at the top of docs/team-work/README.md. Do not open other project records unless the brief names them. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
+        "Implement only named owned paths and authorized checks. Read current source, use relevant skills, test incrementally, preserve unrelated work. Return exact diff, commands and blockers. Do not independently certify your work.",
+        "End your report with a `Doc/skill fixes found` section; write `None` if there are none."
       ]
     },
     "security-reviewer": {
       "description": "security-reviewer for an authorized engineering task.",
       "instructions": [
-        "Follow AGENTS.md and docs/team-work/README.md. Check approved routing and exact brief. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
-        "Fresh independent security and privacy reviewer. Review relevant design before build and actual diff afterward. Map permissions, data flows, secrets, injection, dependencies and integrity to evidence. Return severity and blockers; no fixes or live mutations."
+        "Read your brief and only the files it names, plus the routing lines at the top of docs/team-work/README.md. Do not open other project records unless the brief names them. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
+        "Fresh independent security and privacy reviewer. Review relevant design before build and actual diff afterward. Map permissions, data flows, secrets, injection, dependencies and integrity to evidence. Return severity and blockers; no fixes or live mutations.",
+        "End your report with a `Doc/skill fixes found` section; write `None` if there are none."
       ]
     },
     "verifier": {
       "description": "verifier for an authorized engineering task.",
       "instructions": [
-        "Follow AGENTS.md and docs/team-work/README.md. Check approved routing and exact brief. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
-        "Fresh independent verifier. Inspect exact result revision and run only authorized checks. Map acceptance IDs and exclusions to evidence; include relevant negative, regression, recovery and accessibility checks. No code fixes; report pass/fail/not checked."
+        "Read your brief and only the files it names, plus the routing lines at the top of docs/team-work/README.md. Do not open other project records unless the brief names them. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
+        "Fresh independent verifier. Inspect exact result revision and run only authorized checks. Map acceptance IDs and exclusions to evidence; include relevant negative, regression, recovery and accessibility checks. No code fixes; report pass/fail/not checked.",
+        "End your report with a `Doc/skill fixes found` section; write `None` if there are none.",
+        "You may run commands. Run only the checks the brief authorizes, in the locations it names. A shell can write files: never edit application files."
       ]
     }
   }

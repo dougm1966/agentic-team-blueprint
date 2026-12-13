@@ -6,7 +6,7 @@
 4. Fill PROJECT-POLICY with stack, environments, authority map, data classification, protected actions, test commands and integration boundaries. Select exact models and routes in the operating guide after checking availability. Default UNSET prevents dispatch.
 5. Validate native platform role metadata and actual loading. Resolve model IDs using installed tools; role templates are not proof of compatibility. Test isolated read-only and bounded-write dispatch, other-app review and handoff. No global configuration changes without consent.
 6. Authorize one harmless pilot; independently check source and test evidence; record limitations. Only then use for real development.
-7. Maintain shared skills consistently in both platform directories; keep project policy out of generic copies. Review upstream updates as proposed changes, not automatic overwrites.
+7. Keep one full copy of each shared skill in .agents/skills and use the generated Claude pointers (team-governance is preloaded, so it stays a full copy); keep project policy out of generic copies. Review upstream updates as proposed changes, not automatic overwrites.
 
 - For a new project: complete design and approval before application coding.
 - For existing projects: preserve current branch, uncommitted work and established sources of truth.

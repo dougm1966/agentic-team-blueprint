@@ -52,7 +52,16 @@ class SyncTests(unittest.TestCase):
 
     def test_read_only_claude_roles(self):
         for role in ("architect", "security-reviewer"):
-            self.assertIn(b"tools: Read, Grep, Glob\n", self.files[f"templates/claude/agents/team-{role}.md"])
+            self.assertIn(b"tools: Read, Grep, Glob, Skill\n", self.files[f"templates/claude/agents/team-{role}.md"])
+
+    def test_verifier_can_run_tests(self):
+        self.assertIn(b"tools: Read, Grep, Glob, Bash, Skill\n", self.files["templates/claude/agents/team-verifier.md"])
+
+    def test_claude_skill_pointers(self):
+        pointer = self.files["templates/claude/skills/living-documentation/SKILL.md"]
+        self.assertIn(b".agents/skills/living-documentation/SKILL.md", pointer)
+        self.assertTrue(pointer.startswith(b"---"))
+        self.assertNotIn(b".agents/skills/", self.files["templates/claude/skills/team-governance/SKILL.md"])
 
 if __name__ == "__main__":
     unittest.main()

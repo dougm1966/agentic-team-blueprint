@@ -12,6 +12,8 @@ Worker role / tool / exact requested model / reason:
 
 Goal / canonical sources / required skills:
 
+Related lessons (copied from LESSONS.md):
+
 Allowed reads, writes (exact owned paths), commands, environment and budget:
 
 Exclusions / dependencies / security applicability and design review:

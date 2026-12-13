@@ -124,6 +124,12 @@ These default limits are owner-configurable, with warnings at 80% capacity. Addi
 
 Historical records have no equivalent fixed size cap; the project must still follow its data retention rules. Retrieval is targeted and budgeted rather than loading the entire history on every task. No vector database or external memory service is required.
 
+## A team that learns
+
+Every worker report ends with `Doc/skill fixes found`. The lead queues each fix, simple corrections are placed and checked, and rule changes wait for the owner. The next brief carries the related lessons. See the [learning loop](canonical/skills/living-documentation/SKILL.md).
+
+If one application is not available, the other can build and check, and the report says "not cross-model". The owner can turn this off.
+
 ## Change platforms without changing the team's rules
 
 ```mermaid
@@ -137,7 +143,7 @@ flowchart TD
     F -.-> G
 ```
 
-The package includes generated Claude and Codex role templates and mirrored skills. The synchronization utility compares the generated files against canonical output, detects missing or unexpected templates, and parses generated TOML.
+The package includes generated Claude and Codex role templates. Each shared skill has one full copy; Claude gets a small pointer to it (the preloaded team-governance skill is copied in full). The synchronization utility compares the generated files against canonical output, detects missing or unexpected templates, and parses generated TOML.
 
 No required model, paid provider or API key is built into the framework. Additional platforms can adopt the generic instructions conversationally; native integrations need their own adapters and compatibility tests.
 
