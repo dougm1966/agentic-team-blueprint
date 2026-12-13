@@ -7,7 +7,7 @@ Reviewed 2026-12-01 against published documentation. This is not an installed-ru
 | Project role location | .claude/agents/*.md | .codex/agents/*.toml |
 | Role metadata | YAML frontmatter and Markdown body | name, description, developer_instructions and optional model |
 | Model selection | Resolve supported model or alias during adoption | Resolve available model during adoption |
-| Read-only architect and security reviewer | Generated tools allowlist: Read, Grep, Glob | Parent-session restrictions; custom agent file does not override sandbox_mode or approval_policy |
+| Read-only architect and security reviewer | Generated tools allowlist: Read, Grep, Glob, Skill | Parent-session restrictions; custom agent file does not override sandbox_mode or approval_policy |
 | Verifier | Shell allowed for authorized checks; use an isolated test environment | Use an isolated test environment |
 | Skills | Skill tool in restricted tool lists; pointer files to .agents/skills | Full skills in .agents/skills |
 

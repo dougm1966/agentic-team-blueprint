@@ -1,6 +1,6 @@
 # Validation plan
 
-Status: not executed. Static file presence is not runtime verification.
+Status: the Python unit tests pass (27 on 2026-12-12); the runtime checks below are not executed. Static file presence is not runtime verification.
 
 - Parse all role definitions; verify five matching role names, platform-specific fields, valid approved model IDs (once configured), shared skill parity and canonical links. Ensure no unresolved placeholders at dispatch.
 - In isolated scratch repository, verify no lead when UNSET; confirm only owner changes routing, workers see bounded brief, and unauthorized write is denied by actual host permissions.
