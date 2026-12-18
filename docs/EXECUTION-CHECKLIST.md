@@ -2,7 +2,7 @@
 
 - [ ] Review specification.
 - [ ] Execute Python checks and regression fixtures; obtain independent review of hardening changes.
-- [ ] Validate native Claude and Codex role loading and exact model availability; validate Grok separately if approved.
+- [ ] Validate native Claude and Codex role loading and exact model availability; Grok is mobile-only in the pilot and requires separate approval and validation before local integration.
 - [ ] Use the portable synthetic pilot plus actual native permission evidence to test read-only and bounded-write delegation, fresh independent review, handoffs and blocked permissions.
 - [ ] Test new-project adoption and mandatory existing-project audit/migration against isolated legacy fixtures, including dirty work, conflicts and recovery.
 - [ ] Decide whether to implement optional installer/validation automation.

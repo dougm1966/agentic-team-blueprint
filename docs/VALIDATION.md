@@ -7,6 +7,14 @@ Status: the Python unit tests pass (27 on 2026-12-12); the runtime checks below 
 - Test Claude and Codex native role loading separately. Record version, invocation, requested and observed model, output, exit status; do not assume desktop loads CLI roles.
 - Run harmless synthetic task with exact file ownership and acceptance tests; use economical builder, independent other-app security review and fresh verification. Inject failing test and scope conflict; confirm report and stop.
 - Simulate quota/model unavailable, interruption and lead switch. Verify preserved evidence and ownership, no duplicate writer, no silent fallback or automatic next task.
+- Test unknown ownership with an unrelated dirty file: reject target-only success,
+  leave unrelated work untouched, require verified ownership and authorization for
+  destructive or state-changing recovery.
+- Test an available but unqualified alternate, unknown usage, out-of-policy cost,
+  missing route and a valid preapproved bounded fallback; reject each unqualified
+  dispatch, log valid fallback attribution, keep lead changes owner-authorized.
+- Treat manually relayed conversational answers as simulated observations only;
+  do not use them to pass real role, model, tool, permission or handoff gates.
 - Review secrets redaction, malicious external instruction, unauthorized deployment and destructive action gates. Verify host sandbox independently; prompt rules alone do not enforce access.
 - Test adoption into existing dirty repository; no unintended overwrites, no global settings edits.
 - Record source/test/live claims separately. Do not report full success if any gate is untested.

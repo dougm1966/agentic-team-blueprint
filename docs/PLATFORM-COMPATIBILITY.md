@@ -27,7 +27,9 @@ These pages describe supported configuration, not proof that a particular deskto
 
 ## Grok — candidate third host (not activated)
 
-The owner intends to subscribe to the $30/month X Subscription Premium tier.
+The owner reports Grok is available on mobile only during the pilot; no local
+Grok CLI or desktop installation is confirmed. No direct Grok execution or
+repository access is available to the pilot orchestrator.
 [Official pricing](https://docs.x.ai/x-subscription/pricing) lists Grok Bot access and
 a shared weekly usage pool; do not assume unlimited usage, additive Bot quota,
 API credits, or authorization for paid top-ups. Existing SuperGrok is a legacy

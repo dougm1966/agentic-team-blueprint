@@ -269,7 +269,7 @@ New app formats can be added as adapters in the script. See [docs/SYNCHRONIZATIO
 One app is the **lead**: it plans and hands out work. The other can review.
 
 - To switch, tell the assistant "Switch lead to Claude" or "Switch lead to Codex".
-- If the other app is not available, one app can build and check. The check still starts fresh, and the report says "not cross-model". You can turn this off.
+- If the other app is not available, one app can build and check only when the owner-preapproved [fallback gates](team-work/README.md) pass. The check still starts fresh, and the report says "not cross-model". You can turn this off.
 - No work is handed out until you have set the lead and the route.
 
 <details><summary>Developer view: routing settings</summary>

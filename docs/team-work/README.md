@@ -13,11 +13,25 @@ SINGLE-APP FALLBACK: ON
 
 ## When one application is not available
 
-- With `SINGLE-APP FALLBACK: ON`, the available application builds and checks. This works in both directions.
+- With `SINGLE-APP FALLBACK: ON`, the available application may build and check only after all owner-preapproved fallback gates below pass. This works in both directions.
 - Reviewer and verifier still start fresh sessions. The builder never certifies its own work.
-- The lead writes "not cross-model" in the brief and the report, and does not wait.
+- For an eligible verified fallback, the lead writes "not cross-model" in the brief and report, and does not wait for the unavailable host.
 - If the lead application itself is not available, the owner tells the other application to switch the lead.
 - Set `OFF` to hold the work instead. The owner changes this line.
+- Before dispatch, verify the specific host, role capability, approved model, tools,
+  actual permission boundary, remaining usage and cost limit. Availability alone
+  is not evidence of capability or quota. If a required fact is unknown, hold
+  that assignment; do not claim an unobserved model identity.
+- Owner may preapprove a bounded worker fallback in the existing routing plan:
+  identify primary and alternate host/model, eligible roles/tasks, permitted
+  data/tools, cost and usage limit, independence conditions and stop conditions.
+  A verified fallback within those terms does not need a repeated approval;
+  record the trigger, actual route and evidence before dispatch. If anything
+  falls outside those terms, ask the owner. This is not executable automation.
+- Confirm the single-app fallback setting during owner-approved adoption;
+  it never waives independent verification or host/data safety. No fallback
+  bypasses UNSET. A lead switch still requires explicit owner authorization.
+  No Grok substitution until its specific mode is approved and verified.
 
 ## Model mapping (complete before execution)
 
@@ -42,6 +56,12 @@ SINGLE-APP FALLBACK: ON
 - Do not claim invoked model identity if unavailable.
 
 - Handoff: stop or finish outstanding workers, record task, branch/revision, dirty paths, ownership, evidence, blockers, next action.
+- If an unrelated modification is discovered, compare baseline and current diff;
+  check its ownership without changing it. Unknown ownership is a blocker, not
+  permission to revert. Preserve it in place; backup, commit, restore or revert
+  only with applicable authorization and verified ownership. Isolate the
+  authorized change only in an approved test copy if needed; never declare a
+  contaminated result complete merely because its target acceptance test passes.
 - Owner switches lead; incoming manager verifies baseline and records transfer before writing.
 - Outgoing lead may read only unless newly assigned.
 
@@ -79,4 +99,5 @@ unchanged. Use the same canonical roles and task artifacts. If manually
 transferring a sanitized brief, record the exact approved scope, host, observed
 model when available, result and independent evidence. No external transfer of
 secrets or sensitive data, new connected services, API expenditure or automatic
-lead change. The owner must explicitly approve a route change.
+lead change. The owner must explicitly approve a route change. A mobile-only conversational
+pilot is not a dispatch-capable host or proven independent execution environment.
