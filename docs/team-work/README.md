@@ -69,3 +69,14 @@ SINGLE-APP FALLBACK: ON
 ## Installed permissions and configuration gate
 
 Follow [installed checks](../INSTALLED-CHECK.md) before dispatch and when managed files change. Verify actual host restrictions; role prompts alone do not establish permissions. Keep the approved manifest under owner control. Stop if an expected boundary cannot be established.
+
+## Optional third-host pilot (Grok)
+
+The owner may approve Grok as an additional host after the platform-specific
+checks in [platform compatibility](../PLATFORM-COMPATIBILITY.md). Until then,
+it is not a route or fallback. The original two-host fallback rules remain
+unchanged. Use the same canonical roles and task artifacts. If manually
+transferring a sanitized brief, record the exact approved scope, host, observed
+model when available, result and independent evidence. No external transfer of
+secrets or sensitive data, new connected services, API expenditure or automatic
+lead change. The owner must explicitly approve a route change.

@@ -7,7 +7,8 @@
 - Memory checks support configurable limits and warnings; installed-file integrity checks and migration manifest templates exist.
 - Static platform compatibility review and additional validation hardening are recorded; 27 unit tests passed on 2026-12-12; independent review is pending.
 - Learning loop, single-app fallback, skill loading, Claude skill pointers and verifier shell added 2026-12-12; independent review pending.
-- Routing and models remain UNSET.
+- Routing and models remain UNSET; Grok is a candidate third host, not an activated route.
+- Phase 0 remote-source snapshot and local Python regression baseline verified; portable synthetic runtime pilot implemented in this change proposal. Native permission and role tests remain blocked pending access.
 
 ## Blockers
 

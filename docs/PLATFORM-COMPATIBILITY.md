@@ -24,3 +24,27 @@ For either platform, check effective nested/user/project instructions, native me
 - Codex custom subagents: https://developers.openai.com/codex/subagents
 
 These pages describe supported configuration, not proof that a particular desktop installation behaves as expected. The installed-project validation remains mandatory.
+
+## Grok — candidate third host (not activated)
+
+The owner intends to subscribe to the $30/month X Subscription Premium tier.
+[Official pricing](https://docs.x.ai/x-subscription/pricing) lists Grok Bot access and
+a shared weekly usage pool; do not assume unlimited usage, additive Bot quota,
+API credits, or authorization for paid top-ups. Existing SuperGrok is a legacy
+subscription. Confirm the actual account and features at activation.
+
+- **Grok Bot:** candidate for owner-mediated, read-only analysis and independent
+  review of approved sanitized briefs. No native repository permissions, tools,
+  model identity, automatic delegation or secure handoff are assumed.
+- **Grok Build:** [official product documentation](https://x.ai/build) describes a
+  coding client with AGENTS.md, skills, MCP and plan mode. Do not equate that with
+  Grok Bot or assume installed runtime behavior. Verify actual client, subscription
+  entitlement, version, role/skill loading, effective permissions and model
+  selection before approving repository access.
+- **API:** distinct integration; not required and not authorized by a consumer
+  subscription. No keys, top-ups, sign-in automation or paid calls.
+
+Until activation is verified, Grok remains a candidate only. Use existing generic
+brief and report formats, not a third canonical role set. Record an unobservable
+model or usage as unknown; never substitute silently. If permission enforcement,
+scope, data policy or independent review cannot be established, block the work.

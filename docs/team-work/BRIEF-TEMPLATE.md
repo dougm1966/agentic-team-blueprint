@@ -26,3 +26,9 @@ Independent reviewer / verifier:
 Stopping conditions (scope complete, conflict, unexpected dependency, repeated failure, owner decision):
 
 Next action (report; no automatic next task):
+
+For native pilot work: identify exact host/version, whether the model is
+observed or unknown, owner-approved route, permission mode, fixture path and
+trial ID. Do not substitute hosts/models silently. A source-only or file-state
+check does not certify native permissions. Bound correction cycles and stop on
+unavailable capability, authorization or exhausted budget.
