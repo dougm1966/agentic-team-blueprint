@@ -7,7 +7,7 @@
 
 - Investigate read-only first.
 - Verify repository, origin, branch, revision, dirty/index state, writers and worktrees before edits.
-- Preserve unrelated work.
+- Preserve unrelated work; establish ownership and obtain applicable authorization before reverting, restoring, committing or moving unknown changes. Do not treat an unrelated diff as agent-owned.
 - Parallelize independent reads and isolated disjoint writes; one writer per application surface.
 - Do not create worktrees, branches, commits, pushes, deployments, destructive operations, migrations, credential changes, paid calls or live mutations without the applicable explicit authorization.
 
@@ -15,7 +15,7 @@
 - The architect advises on difficult choices.
 - Builder implements bounded authorized changes; independent security/privacy reviewer and verifier start fresh, preferably in another model family/application.
 - A same-builder self-check is not independent verification.
-- If required gates cannot be met, stop and report; no silent model substitution or permission bypass. The one exception is the labeled single-app fallback in docs/team-work/README.md.
+- If required gates cannot be met, stop and report; no silent model substitution or permission bypass. Only use a labeled, owner-preapproved fallback under docs/team-work/README.md after verifying its capability, permissions, availability and limits.
 
 - Use the smallest durable solution; avoid speculative scope, temporary patches represented as complete, needless agents or duplicated policy.
 - Every brief states outcome, exclusions, ownership, allowed checks, acceptance criteria and stop conditions.
