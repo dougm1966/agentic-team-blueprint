@@ -172,13 +172,15 @@ flowchart TD
 
 | Role | What it does | What it must not do |
 | :--- | :--- | :--- |
-| Manager | Writes the task, hands it out, collects evidence, reports to you | Write application code |
+| Manager | Writes the task, hands it out, collects evidence, reports to you | Write application code, except small tasks |
 | Architect | Advises on hard design and security choices | Change files or hand out work |
 | Builder | Makes the approved change and tests it | Certify its own work |
 | Security and privacy reviewer | Reviews the design and the real changes for risk | Fix what it reviews |
 | Verifier | Checks the result against what you asked for, starting fresh | Fix the code it checks |
 
 The most important idea: **the one who builds is not the one who approves.**
+
+That is true for small tasks too. In the **fast lane**, the lead may make a small, low-risk change that you approved, and one fresh checker checks it. The exact limits are in [AGENTS.md](../AGENTS.md).
 
 <details><summary>Developer view: role definitions and tool limits</summary>
 

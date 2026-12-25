@@ -7,6 +7,7 @@
 - Memory checks support configurable limits and warnings; installed-file integrity checks and migration manifest templates exist.
 - Static platform compatibility review and additional validation hardening are recorded; 27 unit tests passed on 2026-12-12; independent review is pending.
 - Learning loop, single-app fallback, skill loading, Claude skill pointers and verifier shell added 2026-12-12; independent review pending.
+- Small tasks rule (fast lane), task closing order and handoff evidence rules added 2026-12-24; not tested in use. Record: docs/team-work/ATB-002/RESULT.md.
 - Routing and models remain UNSET.
 
 ## Blockers

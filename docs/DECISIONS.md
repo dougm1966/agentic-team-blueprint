@@ -26,3 +26,11 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 
 - Owner approved mandatory read-only audit and evidence-based migration for existing or uncertain projects as a core feature.
 - Preserve useful agents, skills, application behavior and history; compare against actual source before recommending changes. Exact migration scope requires separate owner approval.
+
+## Small tasks and evidence (2026-12-24)
+
+- Owner approved the small tasks rule (fast lane) in AGENTS.md: the active lead may make a small, low-risk change itself, and one fresh checker must check it. It replaces the full team and separate reports for that task only.
+- Owner approved: confirm a brief exists before sending a helper, give the security reviewer the full code change, and save proof that a bug existed before the fix.
+- Owner approved: no task is done until its documents, checklist entry, status, handoff, knowledge index and next step are up to date.
+- Owner approved: money calculations, anything that could raise costs, shared code behind protected areas, the project's approval rules, and legal wording or customer promises always go to the full team. A small task that grows stops and is handed over with a list of its edits.
+- The fast lane limits are a judgment and have not been tested in use.

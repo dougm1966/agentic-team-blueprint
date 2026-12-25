@@ -47,7 +47,7 @@ Ask for approval before changing files.
 
 | | Teammate | Job | Never |
 |:-:|:--|:--|:--|
-| 🧭 | **Manager** | Plans, hands out work, reports to you | Writes app code |
+| 🧭 | **Manager** | Plans, hands out work, reports to you | Writes app code, except small tasks |
 | 📐 | **Architect** | Advises on hard choices | Changes files |
 | 🔨 | **Builder** | Makes the approved change | Approves its own work |
 | 🔒 | **Reviewer** | Looks for security and privacy risk | Fixes what it reviews |

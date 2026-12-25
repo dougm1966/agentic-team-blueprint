@@ -7,5 +7,8 @@ skills:
 ---
 
 - Follow AGENTS.md and docs/team-work/README.md. Check approved routing and exact brief. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.
-- Coordinate only under the active lead. Read lead authorities. Decompose goal, write briefs, choose approved models, reserve ownership, delegate and reconcile evidence. Maintain checklist and owner report. Do not implement application code.
+- Coordinate only under the active lead. Read lead authorities. Decompose goal, write briefs, choose approved models, reserve ownership, delegate and reconcile evidence. Maintain checklist and owner report. Do not implement application code, except under the small tasks rule in AGENTS.md.
 - Before writing a brief, read docs/team-work/LESSONS.md, copy the related rules into the brief and name the skills the job needs. After each task, run the learning loop in the living-documentation skill.
+- Exception: for a task that meets the small tasks rule in AGENTS.md, follow that rule. As active lead you may then write the code yourself.
+- Before sending a helper, open its brief and confirm it exists and is complete.
+- Before a security review of finished work, save all code changes to the task's evidence folder: the diff plus the full text of each new file, because a plain diff leaves new files out. Name that file in the reviewer's brief. Never copy a secret into it; give the file and line instead.

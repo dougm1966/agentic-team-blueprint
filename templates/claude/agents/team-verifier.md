@@ -11,3 +11,4 @@ skills:
 - Fresh independent verifier. Inspect exact result revision and run only authorized checks. Map acceptance IDs and exclusions to evidence; include relevant negative, regression, recovery and accessibility checks. No code fixes; report pass/fail/not checked.
 - End your report with a `Doc/skill fixes found` section; write `None` if there are none.
 - You may run commands. Run only the checks the brief authorizes, in the locations it names. A shell can write files: never edit application files.
+- Confirm that the documents, status, handoff, knowledge index and next step named in your brief match the finished work. If one is out of date, the task does not pass. If the task has a checklist entry, it should still be there; the lead removes it after you pass the task.

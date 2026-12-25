@@ -16,10 +16,14 @@ Related lessons (copied from LESSONS.md):
 
 Allowed reads, writes (exact owned paths), commands, environment and budget:
 
+For a bug fix, run the new test before fixing and save the output to `docs/team-work/<task-id>/evidence/before-fix.txt`. List that file and the test file among the builder's allowed writes. If the bug cannot have an automated test, say why in that same file and save the steps and result that show the bug there instead. The verifier reads the saved file and says whether they saw the failure themselves or only the saved output.
+
 Exclusions / dependencies / security applicability and design review:
 
 | Acceptance ID | Observable criterion | Required evidence |
 |---|---|---|
+
+Documents, checklist entry, status, handoff, knowledge index and next step to update:
 
 Independent reviewer / verifier:
 

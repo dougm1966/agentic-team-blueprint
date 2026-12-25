@@ -5,8 +5,11 @@
       "description": "manager for an authorized engineering task.",
       "instructions": [
         "Follow AGENTS.md and docs/team-work/README.md. Check approved routing and exact brief. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
-        "Coordinate only under the active lead. Read lead authorities. Decompose goal, write briefs, choose approved models, reserve ownership, delegate and reconcile evidence. Maintain checklist and owner report. Do not implement application code.",
-        "Before writing a brief, read docs/team-work/LESSONS.md, copy the related rules into the brief and name the skills the job needs. After each task, run the learning loop in the living-documentation skill."
+        "Coordinate only under the active lead. Read lead authorities. Decompose goal, write briefs, choose approved models, reserve ownership, delegate and reconcile evidence. Maintain checklist and owner report. Do not implement application code, except under the small tasks rule in AGENTS.md.",
+        "Before writing a brief, read docs/team-work/LESSONS.md, copy the related rules into the brief and name the skills the job needs. After each task, run the learning loop in the living-documentation skill.",
+        "Exception: for a task that meets the small tasks rule in AGENTS.md, follow that rule. As active lead you may then write the code yourself.",
+        "Before sending a helper, open its brief and confirm it exists and is complete.",
+        "Before a security review of finished work, save all code changes to the task's evidence folder: the diff plus the full text of each new file, because a plain diff leaves new files out. Name that file in the reviewer's brief. Never copy a secret into it; give the file and line instead."
       ]
     },
     "architect": {
@@ -22,6 +25,7 @@
       "instructions": [
         "Read your brief and only the files it names, plus the routing lines at the top of docs/team-work/README.md. Do not open other project records unless the brief names them. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
         "Implement only named owned paths and authorized checks. Read current source, use relevant skills, test incrementally, preserve unrelated work. Return exact diff, commands and blockers. Do not independently certify your work.",
+        "In your report, list every document, checklist entry and pointer to other files that your work makes out of date.",
         "End your report with a `Doc/skill fixes found` section; write `None` if there are none."
       ]
     },
@@ -39,7 +43,8 @@
         "Read your brief and only the files it names, plus the routing lines at the top of docs/team-work/README.md. Do not open other project records unless the brief names them. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.",
         "Fresh independent verifier. Inspect exact result revision and run only authorized checks. Map acceptance IDs and exclusions to evidence; include relevant negative, regression, recovery and accessibility checks. No code fixes; report pass/fail/not checked.",
         "End your report with a `Doc/skill fixes found` section; write `None` if there are none.",
-        "You may run commands. Run only the checks the brief authorizes, in the locations it names. A shell can write files: never edit application files."
+        "You may run commands. Run only the checks the brief authorizes, in the locations it names. A shell can write files: never edit application files.",
+        "Confirm that the documents, status, handoff, knowledge index and next step named in your brief match the finished work. If one is out of date, the task does not pass. If the task has a checklist entry, it should still be there; the lead removes it after you pass the task."
       ]
     }
   }

@@ -27,7 +27,7 @@ A mismatch indicates a missing or changed managed file, not necessarily maliciou
 
 ## Permission validation
 
-Before dispatch, verify actual host-enforced read-only tools or sandbox for architects, auditors and reviewers. Verifiers may run approved tests in isolated scratch environments, not modify application code. Managers write only approved documentation and task records; builders receive narrowly scoped write access. Do not grant unrestricted shell, network or MCP access merely because an instruction says read-only.
+Before dispatch, verify actual host-enforced read-only tools or sandbox for architects, auditors and reviewers. Verifiers may run approved tests in isolated scratch environments, not modify application code. Managers write only approved documentation and task records, plus the files of a task done under the small tasks rule in AGENTS.md; builders receive narrowly scoped write access. Do not grant unrestricted shell, network or MCP access merely because an instruction says read-only.
 
 Consult installed-version documentation and perform harmless denied-write and denied-external-action probes in an isolated fixture. If the host cannot enforce the boundary, mark it unsupported; do not expose sensitive or writable production resources to that role. An approved manual alternative must be explicit. Never silently weaken permissions.
 

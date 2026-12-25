@@ -31,6 +31,8 @@
 7. Manager reconciles findings using targeted evidence and delegates bounded repairs. Recheck affected evidence after edits.
 8. Update canonical records, report what passed/failed/unchecked, request separate approval for consequential actions, stop.
 
+Exception: under the small tasks rule in [AGENTS.md](../AGENTS.md), the active lead may make a small, low-risk change itself. One fresh checker still checks it.
+
 ## Model routing
 
 - Use the strongest appropriate model for architecture and complex synthesis; a capable economical model for bounded implementation/extraction; cheaper models or deterministic utilities for repetitive tasks.
