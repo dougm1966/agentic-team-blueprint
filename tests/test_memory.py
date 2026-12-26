@@ -1,6 +1,7 @@
 """Isolated fixtures; no writes to project documents."""
 import importlib.util
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -28,6 +29,24 @@ class MemoryTests(unittest.TestCase):
     def test_missing(self):
         (self.root / "AGENTS.md").unlink()
         self.assertTrue(any("AGENTS.md" in x for x in MODULE.check(self.root)))
+
+    def test_tracked_documents_reject_user_paths_without_printing_them(self):
+        subprocess.run(["git", "init", "-q", "--template="], cwd=self.root, check=True)
+        names = ["docs/team-work/evidence/run.txt", "README.md", "docs/check.log", "notes.rst"]
+        for name in names:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            self.write(name, "<repo>/tests/test_jobs.py https://example.org/users/profile\n")
+        subprocess.run(["git", "add", "-f", "--", *names], cwd=self.root, check=True)
+        example = "private-name/source"
+        self.write("untracked.md", "/home/" + example)
+        self.assertEqual(MODULE.check(self.root), [])
+        for name, prefix in zip(names, ["C:\\Users\\", "d:/users/", "/Users/", "/home/"]):
+            self.write(name, "log\n" + prefix + example)
+        errors = MODULE.check(self.root)
+        for name in names:
+            self.assertTrue(any(name + ":2" in error and "<repo>" in error for error in errors), errors)
+        self.assertNotIn("private-name", str(errors))
+
     def test_lines(self):
         self.write("docs/PROJECT-STATUS.md", "line\n" * 101)
         self.assertTrue(any("101 lines" in x for x in MODULE.check(self.root)))

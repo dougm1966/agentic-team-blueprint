@@ -2,8 +2,10 @@
 """Read-only memory checks with owner-configurable limits. Python 3.11+."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 DEFAULTS = {
@@ -20,6 +22,37 @@ LIMITS = DEFAULTS
 DONE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\](?:\s|$)", re.M)
 HISTORY = re.compile(r"^\s*#{1,6}\s+(?:completed tasks?|task log|task history|completion log|changelog|historical work|work completed|recent completions)\b", re.I | re.M)
 DATED = re.compile(r"^\s*(?:#{1,6}\s+|[-*+]\s+)?\d{4}-\d{2}-\d{2}\b", re.M)
+USER_PATH = re.compile(rb"(?<![\w./-])(?:[a-z]:[\\/]+users[\\/]+|/(?:home|users)/)[^\\/\s]+", re.I)
+
+def tracked_document_errors(root):
+    if not (root / ".git").exists():
+        return []
+    try:
+        names = subprocess.run(["git", "ls-files", "-z", "--cached"], cwd=root,
+                               capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return ["Cannot list tracked documents. Check Git access and retry."]
+    errors = []
+    for raw in names.split(b"\0"):
+        name = os.fsdecode(raw)
+        path = root / name
+        if path.suffix.lower() not in {".md", ".mdx", ".txt", ".rst", ".log", ".adoc", ".markdown"}:
+            continue
+        try:
+            if (any(p.is_symlink() or getattr(p, "is_junction", lambda: False)()
+                    for p in (path, *path.parents) if root in p.parents)
+                    or not path.resolve().is_relative_to(root)):
+                errors.append(f"{name}: cannot scan a linked document")
+                continue
+            if not path.exists():
+                continue  # Tracked deletion in the working tree.
+            with path.open("rb") as document:
+                for number, line in enumerate(document, 1):
+                    if USER_PATH.search(line):
+                        errors.append(f"{name}:{number}: replace the absolute user path with <repo>")
+        except OSError:
+            errors.append(f"{name}: cannot scan tracked document")
+    return errors
 
 def settings(root):
     path = root / "memory-limits.json"
@@ -73,6 +106,7 @@ def inspect(root):
                 errors.append(f"{name}: possible task history; keep only current state")
             if len(DATED.findall(content)) >= 3:
                 warnings.append(f"{name}: repeated dated entries; review for task-log growth")
+    errors.extend(tracked_document_errors(root))
     return errors, warnings
 
 def check(root):

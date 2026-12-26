@@ -13,9 +13,10 @@ Retrieve only the relevant source; this index is not a reading list.
 | Reusable lessons | [Lessons](team-work/LESSONS.md) |
 | Current transfer | [Handoff](team-work/HANDOFF.md) |
 | Architecture | [Blueprint](BLUEPRINT.md) |
-| Setup and checks | [Adoption](ADOPTION.md), [Validation](VALIDATION.md) |
+| Setup, updates and checks | [Adoption](ADOPTION.md), [Updates](ADOPTION.md#update-an-installed-project), [Validation](VALIDATION.md) |
 | Existing-project audit | [Audit workflow](EXISTING-PROJECT-AUDIT.md), [Report template](team-work/AUDIT-MIGRATION-TEMPLATE.md) |
 | Installed configuration and permissions | [Installed checks](INSTALLED-CHECK.md), [Migration manifest](team-work/MIGRATION-MANIFEST-TEMPLATE.md) |
+| Delegated jobs and review evidence | [Job checks](GUIDE.md#start-and-finish-a-job) |
 | Native platform compatibility | [Platform compatibility](PLATFORM-COMPATIBILITY.md) |
 | Historical tasks | docs/team-work/<task-id>/ |
 | Superseded decisions and lessons | docs/archive/ |

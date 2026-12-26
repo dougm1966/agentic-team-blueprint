@@ -1,0 +1,6 @@
+Pre-fix summary from <repo>/tests/test_jobs.py
+8 tests, 5 failures, 3 errors.
+
+Report parsing, Claude arguments and linked folders raised errors.
+Server flags, correction scope and ignored output failed checks.
+Init copied 56 files against a limit of 35. Recovery guidance was missing.

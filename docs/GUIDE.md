@@ -13,7 +13,7 @@
 <td align="center"><h2>5</h2>Team roles</td>
 <td align="center"><h2>7</h2>Skills</td>
 <td align="center"><h2>2</h2>Apps with templates</td>
-<td align="center"><h2>3</h2>Check scripts</td>
+<td align="center"><h2>4</h2>Scripts</td>
 </tr>
 </table>
 
@@ -31,7 +31,7 @@ A **repository** is a project folder that keeps the history of its changes.
 
 The kit gives your assistant a way to work as a team: who plans, who builds, who checks, what needs your approval, and what gets written down.
 
-It is **not** an app that runs by itself. It is text files that assistants read, plus three small scripts that check files.
+The kit includes three checks and a job launcher. You decide when a job runs.
 
 ## The main story: an old project gets a fresh start
 
@@ -117,8 +117,8 @@ A brand new project skips the audit. The assistant proposes a setup, and you app
 
 Full steps: [docs/ONBOARDING.md](ONBOARDING.md) and [docs/ADOPTION.md](ADOPTION.md).
 
-1. Adopt the approved rules, roles, skills, adapters and memory controls. Start fresh status files. Do not copy this repository's own history.
-2. Copy the templates into the places each app reads:
+1. Run init after approval. It starts fresh status files and skips existing files. Keep this guide and the templates in the Blueprint folder.
+2. Init puts the selected templates where each app reads them.
 
    | From | To |
    | :--- | :--- |
@@ -127,13 +127,13 @@ Full steps: [docs/ONBOARDING.md](ONBOARDING.md) and [docs/ADOPTION.md](ADOPTION.
    | `templates/codex/agents/` | `.codex/agents/` |
    | `templates/codex/skills/` | `.agents/skills/` |
 
-   Always copy `.agents/skills/`, also for a Claude-only project. It holds the full copy of each skill, and most Claude skills only point to it.
+   Keep `.agents/skills/` even for a Claude-only project. It holds the full text of each installed skill.
 3. Replace every `MODEL_ID_REQUIRED` with a model your app really supports.
 4. Fill in [docs/PROJECT-POLICY.md](PROJECT-POLICY.md): stack, environments, protected actions and test commands.
-5. Keep routing `UNSET` until you approve it and it is verified. `UNSET` blocks all work dispatch.
+5. Keep routing `UNSET` until approved and verified. Review the hashes in `team-manifest.json` and run the [installed check](INSTALLED-CHECK.md).
 6. Verify role loading and real host permissions, then approve one harmless pilot task.
 
-There is no installer. The assistant or you copy the files.
+Use [init](ADOPTION.md) to copy missing files, list conflicts and write the initial manifest. For an existing installation, run `python -B scripts/job.py update --root PATH --preview` from the Blueprint folder. Follow the [update instructions](ADOPTION.md#update-an-installed-project) to review replacements and merge project rules by hand.
 
 </details>
 
@@ -141,12 +141,14 @@ There is no installer. The assistant or you copy the files.
 
 | You want to... | Today | Status |
 | :--- | :--- | :--- |
-| Set up a team in a new project | Written setup steps | Available, not tested in a live app |
+| Set up a team in a new project | `job.py init` | Tested in fixtures |
+| Update approved team files | `job.py update --root PATH` | [Preview and merge](ADOPTION.md#update-an-installed-project) |
 | Check an old project before changing it | Read-only audit steps and report template | Available, not tried on a target project |
 | Change an old project | Approval-gated migration steps | Available, not tried on a target project |
 | Check that generated files match their source | `sync-team.py` | Script works and has unit tests |
 | Keep project memory small | `check-memory.py` | Script works and has unit tests |
-| Detect changes to installed files | `check-installed.py` | Script has unit tests; you write the file list |
+| Check installed roles, skills and hashes | `check-installed.py` | You approve the file list |
+| Preview, run and check a job | `job.py` | [Start and finish a job](#start-and-finish-a-job) |
 | See your setup as a visual report page | | (coming soon) |
 | Build a team in one folder, `blueprint-team/` (coming soon) | | (coming soon) |
 | Try the new team in a safe test copy | | (coming soon) |
@@ -194,8 +196,8 @@ Roles are defined once in [canonical/roles.json](../canonical/roles.json), with 
 | security-reviewer | `Read, Grep, Glob, Skill` |
 | verifier | `Read, Grep, Glob, Bash, Skill` |
 
-- The verifier has a shell so that it can run tests. A shell can also write files, so limit it with your app's own permissions.
-- The Codex files set **no** sandbox or approval settings. Use a restricted parent session for read-only review.
+- The launcher gives Claude builders and verifiers Bash only for the [checks named in the brief](#start-and-finish-a-job). Limit the shell with host permissions too.
+- The launcher sets Codex sandbox and approval options. Check the actual host before use.
 - "Must not" rules that are not covered by a tool list are instructions, not locks.
 
 See [docs/PLATFORM-COMPATIBILITY.md](PLATFORM-COMPATIBILITY.md). That review compares against published documentation. It is not a runtime test.
@@ -205,6 +207,8 @@ See [docs/PLATFORM-COMPATIBILITY.md](PLATFORM-COMPATIBILITY.md). That review com
 ## Skills: instructions for one kind of work
 
 A **skill** is a short instruction file that a role loads when a job needs it.
+
+Init copies the first four skills below. Add others with `init --skill NAME` as described in [setup](ADOPTION.md#what-init-copies).
 
 | Skill | What it covers |
 | :--- | :--- |
@@ -268,10 +272,13 @@ New app formats can be added as adapters in the script. See [docs/SYNCHRONIZATIO
 
 ## Who leads
 
-One app is the **lead**: it plans and hands out work. The other can review.
+One app leads, plans and hands out work.
+
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- If a provider flags a request, stop, tell the owner, and never reword or resend it.
 
 - To switch, tell the assistant "Switch lead to Claude" or "Switch lead to Codex".
-- If the other app is not available, one app can build and check. The check still starts fresh, and the report says "not cross-model". You can turn this off.
+- For ordinary tasks, one app can build and check under the approved fallback. Start fresh and label the work "not cross-model".
 - No work is handed out until you have set the lead and the route.
 
 <details><summary>Developer view: routing settings</summary>
@@ -284,9 +291,64 @@ ACTIVE ROUTE: UNSET
 SINGLE-APP FALLBACK: ON
 ```
 
-Only the owner changes them. Routes are `blended` (work goes across apps), `single-app`, or a custom route you approve. The same file holds the table of which model does which role. These are rules the assistant follows; no program switches apps for you.
+Only the owner changes them. The launcher accepts `blended` and `single-app` routes. The same file holds the table of which model does which role. These are rules the assistant follows; no program switches apps for you.
 
 </details>
+
+## Start and finish a job
+
+From the adopted project root, check [installation](ADOPTION.md), routing and usage. Use a unique job ID per task. Repeat `--skill` and `--own` as needed. Use relative paths with forward slashes. The lead classifies security once for the task. The example uses a Codex Builder for ordinary work. For a security build use `--role builder --tool claude --security yes`. The Security builder row must match the exact model in `.claude/agents/team-builder.md`. Both review rows must name Claude for security work.
+
+```shell
+python scripts/job.py start --task T1 --job build --role builder --tool codex --skill engineering-quality --own src/item.py --brief docs/team-work/T1/BRIEF.md --security no
+```
+
+**Website release checklist**
+
+- [ ] Inspect the upload list and public web directory. Team files must never be uploaded to or served by a website. Exclude `.claude`, `.codex`, `.agents`, `docs`, `scripts/job.py`, `team-manifest.json`, `memory-limits.json` and all other team files. Publish only the site output.
+- [ ] Check that `docs/team-work/*/jobs/` stays private. Reports can describe weaknesses in full. Git ignore rules do not protect a website or remove already tracked files.
+
+Preview records the prompt and argument list under `docs/team-work/T1/jobs/build/`. Codex lists MCP servers with plugins and other features off, disables only the names returned, then checks again for enabled servers and features. Check the preview and repeat with `--run`. A running job reserves its paths across tasks. Investigate an interrupted job with no exit record.
+
+The launcher validates every `Check:` line before calling either tool. Only Claude builders and verifiers receive Bash permissions from these lines. Put one exact command per line in the brief and include only the checks that apply.
+
+```text
+Check: python -m unittest discover -s tests
+Check: npm test
+Check: npm run lint
+Check: npm run typecheck
+Check: git diff --check
+```
+
+Without a `Check:` line the launcher omits Bash. Unsupported checks, absolute paths, parent traversal and linked paths stop preview. Claude receives `--setting-sources user,project` so it can find project agents and skills. It skips `.claude/settings.local.json`. In `.claude/settings.json`, keep only `permissions.deny` and `permissions.ask` as lists of strings. An empty object also works. Preview and launch name every refused key without printing values. Remove all other keys, including empty hooks or allow lists, and retry preview. Helpers, hooks, plugins and environment settings can run commands or change a job. User and managed policy can still affect permissions. The deny list covers Docker, Git commits and other repository changes, package installation and publishing, deletion and common network commands. Tests and project scripts can run other code. Check host permissions and isolate the work.
+
+The launcher compares files at job start and return. Git supplies tracked files and untracked files it does not ignore. Linked paths, dependency folders and launcher records are skipped. Changes outside the job's scope block it unless a concurrent writer owns those paths. A later edit cannot erase a recorded violation.
+
+The launcher also checks ignored settings. It records only names and modification times for `.env` and `.env.*` and compares SHA-256 hashes for `.claude/settings*.json`. Changes to these files always count as outside scope, even inside owned folders. The exit record lists paths. Restoring the original state before return or preserving an environment file's timestamp can hide a change.
+
+After return, update the status and handoff, write the review brief and start a fresh verifier with the same owned paths. For ordinary blended work use the other tool. For security work use `--security yes` throughout and run separate Claude verifier and security-reviewer jobs.
+
+```shell
+python scripts/job.py start --task T1 --job check --role verifier --tool claude --skill independent-verification --own src/item.py --brief docs/team-work/T1/CHECK.md --security no --review build --run
+python scripts/job.py finish --task T1 --job check
+python scripts/job.py finish --task T1 --job build
+```
+
+The launcher saves the reply as `report.json` in the job folder. It removes a single surrounding JSON code fence on success. A verifier might return this object.
+
+```json
+{"skills":["team-governance","independent-verification"],"tests":[{"command":"python -m unittest","exit":0}],"verdict":"pass","blocking":[]}
+```
+
+For a formatting or reporting correction, keep the original and save the corrected JSON object in the project. Use the same job ID and a project-relative path.
+
+```shell
+python scripts/job.py finish --task T1 --job check --report docs/team-work/T1/corrected.json
+```
+
+Use `"tests":[]` with a written `"no_tests"` reason when appropriate. Include `"label":"not cross-model"` for single-app and same-tool security reviews. Every test must exit 0. Preserve findings and evidence. Recorded blockers require a fresh review. Finish checks the saved scope result and rechecks only owned content for changes. Edits and deletions there require a fresh review. Finish the builder after the reviews pass, then follow the project closing rules.
+
+Fast lane is manual. The active lead skips the separate builder brief, security review and separate reports only for eligible small tasks. One fresh verifier still checks the work and documents. Security work always uses the full process.
 
 ## Memory that stays small
 
@@ -319,7 +381,7 @@ flowchart LR
 python scripts/check-memory.py
 ```
 
-It only reads. It fails on a missing, empty or oversized file, a finished checkbox left in the active checklist, or a task-history heading in the status file. It warns at 80% of a limit. Change limits in [memory-limits.json](../memory-limits.json). Use `--root` to check another project folder.
+It only reads. It fails on a missing, empty or oversized file, a finished checkbox left in the active checklist, or a task-history heading in the status file. It also flags absolute user-folder paths in tracked documents. Check new and staged evidence yourself for names and machine details. Use `<repo>` for local paths. It warns at 80% of a limit. Change limits in [memory-limits.json](../memory-limits.json). Use `--root` to check another project folder.
 
 It cannot tell whether two lines say the same thing, or whether an archive is complete. A person or a second reviewer must do that. See [docs/MEMORY-POLICY.md](MEMORY-POLICY.md).
 
@@ -354,8 +416,8 @@ These are written instructions. **To really block an action, use your app's own 
 - Handing work between apps, and real permission blocking, have not been tested.
 - The audit and migration steps have not been run on a real target project.
 - Only Claude Code and Codex have templates.
-- There is no installer and no program that runs the team.
-- The scripts check files. They cannot judge whether instructions are sensible or contradict each other.
+- The launcher runs one job at a time per invocation. It relies on the lead for usage, security classification, honest reports and scope.
+- Checks catch mistakes. A determined person can bypass them. They cannot judge conflicting instructions or prove review quality.
 - The scripts are not a security sandbox. Run them only on folders you trust.
 - No time or cost savings have been measured. No security certification is claimed.
 
@@ -364,7 +426,7 @@ These are written instructions. **To really block an action, use your app's own 
 | Item | Evidence |
 | :--- | :--- |
 | Template match check and memory check | Run on this repository: both pass |
-| All three scripts | 27 unit tests (small automatic tests) pass on Python 3.13 |
+| Scripts | Python fixtures include fake CLI output. No real jobs run in tests. |
 | Role loading in Claude Code or Codex | **Not verified** |
 | Delegation, lead switching, permissions | **Not verified** |
 | Adopting into a real project | **Not verified** |
@@ -382,7 +444,7 @@ python scripts/check-installed.py --help
 
 No extra packages are needed.
 
-`check-installed.py` compares a project's installed files with a list of SHA-256 hashes (file fingerprints) that you have approved. It needs `--root` and `--manifest`. No script creates the list for you, and it does not notice files that are not on it. See [docs/INSTALLED-CHECK.md](INSTALLED-CHECK.md). The wider test plan is in [docs/VALIDATION.md](VALIDATION.md).
+`check-installed.py` checks paired roles, declared skills and approved file fingerprints. See [installed checks](INSTALLED-CHECK.md) and [validation](VALIDATION.md).
 
 </details>
 
@@ -438,8 +500,9 @@ agentic-team-blueprint/
 ├── scripts/
 │   ├── sync-team.py        Builds and checks templates
 │   ├── check-memory.py     Checks document size and upkeep
-│   └── check-installed.py  Checks installed files against your list
-└── tests/                  Unit tests for the three scripts
+│   ├── check-installed.py  Checks roles, skills and approved copies
+│   └── job.py              Previews, runs and checks jobs
+└── tests/                  Unit tests
 ```
 
 More reading: [architecture](BLUEPRINT.md) · [knowledge index](KNOWLEDGE-INDEX.md) · [project status](PROJECT-STATUS.md) · [manager prompt](GOAL-PROMPT.md) · [template notes](../templates/README.md)

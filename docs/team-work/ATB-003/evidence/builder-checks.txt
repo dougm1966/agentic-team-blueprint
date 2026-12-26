@@ -1,0 +1,9 @@
+Builder checks from <repo> on 2026-12-26, based on f58af8e
+Before fixes, six focused tests produced five failures and one error.
+Shared settings, recovery, merge recording and tracked paths failed.
+
+An offline discovery cleanup hit a file lock. All 107 tests passed on rerun with:
+python -B -c "import pathlib,tempfile,unittest,sys; tempfile.tempdir=str(pathlib.Path.cwd()); suite=unittest.defaultTestLoader.discover('tests'); sys.exit(not unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful())"
+python -B scripts/sync-team.py matched 24 templates.
+python -B scripts/check-memory.py passed after redacting 14 paths.
+git -c core.whitespace=cr-at-eol diff --check 7273475 passed.

@@ -43,7 +43,7 @@ def pointer(name, data):
     return f"{header}\n{body}\n".encode("utf-8")
 
 def codex(role, item):
-    body = "\n".join(item["instructions"])
+    body = "Required skills: team-governance\n" + "\n".join(item["instructions"])
     values = {"name": "team-" + role, "description": item["description"],
               "model": "MODEL_ID_REQUIRED", "developer_instructions": body}
     text = "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in values.items())

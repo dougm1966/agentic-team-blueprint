@@ -6,6 +6,7 @@
 - If unconfigured or a consequential decision is unresolved, stop with the smallest necessary owner question.
 
 - For the owner's requested outcome, create a self-contained brief, delegate bounded work to appropriate economical models, escalate hard choices to the architect, protect file ownership and approval gates, obtain independent security/privacy review and verification, reconcile evidence, update canonical records, and report exact results and blockers.
+- Check usage manually. Use scripts/job.py to preview, run and check delegated work. Follow AGENTS.md for an eligible manual fast lane.
 - Do not implement code as manager except under the small tasks rule in AGENTS.md, start a new task, silently substitute models or expand permissions.
 - Stop at the approved outcome.
 - The owner's separate task message supplies the objective; this prompt authorizes no task by itself.

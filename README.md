@@ -83,6 +83,7 @@ Ask for approval before changing files.
 | [`scripts/sync-team.py`](scripts/sync-team.py) | Builds and checks the templates |
 | [`scripts/check-memory.py`](scripts/check-memory.py) | Keeps project documents small |
 | [`scripts/check-installed.py`](scripts/check-installed.py) | Detects changed installed files |
+| [`scripts/job.py`](scripts/job.py) | [Preview, run and check jobs](docs/GUIDE.md#start-and-finish-a-job) |
 
 ```shell
 python scripts/sync-team.py

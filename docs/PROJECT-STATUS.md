@@ -1,23 +1,5 @@
 # Project status
 
-## Current condition
+[ATB-003](team-work/ATB-003/RESULT.md) is committed through `f58af8e` on `job-start-and-finish-checks`. Independent verification passed on 2026-12-26. The follow-up settings, update recovery and privacy fixes are uncommitted.
 
-- Canonical roles, skills, generated Claude/Codex templates and synchronization tooling exist.
-- Drop-in onboarding includes mandatory existing-project audit and approval-gated modernization.
-- Memory checks support configurable limits and warnings; installed-file integrity checks and migration manifest templates exist.
-- Static platform compatibility review and additional validation hardening are recorded; 27 unit tests passed on 2026-12-12; independent review is pending.
-- Learning loop, single-app fallback, skill loading, Claude skill pointers and verifier shell added 2026-12-12; independent review pending.
-- Small tasks rule (fast lane), task closing order and handoff evidence rules added 2026-12-24; not tested in use. Record: docs/team-work/ATB-002/RESULT.md.
-- Routing and models remain UNSET.
-
-## Blockers
-
-- Native runtime and installed-project compatibility remain to be verified.
-- Existing-project audit and migration have not been exercised on a target project.
-- License: MIT (owner decision, 2026-12-12). Published on GitHub.
-
-## Next action
-
-- Run independent review and native permission/installation validation when an appropriate environment is available.
-
-See [knowledge index](KNOWLEDGE-INDEX.md) and [active checklist](EXECUTION-CHECKLIST.md).
+A separate Claude security review and the owner's merge decision remain open. Lead, route and models remain UNSET. See the [checklist](EXECUTION-CHECKLIST.md) and [knowledge index](KNOWLEDGE-INDEX.md).

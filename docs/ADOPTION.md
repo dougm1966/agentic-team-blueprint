@@ -1,27 +1,68 @@
-# Adopt in a new or existing project
+# Set up a project
 
-1. Inspect repository instructions, existing agent/skill files, project policies, Git status and installed tools read-only. Identify conflicts and protected paths.
-2. For existing or uncertain projects, complete [the mandatory audit](EXISTING-PROJECT-AUDIT.md) and present the migration report first. Propose a scoped adoption plan. Never replace existing project instructions blindly; merge only with approval. Keep original product rules in canonical policy.
-3. Copy approved entrypoints, role adapters, shared skills, team-work templates, audit policy and validation plan. Do not copy private project history, local paths, credentials or business data.
-4. Fill PROJECT-POLICY with stack, environments, authority map, data classification, protected actions, test commands and integration boundaries. Select exact models and routes in the operating guide after checking availability. Default UNSET prevents dispatch.
-5. Validate native platform role metadata and actual loading. Resolve model IDs using installed tools; role templates are not proof of compatibility. Test isolated read-only and bounded-write dispatch, other-app review and handoff. No global configuration changes without consent.
-6. Authorize one harmless pilot; independently check source and test evidence; record limitations. Only then use for real development.
-7. Keep one full copy of each shared skill in .agents/skills and use the generated Claude pointers (team-governance is preloaded, so it stays a full copy); keep project policy out of generic copies. Review upstream updates as proposed changes, not automatic overwrites.
+1. Use Python 3.11+ and a separate Blueprint copy. For existing or uncertain projects, complete the [read-only audit](EXISTING-PROJECT-AUDIT.md) and get the owner's approval for the migration first.
+2. In PowerShell, replace the two folder paths and run:
 
-- For a new project: complete design and approval before application coding.
-- For existing projects: preserve current branch, uncommitted work and established sources of truth.
+   ```powershell
+   Set-Location "C:\Projects\agentic-team-blueprint"
+   python -B scripts/sync-team.py
+   python -B scripts/job.py init --root "C:\Projects\MyProject"
+   Set-Location "C:\Projects\MyProject"
+   ```
 
-## Memory setup
+3. Review skipped files. Init warns if an existing `CLAUDE.md` exceeds the project's line or byte limit. It lists missing default ignore entries for `docs/team-work/.jobs.lock`, `docs/team-work/*/jobs/`, `__pycache__/` and `*.pyc`. Check equivalent patterns and exceptions before merging changes by hand. Job snapshots require a Git working tree.
+4. Fill in `docs/PROJECT-POLICY.md`. Replace `MODEL_ID_REQUIRED` in both agent folders with supported IDs. Set the approved lead, route and role table in `docs/team-work/README.md`. Use the Builder row for ordinary work. Set Security builder to Claude with the exact model from `.claude/agents/team-builder.md`. Security builds also require a fresh Claude security reviewer and a separate Claude verifier. Leave dispatch on hold until the owner approves the exact models.
+5. Inspect `team-manifest.json`. The [installed check](INSTALLED-CHECK.md) prints any missing team rules for a custom `AGENTS.md`. Keep the project's own instructions and merge those rules with owner approval. For each approved change or merge, including `AGENTS.md`, enter the lowercase SHA-256 hash under `files` using forward slashes.
 
-- Adopt MEMORY-POLICY.md, PROJECT-STATUS.md, KNOWLEDGE-INDEX.md, HANDOFF.md, archive conventions, scripts/check-memory.py and tests/test_memory.py along with the existing instructions.
-- Initialize fresh snapshots and an active-only queue; do not copy historical project data.
-- For existing projects, inspect and preserve all history before trimming bloated documents. Obtain approval for migration scope.
-- Run the check in the target repository and validate the completion gate. Do not declare runtime enforcement until tested.
+   ```powershell
+   Set-Location "C:\Projects\MyProject"
+   (Get-FileHash docs/team-work/README.md -Algorithm SHA256).Hash.ToLowerInvariant()
+   python -B scripts/check-installed.py --root . --manifest team-manifest.json
+   python -B scripts/check-memory.py
+   ```
 
-## Drop-in setup
+6. Verify native role loading and host permissions before an approved [pilot](GUIDE.md#start-and-finish-a-job).
 
-Follow [Onboarding](ONBOARDING.md) and [Synchronization](SYNCHRONIZATION.md). Adopt canonical sources and checks together with adapters. No required API keys or wizard.
+## What init copies
 
-## Installed configuration
+A fresh project gets 35 files. They include both sets of five roles, four paired skills, nine project documents with a fresh knowledge index, the launcher and two checks, AGENTS.md, CLAUDE.md, .gitignore, memory limits and the manifest.
 
-Adopt memory-limits.json, scripts/check-installed.py and its tests along with the existing checks. Follow [installed checks](INSTALLED-CHECK.md) and preserve the owner-approved manifest. Verify effective instruction precedence and permission restrictions in each actual host before dispatch.
+The defaults are `team-governance`, `engineering-quality`, `security-privacy-review` and `independent-verification`. Add `--skill NAME` to the init command for each extra skill. Choices are `living-documentation`, `ui-accessibility-review` and `existing-project-audit`. Each adds two files. Review and add their hashes yourself if a manifest already exists.
+
+Keep the Blueprint folder available for the [guide](GUIDE.md), [setup and audit instructions](ONBOARDING.md), [checks](INSTALLED-CHECK.md), [brief](team-work/BRIEF-TEMPLATE.md), [report](team-work/REPORT-TEMPLATE.md) and migration templates. The project keeps its own current records and history.
+
+If the manifest is missing, repeat the same init command from the Blueprint folder. It lists new and byte-identical managed copies. Review skipped customizations before adding their hashes. Init never replaces an existing manifest.
+
+## Update an installed project
+
+Use the current Blueprint copy with the approved project manifest. Stop other writers first. Preview the plan from the Blueprint folder.
+
+```powershell
+Set-Location "C:\Projects\agentic-team-blueprint"
+python -B scripts/job.py update --root "C:\Projects\MyProject" --preview
+```
+
+Update checks listed scripts, agents and skills against two SHA-256 hashes in `team-manifest.json`. The installed bytes must match the approved hash in `files`. They must also match the original Blueprint hash in `shipped`, allowing only the selected model ID in a role. Preview and apply list missing or customized copies under `Merge by hand` with their Blueprint sources.
+
+Older manifests can lack `shipped`. Apply records matching current copies and recognizes the exact launcher and installed checker from `5e2809a`. Unknown versions need a hand merge. If either script needs merging, update the pair together before running the installed check. Older checkers reject the new field.
+
+After approval, apply the same plan with the preview flag removed.
+
+```powershell
+Set-Location "C:\Projects\agentic-team-blueprint"
+python -B scripts/job.py update --root "C:\Projects\MyProject"
+```
+
+Automatic replacements refresh both hashes. If interrupted, rerun preview and apply from the same Blueprint copy. The manifest keeps the planned hashes in `pending` until the update finishes. Only an exact match, including the selected model, counts as a finished write. Other edits stay in place for review. Keep the manifest under owner control and never edit the pending entries.
+
+The updater leaves project documents, instructions, routing, memory limits and ignore rules in place. Compare them with this Blueprint, including the Security builder row and job ignore rules. For a model selection alone, approve only the `files` hash.
+
+After reviewing a hand merge, the owner can record both the local copy and the Blueprint release used for that merge. Use a listed project-relative path with forward slashes. Repeat `--record-merge` for each reviewed file.
+
+```powershell
+Set-Location "C:\Projects\agentic-team-blueprint"
+python -B scripts/job.py update --root "C:\Projects\MyProject" --record-merge scripts/job.py --preview
+python -B scripts/job.py update --root "C:\Projects\MyProject" --record-merge scripts/job.py
+```
+
+This approves the named files exactly as they are and records their original Blueprint hashes. It only writes the manifest. Future updates can replace exact copies, including roles with just a model selection. Custom content still needs a hand merge when the Blueprint changes. Run the installed and memory checks in step 5 before dispatch.

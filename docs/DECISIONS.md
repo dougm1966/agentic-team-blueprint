@@ -4,12 +4,12 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 
 - Proposed: platform-native adapters with exact model metadata selected during adoption.
 - License: MIT (owner decision, 2026-12-12).
-- Automated installer, and additional platform adapters remain unresolved.
+- Additional platform adapters remain unresolved.
 - No third-party skill code incorporated.
 
 ## Learning loop and operations (2026-12-12)
 
-- Owner approved: learning loop for skills and roles, single-app fallback in both directions (default ON), skill loading for restricted roles, shared-skill pointers for Claude, and a shell for the Claude verifier.
+- Owner approved: learning loop for skills and roles, single-app fallback (default ON) within the Claude-only security rule, skill loading for restricted roles, shared-skill pointers for Claude, and a shell for the Claude verifier.
 - Workers read only their brief, its named files and the routing lines.
 
 ## Memory governance
@@ -34,3 +34,12 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 - Owner approved: no task is done until its documents, checklist entry, status, handoff, knowledge index and next step are up to date.
 - Owner approved: money calculations, anything that could raise costs, shared code behind protected areas, the project's approval rules, and legal wording or customer promises always go to the full team. A small task that grows stops and is handed over with a list of its edits.
 - The fast lane limits are a judgment and have not been tested in use.
+
+## Job checks (2026-12-26)
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- If a provider flags a request, stop, tell the owner, and never reword or resend it.
+
+- Owner approved a shared launcher, non-overwriting init, paired-role and skill checks, report and independent review gates, and a manual 75% usage cutoff. See [job checks](GUIDE.md#start-and-finish-a-job).
+- Require the project's team rules before dispatch. Use `user,project` to load Claude project agents and skills. Exclude local settings. Accept only `permissions.deny` and `permissions.ask` string lists in shared settings. Treat environment and Claude settings changes as outside the job's scope, even when Git ignores them.
+- Keep job evidence private. Check website uploads and public files for team material before release.
+- Keep shipped hashes separate from approvals. Replace only approved copies that match the shipped file except for the role model ID. Save planned hashes before replacement so a retry can finish exact writes. The owner records both hashes after a hand merge. Keep project instructions, routing, policy and records under manual control.

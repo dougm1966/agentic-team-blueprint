@@ -10,11 +10,15 @@ Repository / branch / HEAD / origin / dirty state / worktrees:
 
 Worker role / tool / exact requested model / reason:
 
+Job ID / security relevant (yes or no) / job being reviewed, if any:
+
 Goal / canonical sources / required skills:
 
 Related lessons (copied from LESSONS.md):
 
 Allowed reads, writes (exact owned paths), commands, environment and budget:
+
+For Claude builders and verifiers, list each approved shell check on its own line starting with `Check: `, for example `Check: git diff --check`. Omit these lines for no Claude shell access. Both tools require any named checks to use supported commands and project-relative paths without parent traversal or links.
 
 For a bug fix, run the new test before fixing and save the output to `docs/team-work/<task-id>/evidence/before-fix.txt`. List that file and the test file among the builder's allowed writes. If the bug cannot have an automated test, say why in that same file and save the steps and result that show the bug there instead. The verifier reads the saved file and says whether they saw the failure themselves or only the saved output.
 

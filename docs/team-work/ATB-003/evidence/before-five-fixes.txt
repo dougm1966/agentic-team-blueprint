@@ -1,0 +1,6 @@
+Pre-fix summary from <repo>/tests/test_jobs.py
+9 tests, 17 failures including subtests, 1 error.
+
+Claude setting sources were missing. Check paths could leave the project.
+Scope missed ignored settings and read environment files.
+Init, manifest recovery and required project rules failed checks.

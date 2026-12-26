@@ -45,7 +45,7 @@ The manager performs these steps before reporting any authorized task complete:
 5. Keep current decisions authoritative; move superseded decisions to a dated record with replacement decision ID and reason. Preserve unresolved decisions.
 6. Merge equivalent lessons into one actionable rule. Archive obsolete lessons with provenance; preserve distinct relevant lessons. Never promote a lesson into binding policy without required approval.
 7. Replace HANDOFF.md with the current transfer state; keep any historical handoff evidence in the associated task record. Preserve dirty-path and ownership information until resolved.
-8. Run the read-only memory check and review the actual documentation diff. Fix excess growth by moving history or splitting subject documents, not by removing facts or shrinking typography.
+8. Review the documentation diff and evidence, including new and staged files. Remove personal names and machine details. Shorten logs and replace local repository paths with `<repo>`. Run the read-only memory check. Move long histories into separate records without losing facts.
 9. Record check result and unresolved limitations in the task report. A failed or unavailable check blocks a claim of full completion.
 
 Apply the same lifecycle on handoff and before starting a new authorized task if the previous state is stale. Do not start unrelated maintenance work: if repair needs additional authority, stop and request approval.
@@ -60,6 +60,6 @@ Apply the same lifecycle on handoff and before starting a new authorized task if
 
 ## Enforcement
 
-Run `python scripts/check-memory.py` from the repository root. The script checks required file presence, line and byte limits, completed checklist entries and obvious task-history headings in the status snapshot. It is read-only and exits nonzero on violations.
+Run `python scripts/check-memory.py` from the repository root. The script checks required file presence, line and byte limits, completed checklist entries and obvious task-history headings in the status snapshot. In a Git checkout it also checks working copies of tracked Markdown, text, log, reStructuredText and AsciiDoc files for absolute user-folder paths. It reports the file and line without printing the matched text. It is read-only and exits nonzero on violations.
 
 The check cannot determine semantic duplication, whether an archive contains every fact, or exact token consumption. The manager and independent verifier must review those issues. Native automatic hooks and CI are optional integration work; this policy requires the check at completion but does not claim that every agent runtime enforces it.

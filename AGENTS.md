@@ -15,6 +15,8 @@
 - The architect advises on difficult choices.
 - Builder implements bounded authorized changes; independent security/privacy reviewer and verifier start fresh, preferably in another model family/application.
 - A same-builder self-check is not independent verification.
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- If a provider flags a request, stop, tell the owner, and never reword or resend it.
 - If required gates cannot be met, stop and report; no silent model substitution or permission bypass. The only exceptions are the labeled single-app fallback in docs/team-work/README.md and the small tasks rule below.
 
 - Use the smallest durable solution; avoid speculative scope, temporary patches represented as complete, needless agents or duplicated policy.
@@ -34,8 +36,8 @@
 - Honor project-specific policy and host sandbox/approval controls.
 - PowerShell commands begin with Set-Location to the intended directory.
 
-- For team instruction, role, skill or adapter changes, follow docs/SYNCHRONIZATION.md; canonical sources govern and synchronization is a mandatory completion gate.
-- Before adopting into an existing or uncertain project, follow docs/EXISTING-PROJECT-AUDIT.md; complete read-only discovery and obtain approval of the migration report before team changes.
+- For team instruction, role, skill or adapter changes, open `docs/SYNCHRONIZATION.md` from the separate Blueprint folder. Canonical sources govern and synchronization is a mandatory completion gate.
+- Before adopting into an existing or uncertain project, open `docs/EXISTING-PROJECT-AUDIT.md` from the separate Blueprint folder. Complete read-only discovery and obtain approval of the migration report before team changes.
 
 ## Small tasks (fast lane)
 

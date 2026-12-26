@@ -22,6 +22,8 @@ Edit canonical sources, never shared instructions in generated copies. From the 
 
 The checker compares generated templates after normalizing Windows CRLF line endings, detects missing and unexpected files, checks role schema and parses generated TOML. Claude frontmatter is generated using constrained fields. Native runtime acceptance is a separate test.
 
+Keep Claude's skills list and Codex's Required skills line in sync. Ship scripts/job.py and scripts/check-installed.py together. After approved merges, verify both installed role sets, skills and hashes with the installed checker. Keep project-specific rules and manual merges under owner approval. The [updater](ADOPTION.md#update-an-installed-project) checks both approved and shipped hashes. It records known copies for older manifests and refreshes both hashes on replacement. Rerun interrupted updates before dispatch. Use `--record-merge` only for files the owner has reviewed against the current Blueprint.
+
 ## Mandatory completion gate
 
 Before completing a change to team instructions, roles, skills or adapters, review canonical rules for contradictions, regenerate approved templates, run both checks and relevant tests, and independently compare adopted project copies against canonical intent and approved model settings. Report failures or unavailable checks; do not claim the gate passed. Generated template parity alone does not establish installed-project parity. Use the [installed-project check](INSTALLED-CHECK.md) with the owner-approved manifest; review unlisted files and native runtime separately. Natural-language contradictions require independent judgment.
@@ -30,4 +32,4 @@ Before completing a change to team instructions, roles, skills or adapters, revi
 
 Register a new format adapter in scripts/sync-team.py. Map the same roles and skills into the platform's documented schema. Check instruction precedence, supported models, tool permissions and credential handling; add fixtures and native smoke tests. No model or provider is mandatory. Generic conversational adoption remains available without a native adapter. This is not a cross-platform execution engine.
 
-The seven baseline skills are required; removing a baseline capability requires an approved framework revision. Regeneration refuses unexpected templates and linked or escaping managed paths during preflight. Use only in trusted, quiescent directories; this is not a transactional installer or a sandbox. See [platform compatibility](PLATFORM-COMPATIBILITY.md) for adapter-specific controls.
+The Blueprint keeps all seven skills. [Init](ADOPTION.md#what-init-copies) copies four by default and adds selected extras in pairs. Regeneration refuses unexpected templates and linked or escaping managed paths during preflight. Use trusted, quiet directories. See [platform compatibility](PLATFORM-COMPATIBILITY.md) for adapter-specific controls.

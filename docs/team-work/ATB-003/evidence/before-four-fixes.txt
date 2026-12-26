@@ -1,0 +1,6 @@
+Pre-fix summary from <repo>/tests on 2026-12-26
+14 tests, 11 failures, 3 errors.
+
+Claude discovery missed project agents and shared grants reached the fake CLI.
+Security routing and both review checks failed. Privacy guidance was incomplete.
+The launcher did not recognize the update command.

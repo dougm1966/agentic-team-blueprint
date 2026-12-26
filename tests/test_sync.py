@@ -57,6 +57,16 @@ class SyncTests(unittest.TestCase):
     def test_verifier_can_run_tests(self):
         self.assertIn(b"tools: Read, Grep, Glob, Bash, Skill\n", self.files["templates/claude/agents/team-verifier.md"])
 
+    def test_security_policy_reaches_both_apps(self):
+        for tool, suffix in (("claude", ".md"), ("codex", ".toml")):
+            for role in ("manager", "builder", "verifier", "security-reviewer"):
+                body = self.files[f"templates/{tool}/agents/team-{role}{suffix}"]
+                self.assertIn(b"Security builder", body)
+                self.assertIn(b"not cross-model", body)
+            for role in MOD.ROLES:
+                self.assertIn(b"never reword or resend it", self.files[f"templates/{tool}/agents/team-{role}{suffix}"])
+            self.assertIn(b"Security builder", self.files[f"templates/{tool}/skills/team-governance/SKILL.md"])
+
     def test_claude_skill_pointers(self):
         pointer = self.files["templates/claude/skills/living-documentation/SKILL.md"]
         self.assertIn(b".agents/skills/living-documentation/SKILL.md", pointer)

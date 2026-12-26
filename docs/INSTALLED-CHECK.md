@@ -4,26 +4,35 @@ The template checker validates the Blueprint package, not active project copies.
 
 ## Approved baseline
 
-After owner-approved installation and independent inspection, record a project-relative JSON manifest outside secret storage:
+If team-manifest.json is missing, run `python scripts/job.py init --root "C:\Projects\MyProject"` in the Blueprint folder with the project's [selected skills](ADOPTION.md#what-init-copies). Init lists new and identical managed copies. Inspect skipped changes and approve the final file list and hashes. An example follows.
 
 ```json
 {
   "schema_version": 1,
   "files": {
     "AGENTS.md": "64-character SHA-256 hex digest",
-    ".claude/agents/team-manager.md": "64-character SHA-256 hex digest"
+    ".claude/agents/team-manager.md": "approved role SHA-256 hex digest"
+  },
+  "shipped": {
+    ".claude/agents/team-manager.md": "original template SHA-256 hex digest"
   }
 }
 ```
 
-Include every adopted managed instruction, role, skill and relevant configuration file. Record exact expected hashes after approved model substitutions and project-specific merges. Keep the approved manifest in version control or another trusted owner-controlled location. Do not regenerate it merely to silence drift. Do not hash credentials or include secrets in the manifest.
+Include every adopted managed instruction, role, skill and relevant configuration file. After a model substitution, change only `files`. The optional `shipped` map holds original Blueprint hashes before customization. Each entry must name a file in `files` and use 64 lowercase hexadecimal digits. After a reviewed hand merge, use [update --record-merge](ADOPTION.md#update-an-installed-project) to refresh both hashes for the named file.
 
-Run from the Blueprint root using Python 3.11+:
+Keep the approved manifest in version control or another trusted owner-controlled location. A temporary `pending` map pairs each planned installed hash with its Blueprint hash. Installed checks and jobs stop until you rerun the interrupted update. Never approve a pending manifest, regenerate it to silence drift or include secrets.
+
+Include both sets of role files, both skill trees, scripts, routing and merged instructions. Use Claude block-style skills lists and a Codex developer_instructions line like `Required skills: team-governance, engineering-quality`. Declare extra job skills with repeated --skill flags.
+
+Run from the adopted project root using Python 3.11+:
 ```shell
-python scripts/check-installed.py --root /path/to/project --manifest /path/to/approved-manifest.json
+python scripts/check-installed.py --root . --manifest team-manifest.json
 ```
 
-A mismatch indicates a missing or changed managed file, not necessarily malicious behavior. Review the diff; only update the trusted baseline after explicit approval. The checker does not discover unlisted files, validate model availability, interpret permission precedence or prove native loading. Inspect those independently.
+The checker and job launcher require the project's own `AGENTS.md` to contain the core team rules and have an approved manifest entry. They print the exact missing lines, including the separate Claude Security builder route and fresh Claude review and verification for security work. Preserve project rules, resolve conflicts with the owner and approve the merged hash. The check compares whole lines. A person still needs to review the meaning of surrounding instructions.
+
+The checker requires five paired roles and checks manifest-listed extra role pairs, declared skills and recorded job skills. It notes other project agents. It compares exact bytes against the approved manifest. Review drift before any approved baseline update. Inspect other unlisted files, native loading, model availability and permission precedence separately.
 
 ## Permission validation
 

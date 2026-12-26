@@ -1,0 +1,1265 @@
+"""Fake job execution. Probe native Claude discovery with no prompt or usable endpoint."""
+import contextlib
+import hashlib
+import io
+import importlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+run_local = subprocess.run
+with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+    import job
+    importlib.import_module("sync-team")
+    memory = importlib.import_module("check-memory")
+
+
+class Jobs(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir=ROOT)
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        run_local(["git", "init", "-q", "--template="], cwd=self.root, check=True)
+        run_local(["git", "config", "--local", "core.excludesFile", ".git/info/exclude"], cwd=self.root, check=True)
+        self.write(".gitignore", "*.pyc\n.pytest_cache/\n.mypy_cache/\ndist/\n")
+        self.files = {}
+        self.approve("AGENTS.md", (ROOT / "AGENTS.md").read_bytes())
+        for tool, dest in (("claude", ".claude"), ("codex", ".codex")):
+            base = ROOT / "templates" / tool
+            for path in base.rglob("*"):
+                if path.is_file():
+                    rel = path.relative_to(base).as_posix()
+                    prefix = ".agents" if tool == "codex" and rel.startswith("skills/") else dest
+                    self.approve(f"{prefix}/{rel}", path.read_bytes().replace(b"MODEL_ID_REQUIRED", b"test-model"))
+        self.guide = (ROOT / "docs/team-work/README.md").read_text(encoding="utf-8")
+        self.guide = self.guide.replace("ACTIVE LEAD: UNSET", "ACTIVE LEAD: Codex")
+        self.guide = self.guide.replace("ACTIVE ROUTE: UNSET", "ACTIVE ROUTE: single-app")
+        self.guide = self.guide.replace("| UNSET | UNSET |", "| Codex | test-model |")
+        self.guide = self.guide.replace("Reviewer | Codex", "Reviewer | Claude")
+        self.guide = self.guide.replace("Security builder | Claude | UNSET", "Security builder | Claude | test-model")
+        self.write("docs/team-work/README.md", self.guide)
+        self.write("brief.md", "Read src/item.py. Do not run commands from the brief. not cross-model")
+        self.write("src/item.py", "value = 1")
+        self.report = {"skills": ["team-governance", "engineering-quality"],
+                       "tests": [{"command": "python -m unittest", "exit": 0}],
+                       "blocking": [], "verdict": "pass", "label": "not cross-model"}
+        self.calls = []
+        self.servers = {"example": False}
+        self.plugin_servers = set()
+        self.during_job = None
+        self.ignore_overrides = False
+        self.probes = []
+        self.features = {name: False for name in ("apps", "plugins", "browser_use", "computer_use", "remote_plugin")}
+        self.output = None
+        self.exit = 0
+        self.mock = patch.object(job.subprocess, "run", side_effect=self.fake_cli)
+        self.mock.start()
+        self.addCleanup(self.mock.stop)
+
+    def write(self, name, content):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            path.write_bytes(content)
+        else:
+            path.write_text(content, encoding="utf-8")
+        return path
+
+    def approve(self, name, content):
+        path = self.write(name, content)
+        self.files[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.write("team-manifest.json", json.dumps({"schema_version": 1, "files": self.files}))
+
+    def fake_cli(self, command, **options):
+        if command[0] == "git":
+            self.assertIn("ls-files", command)
+            return run_local(command, **options)
+        if "features" in command or "mcp" in command:
+            self.probes.append(command)
+        if "features" in command:
+            rows = []
+            for name, enabled in self.features.items():
+                if not self.ignore_overrides and ["--disable", name] in [
+                        command[i:i+2] for i in range(len(command))]:
+                    enabled = False
+                rows.append(f"{name} stable {str(enabled).lower()}")
+            return subprocess.CompletedProcess(command, 0, "\n".join(rows).encode())
+        if "mcp" in command:
+            # An empty table merges into existing settings. Only individual keys change.
+            data = []
+            servers = self.servers.copy()
+            if not any(command[i:i+2] == ["--disable", "plugins"] for i in range(len(command))):
+                servers.update(dict.fromkeys(self.plugin_servers, True))
+            elif any(f"mcp_servers.{name}.enabled=false" in command for name in self.plugin_servers):
+                raise subprocess.CalledProcessError(1, command, stderr=b"invalid transport in mcp_servers.codex_app")
+            for name, enabled in servers.items():
+                if not self.ignore_overrides and f"mcp_servers.{name}.enabled=false" in command:
+                    enabled = False
+                data.append({"name": name, "enabled": enabled, "secret": "hidden"})
+            return subprocess.CompletedProcess(command, 0, json.dumps(data).encode())
+        self.calls.append((command, options))
+        if self.during_job:
+            action, self.during_job = self.during_job, None
+            action()
+        output = self.output if self.output is not None else json.dumps(self.report).encode()
+        return subprocess.CompletedProcess(command, self.exit, output)
+
+    def invoke(self, args, error=None):
+        output = io.StringIO()
+        with patch.object(sys, "argv", ["job.py", *args]), patch.object(Path, "cwd", return_value=self.root):
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                result = job.main()
+        text = output.getvalue()
+        if error:
+            self.assertEqual(result, 1, text)
+            self.assertIn(error, text)
+        else:
+            self.assertEqual(result, 0, text)
+        return text
+
+    def start(self, name="build", role="builder", review=None, run=True, error=None, **changes):
+        fields = dict(task="T1", job=name, role=role, tool="codex", skill="engineering-quality",
+                      own="src", brief="brief.md", security="no")
+        fields.update(changes)
+        args = ["start"]
+        for key, value in fields.items():
+            args.extend(["--" + key, value])
+        if review:
+            args.extend(["--review", review])
+        if run:
+            args.append("--run")
+        return self.invoke(args, error)
+
+    def finish(self, name="build", error=None, **changes):
+        if changes:
+            self.write(f"docs/team-work/T1/jobs/{name}/report.json", json.dumps(self.report | changes))
+        return self.invoke(["finish", "--task", "T1", "--job", name, "--report", f"docs/team-work/T1/jobs/{name}/report.json"], error)
+
+    def review(self, name="check", role="verifier", security="no"):
+        tool = "claude" if security == "yes" or role == "security-reviewer" else "codex"
+        self.start(name, role, "build", security=security, tool=tool)
+        self.finish(name)
+
+    def test_preview_and_stdin(self):
+        text = self.start(run=False)
+        self.assertFalse(self.calls)
+        self.assertIn("example", text)
+        self.assertNotIn("hidden", text)
+        self.assertIn("Never commit", text)
+        self.assertIn("Read src/item.py", text)
+        self.assertIn(".agents/skills/team-governance/SKILL.md", text)
+        self.assertIn("team-builder.toml", text)
+        self.start()
+        command, options = self.calls[0]
+        self.assertIn("workspace-write", command)
+        self.assertIn("never", command)
+        self.assertIn("sandbox_workspace_write.network_access=false", command)
+        self.assertIn("plugins={}", command)
+        self.assertIn("apps={}", command)
+        self.assertEqual(command[-1], "-")
+        self.assertIn(b"Read src/item.py", options["input"])
+        self.assertNotIn("Read src/item.py", str(command))
+        self.start(error="already started")
+
+    def test_missing_role_or_skill(self):
+        self.start(skill="missing", error="skill missing")
+        role = self.root / ".codex/agents/team-builder.toml"
+        role.rename(self.root / "saved-role")
+        self.start(error="Missing: .codex/agents/team-builder.toml")
+        self.write(".codex/agents/team-builder.toml", "")
+        self.start(error="Drift:")
+        self.files.pop(".codex/agents/team-builder.toml")
+        self.write("team-manifest.json", json.dumps({"schema_version": 1, "files": self.files}))
+        self.start(error="codex role")
+        self.assertFalse(self.calls)
+
+    def test_unpaired_and_named_skills(self):
+        self.approve(".claude/agents/team-extra.md", (self.root / ".claude/agents/team-builder.md")
+                     .read_bytes().replace(b"team-builder", b"team-extra"))
+        self.start(error="matching codex role")
+        self.approve(".codex/agents/team-extra.toml", (self.root / ".codex/agents/team-builder.toml")
+                     .read_bytes().replace(b"team-builder", b"team-extra").replace(b"team-governance", b"missing"))
+        self.start(error="skill missing")
+
+    def test_missing_job_skill_on_recheck(self):
+        self.start(run=False)
+        record = job.folder(self.root, "T1", "build") / "job.json"
+        data = job.load(record)
+        data["skills"].append("missing")
+        self.write(record.relative_to(self.root), json.dumps(data))
+        self.start("new", error="skill missing")
+
+    def test_invalid_paths_and_brief(self):
+        for path in ("../outside", "C:/elsewhere", "/outside", "src/../src", "src\\item.py", "NUL"):
+            self.start(own=path, error="path")
+        self.start(brief="missing", error="Missing file")
+        self.start(brief="../missing", error="path")
+        self.start(own="docs", error="outside owned paths")
+        self.assertFalse(self.calls)
+
+    def test_unset_and_wrong_route(self):
+        self.start(tool="claude", error="approved lead")
+        for before, after in (("ACTIVE LEAD: Codex", "ACTIVE LEAD: UNSET"),
+                              ("single-app", "blended"), ("test-model", "UNSET")):
+            self.write("docs/team-work/README.md", self.guide.replace(before, after))
+            self.start(error="other tool" if after == "blended" else "approved")
+        self.assertFalse(self.calls)
+
+    def test_claude_blended_review(self):
+        self.write("brief.md", "Check: python -m unittest\n")
+        self.write("docs/team-work/README.md", self.guide.replace("single-app", "blended")
+                   .replace("Reviewer | Codex", "Reviewer | Claude").replace("Verifier | Codex", "Verifier | Claude"))
+        self.start()
+        self.start("check", "verifier", "build", tool="claude")
+        command, options = self.calls[-1]
+        self.assertIn("team-verifier", command)
+        self.assertIn("Read,Grep,Glob,Bash", command)
+        self.assertIn("Bash(python -m unittest)", command)
+        self.assertIn(b"team-verifier.md", options["input"])
+
+    def test_enabled_mcp_and_malformed_output(self):
+        self.ignore_overrides = True
+        self.servers["example"] = True
+        self.start(error="Disable these Codex MCP servers")
+        self.assertFalse(self.calls)
+        with patch.object(job.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"{}")):
+            self.start(error="JSON list")
+
+    def test_enabled_features(self):
+        self.ignore_overrides = True
+        self.servers = {}
+        for feature in self.features:
+            self.features = dict.fromkeys(self.features, False)
+            self.features[feature] = True
+            self.start(error=f"Codex {feature}")
+        self.assertFalse(self.calls)
+
+    def test_overlap_across_tasks(self):
+        self.start(run=False)
+        job.save(job.folder(self.root, "T1", "build") / "running.json", {"pid": 123})
+        self.start("two", own="SRC/item.py", task="T2", error="overlapping paths")
+        self.start("two", own="src-other", task="T2")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_nonzero_and_preview_cannot_finish(self):
+        self.start(run=False)
+        self.finish(error="wait for it")
+        self.exit = 7
+        self.start(error="exit code 7")
+        self.finish(error="failed")
+
+    def test_missing_report_evidence(self):
+        self.start()
+        self.finish(skills=[], error="missing required skills")
+        self.finish(skills=None, error="List skills")
+        self.finish(tests=[], error="Explain why")
+        self.finish(tests=[], no_tests=12, error="Explain why")
+        self.finish(label="", error="not cross-model")
+        self.finish(tests=[{"command": "test"}], error="integer exit")
+        self.finish(tests=[{"command": "test", "exit": True}], error="integer exit")
+        self.finish(blocking=["open"], error="blocking findings")
+        self.finish(verdict="fail", error="blocking findings")
+        self.finish(tests=[], no_tests="Documentation only", error="independent review")
+
+    def test_review_required_and_self_review(self):
+        self.start()
+        self.finish(error="independent review")
+        self.start("build", "verifier", "build", error="Self-review")
+        self.start("check", "builder", "build", error="Only reviewers")
+        self.start("check", "verifier", "build", own="src/item.py", error="exact owned paths")
+        self.start("check", "verifier", "build")
+        self.finish("check", blocking=["unresolved"], error="blocking findings")
+        self.finish("check", error="reported blockers")
+        self.finish(error="Open blocking findings")
+
+    def test_stale_before_and_after_review(self):
+        self.start()
+        self.start("check", "verifier", "build")
+        self.write("src/item.py", "value = 2")
+        self.finish("check", error="Stale review")
+        self.review("another")
+        self.write("src/new.py", "new")
+        self.finish(error="stale independent review")
+        self.review("fresh")
+        self.finish()
+        self.assertTrue((job.folder(self.root, "T1", "build") / "complete.json").is_file())
+
+    def test_later_blocker_overrides_earlier_pass(self):
+        self.start()
+        self.review()
+        self.start("later", "verifier", "build")
+        self.finish("later", blocking=["missing check"], error="blocking findings")
+        self.finish(error="Open blocking findings")
+        self.review("fresh")
+        self.finish()
+
+    def test_empty_brief_and_changed_preview(self):
+        self.write("empty.md", " ")
+        self.start(brief="empty.md", error="Empty file")
+        self.start(run=False)
+        self.write("brief.md", "Changed brief. not cross-model")
+        self.start(error="preview changed")
+        self.assertFalse(self.calls)
+
+    def test_single_app_label_and_invalid_review(self):
+        self.write("brief.md", "No label")
+        self.start(error="not cross-model")
+        self.write("brief.md", "not cross-model")
+        self.start("checker", "verifier", error="Only reviewers")
+        self.start()
+        self.start("checker", "verifier", "build")
+        self.finish("checker", tests=[], no_tests="Read-only inspection")
+        self.finish(tests=[], no_tests="No tests apply to this file")
+
+    def test_missing_skill_copy_and_drift(self):
+        skill = self.root / ".agents/skills/engineering-quality/SKILL.md"
+        skill.rename(self.root / "saved-skill")
+        self.start(error="Missing: .agents/skills/engineering-quality/SKILL.md")
+        self.write(skill.relative_to(self.root), "out of date")
+        self.start(error="Drift: .agents/skills/engineering-quality/SKILL.md")
+        self.assertFalse(self.calls)
+
+    def test_security_builder_uses_separate_approved_row(self):
+        guide = self.guide.replace("single-app", "blended").replace("Verifier | Codex", "Verifier | Claude")
+        role = ".claude/agents/team-builder.md"
+        self.approve(role, (self.root / role).read_bytes().replace(b"test-model", b"security-model"))
+        guide = guide.replace("Security builder | Claude | test-model", "Security builder | Claude | security-model")
+        self.write("docs/team-work/README.md", guide)
+        self.start(security="yes", error="Claude")
+        self.start(tool="claude", security="no", error="approved")
+        self.assertFalse(self.calls or self.probes)
+        self.start(tool="claude", security="yes")
+        cmd, opts = self.calls[0]
+        self.assertEqual(cmd[cmd.index("--agent") + 1], "team-builder")
+        self.assertEqual(cmd[cmd.index("--model") + 1], "security-model")
+        self.assertIn(b".claude/agents/team-builder.md", opts["input"])
+        self.review("security", "security-reviewer", "yes")
+        self.finish(error="verifier")
+        self.review(security="yes")
+        self.finish()
+
+    def test_security_build_cannot_finish_with_codex_builder_record(self):
+        self.write("docs/team-work/README.md", self.guide.replace("Verifier | Codex", "Verifier | Claude"))
+        self.start(tool="claude", security="yes")
+        record = job.folder(self.root, "T1", "build") / "job.json"
+        data = job.load(record)
+        data["tool"] = "codex"
+        self.write(record.relative_to(self.root), json.dumps(data))
+        self.finish(error="Use Claude")
+        self.assertFalse((record.parent / "complete.json").exists())
+
+    def test_invalid_security_builder_row(self):
+        guide = self.guide.replace("Verifier | Codex", "Verifier | Claude")
+        row = "Security builder | Claude | test-model"
+        self.assertIn(row, guide)
+        for replacement in ("Other | Claude | test-model", "Security builder | Codex | test-model",
+                            "Security builder | Claude | wrong", "Security builder | Claude | UNSET"):
+            with self.subTest(row=replacement):
+                self.write("docs/team-work/README.md", guide.replace(row, replacement))
+                self.start(tool="claude", security="yes", error="STOP:")
+        self.assertFalse(self.calls or self.probes)
+
+    def test_security_requires_both_reviews(self):
+        self.write("docs/team-work/README.md", self.guide.replace("Verifier | Codex", "Verifier | Claude"))
+        self.start(tool="claude", security="yes")
+        self.start("check", "verifier", "build", tool="codex", error="same security")
+        self.review(security="yes")
+        self.finish(error="security-reviewer")
+        self.review("security", "security-reviewer", "yes")
+        for command, _ in self.calls[1:]:
+            self.assertNotIn("Edit", command[command.index("--tools") + 1])
+        self.finish()
+
+    def test_rejects_unapproved_configuration(self):
+        for source, replacement in (("SINGLE-APP FALLBACK: ON", "SINGLE-APP FALLBACK: maybe"),
+                                    ("| Builder | Codex", "| Builder | Claude"),
+                                    ("| Verifier | Codex", "| Verifier | Claude"),
+                                    ("| Manager | Codex", "| Manager | Claude")):
+            self.write("docs/team-work/README.md", self.guide.replace(source, replacement))
+            self.start(error="STOP:")
+        self.assertFalse(self.calls)
+
+    def test_invalid_report_and_repeated_finish(self):
+        self.start()
+        self.finish(tests=None, error="tests list")
+        self.finish(tests=[{"command": " ", "exit": 0}], error="integer exit")
+        self.review()
+        self.finish(tests=self.report["tests"])
+        self.finish(error="Already recorded")
+
+    def test_unavailable_or_malformed_preflight(self):
+        for result in (subprocess.CompletedProcess([], 0, b'[{"name":"a","enabled":"false"}]'),
+                       subprocess.CompletedProcess([], 0, b'not-json')):
+            with patch.object(job.subprocess, "run", return_value=result):
+                self.start(error="STOP:")
+        with patch.object(job.subprocess, "run", side_effect=FileNotFoundError("Install a supported CLI")):
+            self.start(error="supported CLI")
+        self.assertFalse(self.calls)
+
+    def test_missing_claude_role_skill(self):
+        name = ".claude/agents/team-builder.md"
+        self.approve(name, (self.root / name).read_bytes().replace(b"team-governance", b"missing"))
+        self.start(error="skill missing")
+
+    def test_server_merge_and_effective_flags(self):
+        self.plugin_servers = {"codex_app", "browser", "plugin-a", "plugin-b"}
+        self.servers = {f"server-{i}": True for i in range(12)}
+        self.features = dict.fromkeys(self.features, True)
+        unfiltered = json.loads(self.fake_cli(["mcp", "-c", "mcp_servers={}"]).stdout)
+        self.assertEqual(len(unfiltered), 16)
+        self.assertTrue(unfiltered[1]["enabled"])
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.fake_cli(["codex", "--disable", "plugins", "-c", "mcp_servers.codex_app.enabled=false", "mcp", "list", "--json"])
+        self.probes.clear()
+        self.start()
+        command = self.calls[0][0]
+        flags = command[1:command.index("exec")]
+        base = flags[:flags.index("mcp_servers.server-0.enabled=false") - 1]
+        self.assertEqual(self.probes[0], ["codex", *base, "mcp", "list", "--json"])
+        self.assertEqual(self.probes[1], ["codex", *flags, "mcp", "list", "--json"])
+        self.assertEqual(self.probes[2], ["codex", *flags, "features", "list"])
+        for name in self.servers:
+            self.assertIn(f"mcp_servers.{name}.enabled=false", flags)
+        for feature in self.features:
+            self.assertIn(feature, self.probes[0])
+        for name in self.plugin_servers:
+            self.assertNotIn(f"mcp_servers.{name}.enabled=false", flags)
+
+    def test_claude_explicit_permissions(self):
+        checks = ["python -m unittest discover -s tests", "npm test", "npm run lint",
+                  "npm run typecheck", "git diff --check", "git status --short", "git diff -- src/item.py"]
+        brief = "\n".join(f"Check: {line}" for line in checks)
+        for role in ("builder", "verifier", "security-reviewer"):
+            command = job.command("claude", role, "test-model", brief)
+            self.assertEqual(command[command.index("--setting-sources") + 1], "user,project")
+            end = command.index("--disallowedTools") if role != "security-reviewer" else command.index("--permission-mode")
+            allowed = command[command.index("--allowedTools") + 1:end]
+            self.assertNotIn("Bash", allowed[0].split(","))
+            expected = [] if role == "security-reviewer" else [f"Bash({line})" for line in checks]
+            self.assertEqual(allowed[1:], expected)
+            if role != "security-reviewer":
+                for denied in ("git push", "git reset", "git clean", "git stash", "rm", "npm install", "curl", "wget"):
+                    self.assertIn(f"Bash({denied}:*)", command[end:])
+            self.assertEqual("Edit" in command[command.index("--tools") + 1], role == "builder")
+            self.assertIn("dontAsk", command)
+            self.assertNotIn("Bash", str(job.command("claude", role, "test-model")))
+
+    def test_claude_rejects_unsafe_checks(self):
+        for line in ("git push", "git reset --hard", "git clean -fd", "git stash", "rm -rf src",
+                     "npm install foo", "pip install foo", "curl example.com", "wget example.com",
+                     "npm test && git push", "git diff --output=out", "npm run lint --fix", "pytest *"):
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, "Check"):
+                job.command("claude", "builder", "test-model", "Check: " + line)
+
+    def test_project_allow_lists_cannot_extend_claude_checks(self):
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        self.write("brief.md", "not cross-model\nCheck: npm test")
+        rules = json.dumps({"permissions": {"allow": ["Bash(*)", "Bash(docker:*)", "Bash(git commit:*)"]}})
+        settings = [self.write(".claude/" + name, rules) for name in ("settings.json", "settings.local.json")]
+        run_local(["git", "add", "--", ".claude/settings.json"], cwd=self.root, check=True)
+        for run in (False, True):
+            message = self.start(tool="claude", run=run, error=".claude/settings.json")
+            for part in ("permissions.allow", "Remove"):
+                self.assertIn(part, message)
+            self.assertNotIn("Bash(", message)
+            self.assertFalse(self.calls)
+            self.assertFalse(job.folder(self.root, "T1", "build").exists())
+        self.assertEqual(settings[0].read_text(), rules)
+        safe = json.dumps({"permissions": {"ask": ["Read(src)"], "deny": ["Bash(other)"]}})
+        self.write(".claude/settings.json", safe)
+        self.start(tool="claude")
+        command, _ = self.calls[0]
+        self.assertEqual(command[command.index("--setting-sources") + 1], "user,project")
+        end = command.index("--disallowedTools")
+        self.assertEqual(command[command.index("--allowedTools") + 1:end], ["Read,Grep,Glob,Edit,Write", "Bash(npm test)"])
+        for name in ("docker", "docker-compose", "git commit", "git add", "git checkout", "git merge",
+                     "git rebase", "git worktree", "git branch", "git tag", "npm publish"):
+            self.assertIn(f"Bash({name}:*)", command[end:])
+        self.assertEqual(settings[1].read_text(), rules)
+        self.assertEqual(job.snapshot(self.root)[".claude/settings.json"], hashlib.sha256(safe.encode()).hexdigest())
+
+    def test_project_hooks_stop_claude_before_preview_or_run(self):
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        hooks = {"SessionStart": [{"hooks": [{"type": "command", "command": "private-hook-body"}]}]}
+        settings = self.write(".claude/settings.json", json.dumps({"hooks": hooks}))
+        run_local(["git", "add", "--", ".claude/settings.json"], cwd=self.root, check=True)
+        for run in (False, True):
+            with self.subTest(run=run):
+                message = self.start(tool="claude", run=run, error=".claude/settings.json")
+                self.assertIn("hooks", message)
+                self.assertIn("automatically", message)
+                self.assertNotIn("private-hook-body", message)
+                self.assertFalse(self.calls)
+                self.assertFalse(job.folder(self.root, "T1", "build").exists())
+        self.write(".claude/settings.local.json", settings.read_bytes())
+        self.write(".claude/settings.json", '{}')
+        self.start(tool="claude")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_claude_settings_allowlist_before_preview_and_run(self):
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        settings = {"apiKeyHelper": "private-value", "env": {"TOKEN": "private-value"},
+                    "additionalDirectories": [], "enabledPlugins": {}, "futureSetting": True, "hooks": {},
+                    "permissions": {"allow": [], "additionalDirectories": [], "defaultMode": "private-value",
+                                    "deny": [], "ask": ["Read(src)"]}}
+        self.write(".claude/settings.json", json.dumps(settings))
+        run_local(["git", "add", "--", ".claude/settings.json"], cwd=self.root, check=True)
+        for run in (False, True):
+            message = self.start(tool="claude", run=run, error=".claude/settings.json")
+            for key in (*set(settings) - {"permissions"}, "permissions.allow", "permissions.defaultMode",
+                        "permissions.additionalDirectories", "Remove", "permissions.deny", "permissions.ask"):
+                self.assertIn(key, message)
+            self.assertNotIn("private-value", message)
+            self.assertFalse(self.calls)
+            self.assertFalse(job.folder(self.root, "T1", "build").exists())
+
+    def test_invalid_claude_permissions_block_launch(self):
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        for content in ('{', '{"permissions": null}', '{"permissions":{"allow":"Bash(*)"}}',
+                        '{"hooks": null}', '{"hooks": []}', '{"permissions":{"ask":false}}',
+                        '{"permissions":{"deny":[{}]}}', '{"permissions":{"allow":{}},"permissions":{}}'):
+            self.write(".claude/settings.json", content)
+            self.start(tool="claude", error="settings.json")
+        self.assertFalse(self.calls)
+
+    def test_native_claude_agent_discovery(self):
+        cli = shutil.which("claude")
+        if not cli:
+            self.skipTest("Claude Code is not installed. Native project agent discovery was not checked.")
+        # An unknown name makes Claude list the agents it actually resolved, before inference.
+        command = job.command("claude", "builder", "test-model", root=self.root)
+        command[0] = cli
+        command[command.index("--agent") + 1] = "team-discovery-probe"
+        env = {k: v for k, v in os.environ.items()
+               if k.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP"}}
+        with tempfile.TemporaryDirectory(dir=ROOT) as config:
+            env.update(CLAUDE_CONFIG_DIR=config, HOME=config, USERPROFILE=config,
+                       ANTHROPIC_API_KEY="dummy", ANTHROPIC_BASE_URL="http://127.0.0.1:1",
+                       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", DISABLE_AUTOUPDATER="1", NO_COLOR="1")
+            result = run_local(command, cwd=self.root, env=env, input=b"", capture_output=True, timeout=30)
+        output = (result.stdout + result.stderr).decode(errors="replace")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--agent 'team-discovery-probe' not found", output)
+        available = output.partition("Available agents:")[2].splitlines()
+        self.assertTrue(available, output)
+        names = {name.strip() for name in available[0].split(",")}
+        self.assertTrue({"team-manager", "team-architect", "team-builder", "team-security-reviewer",
+                         "team-verifier"} <= names, output)
+
+    def test_check_paths_stay_in_project(self):
+        self.write("brief.md", "not cross-model\nCheck: pytest ../outside")
+        self.start(error="Check")
+        self.assertFalse(self.probes)
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        original = Path.is_symlink
+        with patch.object(Path, "is_symlink", lambda p: p.name == "linked" or original(p)):
+            for line in ("pytest ../outside", "git diff -- /outside", "ruff check src/../../escape",
+                         "python -m unittest discover -s ..", "eslint //server/share", "mypy src/linked/x"):
+                with self.subTest(line=line):
+                    self.write("brief.md", "not cross-model\nCheck: " + line)
+                    self.start(tool="claude", error="Check")
+        self.assertFalse(self.calls)
+        self.write("brief.md", "not cross-model\nCheck: ruff check .\nCheck: pytest ./src/")
+        self.start(tool="claude", run=False)
+
+    def test_project_rules_required_by_start_and_install_check(self):
+        contract = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        for prefix in ("- Use the Builder row", "- If a provider flags", "- A same-builder"):
+            rule = next(line for line in contract.splitlines() if line.startswith(prefix))
+            custom = "# Project rules\n" + contract.replace(rule, "")
+            self.approve("AGENTS.md", custom)
+            with self.subTest(rule=prefix):
+                message = self.start(error="AGENTS.md")
+                self.assertIn(rule, message)
+                output = io.StringIO()
+                with patch.object(sys, "argv", ["check-installed.py", "--root", str(self.root),
+                                                "--manifest", str(self.root / "team-manifest.json")]), \
+                        contextlib.redirect_stderr(output):
+                    self.assertEqual(job.installed.main(), 1)
+                self.assertIn(rule, output.getvalue())
+                self.assertEqual((self.root / "AGENTS.md").read_text(encoding="utf-8"), custom)
+        (self.root / "AGENTS.md").unlink()
+        self.start(run=False, error="Use the Builder row")
+        self.assertFalse(self.calls or self.probes)
+        self.approve("AGENTS.md", "# Local rules\n" + contract)
+        self.start(run=False)
+
+    def test_merged_contract_needs_owner_approved_hash(self):
+        self.files.pop("AGENTS.md")
+        self.write("team-manifest.json", json.dumps({"schema_version": 1, "files": self.files}))
+        self.start(error="approved SHA-256 hash")
+        self.assertFalse(self.calls or self.probes)
+
+    def test_failed_test_stops_completion_and_review(self):
+        self.start()
+        self.start("check", "verifier", "build")
+        failed = [{"command": "first", "exit": 0}, {"command": "second", "exit": 2}]
+        self.finish("check", tests=failed, error="exit code 0")
+        self.finish(tests=failed, error="exit code 0")
+
+    def test_outside_changes_include_added_deleted_and_modified(self):
+        self.write("old", "old")
+        self.write("other", "old")
+        def change():
+            self.write("other", "changed")
+            self.write("new/file", "new")
+            (self.root / "old").unlink()
+        self.during_job = change
+        self.start(error="outside")
+        self.write("old", "old")
+        output = self.finish(error="outside")
+        for name in ("old", "other", "new/file"):
+            self.assertIn(name, output)
+
+    def test_only_other_recorded_jobs_exempt_their_paths(self):
+        self.start("old", own="old", task="T2")
+        def parallel():
+            self.during_job = lambda: self.write("other/file", "ok")
+            self.start("parallel", own="other", task="T2")
+            self.write("old", "unrelated")
+        self.during_job = parallel
+        output = self.start(error="outside")
+        self.assertIn("old", output)
+        self.assertNotIn("other/file", output)
+
+    def test_preview_does_not_exempt_changes(self):
+        self.start("preview", own="other", task="T2", run=False)
+        self.during_job = lambda: self.write("other", "changed")
+        self.start(error="other")
+
+    def test_security_only_claude_and_fresh_same_tool(self):
+        self.start("bad", "security-reviewer", "build", error="Claude")
+        self.start("bad", "verifier", "build", security="yes", error="Claude")
+        guide = self.guide.replace("single-app", "blended").replace("Builder | Codex", "Builder | Claude")
+        guide = guide.replace("Verifier | Codex", "Verifier | Claude").replace("Reviewer | Codex", "Reviewer | Claude")
+        self.write("docs/team-work/README.md", guide)
+        self.write("check.md", "check")
+        self.start(tool="claude", security="yes")
+        self.start("check", "verifier", "build", security="yes", tool="claude", brief="check.md", error="not cross-model")
+        self.start("check", "verifier", "build", security="yes", tool="claude")
+        self.finish("check", label="", error="not cross-model")
+        self.finish("check", label="not cross-model")
+        self.review("security", "security-reviewer", "yes")
+        self.finish()
+
+    def test_unlisted_project_agents_are_notes(self):
+        self.write(".codex/agents/custom.toml", "project specific")
+        self.write(".claude/agents/custom.md", "project specific")
+        output = self.start()
+        self.assertIn("Note", output)
+        self.assertIn("custom.toml", output)
+        self.assertIn("custom.md", output)
+
+    def test_manifest_and_report_errors_are_actionable(self):
+        manifest = self.root / "team-manifest.json"
+        original = manifest.read_bytes()
+        manifest.unlink()
+        message = self.start(error="team-manifest.json")
+        self.assertEqual(len(message.splitlines()), 1)
+        self.assertIn("job.py init", message)
+        for bad in ("{", "[]", "{}", '{"schema_version":1,"files":{"a":"bad"}}'):
+            self.write("team-manifest.json", bad)
+            self.assertEqual(len(self.start(error="team-manifest.json").splitlines()), 1)
+        manifest.write_bytes(original)
+        self.start()
+        self.review()
+        for bad in ("{", "[]", "null"):
+            self.write("docs/team-work/T1/jobs/build/report.json", bad)
+            text = self.invoke(["finish", "--task", "T1", "--job", "build"], "report.json")
+            self.assertEqual(len(text.splitlines()), 1)
+        self.write("docs/team-work/T1/jobs/build/report.json", "\ufeff" + json.dumps(self.report))
+        self.invoke(["finish", "--task", "T1", "--job", "build"])
+
+    def test_deleted_owned_file(self):
+        self.start(own="src/item.py")
+        (self.root / "src/item.py").unlink()
+        self.start("check", "verifier", "build", own="src/item.py")
+        self.finish("check")
+        self.finish()
+
+    def test_tool_leftovers_do_not_stale_review(self):
+        self.start()
+        self.start("check", "verifier", "build")
+        self.write("src/__pycache__/item.pyc", "cache")
+        self.write("src/other.pyc", "cache")
+        self.write(".pytest_cache/v/cache", "cache")
+        self.finish("check")
+        self.write("src/.mypy_cache/new", "cache")
+        self.finish()
+
+    def test_lock_wait_and_release(self):
+        with job.lock(self.root):
+            self.start(error="Try again")
+        self.start()
+        ready = threading.Event()
+        def hold():
+            with job.lock(self.root):
+                ready.set()
+                time.sleep(0.1)
+        thread = threading.Thread(target=hold)
+        thread.start()
+        self.assertTrue(ready.wait(1))
+        self.start("next")
+        thread.join()
+
+    def test_exit_survives_busy_lock(self):
+        held = job.lock(self.root)
+        def run(command, **options):
+            result = self.fake_cli(command, **options)
+            if "exec" in command:
+                held.__enter__()
+                self.addCleanup(held.__exit__, None, None, None)
+            return result
+        with patch.object(job.subprocess, "run", side_effect=run):
+            self.start()
+        self.assertEqual(job.load(job.folder(self.root, "T1", "build") / "exit.json")["exit"], 0)
+
+    def test_automatic_report_and_lock_ignore(self):
+        self.start()
+        self.assertIn("docs/team-work/.jobs.lock", (ROOT / ".gitignore").read_text())
+        self.assertEqual(job.load(job.folder(self.root, "T1", "build") / "report.json"), self.report)
+        self.start("check", "verifier", "build")
+        for name in ("check", "build"):
+            self.invoke(["finish", "--task", "T1", "--job", name])
+
+    def test_build_docs_review_correct_report_finish(self):
+        self.during_job = lambda: self.write("src/item.py", "value = 2")
+        self.start()
+        self.write("docs/PROJECT-STATUS.md", "Awaiting review")
+        self.write("docs/team-work/HANDOFF.md", "Review the build")
+        brief = "docs/team-work/T1/CHECK.md"
+        self.write(brief, "Check src/item.py. not cross-model")
+        self.output = b"invalid JSON"
+        self.start("check", "verifier", "build", brief=brief)
+        self.finish("check", error="report.json")
+        corrected = "docs/team-work/T1/corrected.json"
+        self.write(corrected, json.dumps(self.report))
+        with patch.object(job, "snapshot", wraps=job.snapshot) as snapshots:
+            self.invoke(["finish", "--task", "T1", "--job", "check", "--report", corrected])
+            self.finish()
+            self.assertEqual([call.args[1:] for call in snapshots.call_args_list], [(["src"],), (["src"],)])
+        self.assertEqual((job.folder(self.root, "T1", "check") / "report.json").read_bytes(), self.output)
+        self.assertTrue((job.folder(self.root, "T1", "build") / "complete.json").is_file())
+
+    def test_fenced_json_saved_clean(self):
+        self.output = b"  ```json\r\n" + json.dumps(self.report).encode() + b"\r\n```\r\n"
+        self.start()
+        self.assertEqual(job.load(job.folder(self.root, "T1", "build") / "report.json"), self.report)
+
+    def test_git_snapshot_and_ignored_build_output(self):
+        self.write("dist/tracked.txt", "tracked")
+        run_local(["git", "add", "-f", "--", "dist/tracked.txt"], cwd=self.root, check=True)
+        self.write("node_modules/lib/file", "dependency")
+        self.write("src/vendor/pkg/file", "dependency")
+        self.write("src/untracked.txt", "visible")
+        def build():
+            self.write("dist/bundle.js", "ignored")
+            self.write("node_modules/lib/file", "updated")
+        self.during_job = build
+        self.start()
+        files = job.snapshot(self.root)
+        self.assertIn("dist/tracked.txt", files)
+        self.assertIn("src/untracked.txt", files)
+        self.assertFalse({"dist/bundle.js", "node_modules/lib/file", "src/vendor/pkg/file"} & files.keys())
+        self.review()
+        self.finish()
+        self.during_job = lambda: self.write("dist/tracked.txt", "changed")
+        self.start("next", error="dist/tracked.txt")
+
+    def test_snapshot_skips_linked_folders(self):
+        self.write("src/linked/pkg/file", "do not hash")
+        original = Path.is_symlink
+        with patch.object(Path, "is_symlink", lambda p: p.name == "linked" or original(p)):
+            self.assertNotIn("src/linked/pkg/file", job.snapshot(self.root))
+            self.assertNotIn("src/linked/pkg/file", job.snapshot(self.root, ["src"]))
+            self.start(own="src/linked", error="Linked path")
+
+    def test_ignored_settings_always_outside_even_under_owned_paths(self):
+        self.write(".gitignore", ".env\n.env.*\n.claude/settings*.json\n")
+        env = self.write(".env", "fixture")
+        self.write("src/.env.local", "fixture")
+        settings = self.write(".claude/settings.local.json", "old")
+        deleted = self.write(".claude/settings.extra.json", "old")
+        def change():
+            timestamp = env.stat().st_mtime_ns + 2_000_000_000
+            os.utime(env, ns=(timestamp, timestamp))
+            (self.root / "src/.env.local").unlink()
+            self.write(".claude/settings.json", "new")
+            previous = settings.stat().st_mtime_ns
+            settings.write_text("new")
+            os.utime(settings, ns=(previous, previous))
+            deleted.unlink()
+        self.during_job = change
+        self.start(error="outside")
+        expected = [".env", "src/.env.local", ".claude/settings.local.json", ".claude/settings.json",
+                    ".claude/settings.extra.json"]
+        self.assertEqual(job.load(job.folder(self.root, "T1", "build") / "exit.json")["outside"], sorted(expected))
+        self.finish(error=".claude/settings.local.json")
+
+    def test_snapshot_never_opens_environment_files(self):
+        self.write(".gitignore", ".env\n")
+        paths = [self.write(name, "fixture") for name in (".env", "src/.env", "src/.env.test")]
+        original = Path.open
+        def guard(path, *args, **kwargs):
+            self.assertNotIn(path, paths)
+            return original(path, *args, **kwargs)
+        with patch.object(Path, "open", guard):
+            files = job.snapshot(self.root)
+            for path in paths:
+                self.assertEqual(files[path.relative_to(self.root).as_posix()], path.stat().st_mtime_ns)
+            self.assertIn("src/.env", job.snapshot(self.root, ["src"]))
+            self.start(brief=".env", error="environment file")
+            self.files[".env"] = "0" * 64
+            self.write("team-manifest.json", json.dumps({"schema_version": 1, "files": self.files}))
+            self.start(error="environment files out of the manifest")
+
+    def test_init_warns_for_existing_memory_and_ignores(self):
+        target = self.root / "existing"
+        claude = self.write("existing/CLAUDE.md", "one\ntwo\nthree\n")
+        ignores = self.write("existing/.gitignore", "*.pyc\n")
+        self.write("existing/memory-limits.json", json.dumps({"warning_percent": 80, "limits": {"CLAUDE.md": [2, 8]}}))
+        original = [p.read_bytes() for p in (claude, ignores)]
+        output = self.invoke(["init", "--root", str(target)])
+        self.assertIn("CLAUDE.md: 3 lines exceeds 2", output)
+        self.assertIn("bytes exceeds 8", output)
+        self.assertIn("sensitive", output)
+        self.assertIn("docs/team-work/.jobs.lock", output)
+        self.assertIn("docs/team-work/*/jobs/", output)
+        self.assertIn("__pycache__/", output)
+        self.assertEqual([p.read_bytes() for p in (claude, ignores)], original)
+
+    def test_website_release_check_and_job_privacy(self):
+        guide = (ROOT / "docs/GUIDE.md").read_text(encoding="utf-8")
+        closing = (ROOT / "docs/team-work/README.md").read_text(encoding="utf-8").split("## Completion gate")[1]
+        for path in (".claude", ".codex", ".agents", "docs", "scripts/job.py", "team-manifest.json",
+                     "memory-limits.json"):
+            self.assertIn("`" + path + "`", guide)
+            self.assertIn(path, closing)
+        self.assertIn("never be uploaded to or served by a website", guide)
+        self.assertIn("docs/team-work/*/jobs/", guide)
+
+    def test_init_external_references_and_job_files(self):
+        target = self.root / "fresh"
+        target.mkdir()
+        output = self.invoke(["init", "--root", str(target)])
+        self.assertNotIn("WARNING", output)
+        self.assertIn("docs/team-work/*/jobs/", (target / ".gitignore").read_text())
+        for name in ("docs/team-work/.jobs.lock", "docs/team-work/T1/jobs/build/report.json",
+                     "docs/team-work/T1/jobs/build/job.json", "scripts/__pycache__/job.pyc"):
+            result = run_local(["git", "check-ignore", "--", name], cwd=target, capture_output=True)
+            self.assertEqual(result.returncode, 0, name)
+        for name, references in (("AGENTS.md", ["SYNCHRONIZATION", "EXISTING-PROJECT-AUDIT"]),
+                                 ("docs/team-work/README.md", ["GUIDE", "SYNCHRONIZATION",
+                                                              "EXISTING-PROJECT-AUDIT", "INSTALLED-CHECK",
+                                                              "team-work/AUDIT-MIGRATION-TEMPLATE"])):
+            lines = (target / name).read_text(encoding="utf-8").splitlines()
+            for ref in references:
+                matches = [line for line in lines if f"docs/{ref}.md" in line]
+                self.assertTrue(matches and all("Blueprint folder" in line for line in matches), ref)
+                self.assertTrue((ROOT / f"docs/{ref}.md").is_file())
+                self.assertFalse((target / f"docs/{ref}.md").exists())
+
+    def test_init_copies_only_needed_files_and_preserves_existing(self):
+        target = self.root / "adopted"
+        target.mkdir()
+        self.write("adopted/AGENTS.md", "custom")
+        self.write("adopted/.gitignore", "custom")
+        output = self.invoke(["init", "--root", str(target)])
+        self.assertIn("AGENTS.md", output)
+        self.assertIn(".gitignore", output)
+        self.assertEqual((target / "AGENTS.md").read_text(), "custom")
+        self.assertEqual((target / ".gitignore").read_text(), "custom")
+        self.assertFalse((target / "tests").exists())
+        self.assertFalse((target / "docs/team-work/ATB-003").exists())
+        manifest = target / "team-manifest.json"
+        original = manifest.read_bytes()
+        self.assertNotIn("AGENTS.md", json.loads(original)["files"])
+        with self.assertRaisesRegex(ValueError, "Use the Builder row"):
+            job.installed.team(target, manifest)
+        self.invoke(["init", "--root", str(target)])
+        self.assertEqual(manifest.read_bytes(), original)
+        self.assertFalse(self.calls)
+
+    def test_clean_init_and_adopted_checks(self):
+        target = self.root / "fresh"
+        target.mkdir()
+        self.invoke(["init", "--root", str(target)])
+        manifest = target / "team-manifest.json"
+        self.assertEqual(len(job.installed.team(target, manifest)), 10)
+        self.assertIn("docs/team-work/.jobs.lock", (target / ".gitignore").read_text())
+        self.assertNotIn("ATB-003", (target / "docs/PROJECT-STATUS.md").read_text())
+        self.assertFalse((target / "tests").exists())
+        files = {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()}
+        self.assertLessEqual(len(files), 35, sorted(files))
+        self.assertEqual({name for name in files if name.startswith("docs/")}, {
+            "docs/PROJECT-STATUS.md", "docs/PROJECT-POLICY.md", "docs/EXECUTION-CHECKLIST.md",
+            "docs/KNOWLEDGE-INDEX.md", "docs/MEMORY-POLICY.md", "docs/DECISIONS.md",
+            "docs/team-work/README.md", "docs/team-work/LESSONS.md", "docs/team-work/HANDOFF.md"})
+        defaults = {"team-governance", "engineering-quality", "security-privacy-review", "independent-verification"}
+        for folder in (".agents", ".claude"):
+            self.assertEqual({p.parent.name for p in (target / folder / "skills").glob("*/SKILL.md")}, defaults)
+        index = (target / "docs/KNOWLEDGE-INDEX.md").read_text(encoding="utf-8")
+        self.assertIn("PROJECT-STATUS.md", index)
+        self.assertIn("Blueprint folder", index)
+        for path in target.rglob("*.md"):
+            for link in re.findall(r"\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
+                self.assertTrue((path.parent / link.split("#")[0]).is_file(), (path, link))
+        self.assertEqual(memory.check(target), [])
+        self.assertFalse(self.calls)
+
+    def test_init_optional_skills(self):
+        target = self.root / "optional"
+        target.mkdir()
+        self.invoke(["init", "--root", str(target), "--skill", "missing"], "missing")
+        self.assertFalse(list(target.iterdir()))
+        extra = ["living-documentation", "ui-accessibility-review"]
+        self.invoke(["init", "--root", str(target), "--skill", extra[0], "--skill", extra[1]])
+        job.installed.team(target, target / "team-manifest.json", extra)
+        self.assertFalse((target / ".agents/skills/existing-project-audit").exists())
+
+    def test_init_restores_missing_manifest_without_approving_edits(self):
+        target = self.root / "adopted"
+        target.mkdir()
+        self.invoke(["init", "--root", str(target)])
+        manifest = target / "team-manifest.json"
+        manifest.unlink()
+        self.write("adopted/AGENTS.md", "owner edits")
+        self.invoke(["init", "--root", str(target)])
+        self.assertNotIn("AGENTS.md", job.load(manifest)["files"])
+        with self.assertRaisesRegex(ValueError, "Use the Builder row"):
+            job.installed.team(target, manifest)
+
+    def test_approved_hand_edits_need_merge_even_after_repeat_update(self):
+        target = self.root / "fresh"
+        target.mkdir()
+        self.invoke(["init", "--root", str(target)])
+        manifest = target / "team-manifest.json"
+        data = job.load(manifest)
+        names = ("scripts/job.py", ".agents/skills/team-governance/SKILL.md",
+                 ".claude/agents/team-builder.md", ".codex/agents/team-builder.toml",
+                 "docs/PROJECT-POLICY.md")
+        edits = {}
+        for name in names:
+            path = target / name
+            edits[name] = path.read_bytes().replace(b"MODEL_ID_REQUIRED", b"custom-model") + b"\n# local\n"
+            path.write_bytes(edits[name])
+            data["files"][name] = hashlib.sha256(edits[name]).hexdigest()
+        manifest.write_text(json.dumps(data))
+        before = manifest.read_bytes()
+        for flags in (["--preview"], [], []):
+            with self.subTest(flags=flags):
+                output = self.invoke(["update", "--root", str(target), *flags])
+                for name, content in edits.items():
+                    self.assertIn("Merge by hand: " + name, output)
+                    self.assertEqual((target / name).read_bytes(), content)
+                self.assertEqual(manifest.read_bytes(), before)
+        self.assertEqual(job.installed.check(target, manifest), [])
+
+    def test_legacy_approval_does_not_establish_shipped_content(self):
+        names = ("scripts/job.py", ".claude/agents/team-builder.md", ".codex/agents/team-builder.toml")
+        for name in names:
+            path = self.root / name
+            self.approve(name, (path.read_bytes() if path.exists() else b"") + b"\n# local\n")
+        manifest = self.root / "team-manifest.json"
+        before = manifest.read_bytes()
+        matching = ".claude/agents/team-manager.md"
+        template = (ROOT / "templates/claude/agents/team-manager.md").read_bytes()
+        for flags in (["--preview"], [], []):
+            with self.subTest(flags=flags):
+                output = self.invoke(["update", "--root", str(self.root), *flags])
+                if flags:
+                    self.assertEqual(manifest.read_bytes(), before)
+                    self.assertIn("Would record", output)
+                else:
+                    self.assertEqual(job.load(manifest)["shipped"][matching], hashlib.sha256(template).hexdigest())
+                    self.assertEqual(job.load(manifest)["files"], self.files)
+                for name in names:
+                    self.assertIn("Merge by hand: " + name, output)
+                    self.assertTrue((self.root / name).read_bytes().endswith(b"# local\n"))
+                    self.assertNotIn(name, job.load(manifest).get("shipped", {}))
+
+    def test_init_records_shipped_hashes_and_rejects_bad_baselines(self):
+        target = self.root / "fresh"
+        target.mkdir()
+        self.invoke(["init", "--root", str(target)])
+        manifest = target / "team-manifest.json"
+        data = job.load(manifest)
+        self.assertEqual(data["shipped"], data["files"])
+        for bad in (None, [], {"scripts/job.py": "bad"}, {"unknown": "0" * 64}):
+            with self.subTest(bad=bad):
+                manifest.write_text(json.dumps(data | {"shipped": bad}))
+                self.invoke(["update", "--root", str(target)], "shipped")
+                with self.assertRaisesRegex(ValueError, "shipped"):
+                    job.installed.check(target, manifest)
+
+    def test_update_preview_merge_and_repeat(self):
+        target = self.root / "fresh"
+        target.mkdir()
+        self.invoke(["init", "--root", str(target)])
+        manifest = target / "team-manifest.json"
+        data = job.load(manifest)
+        old = {"scripts/job.py": b"old launcher", "scripts/check-memory.py": b"old checker",
+               ".agents/skills/team-governance/SKILL.md": b"old governance",
+               "docs/PROJECT-POLICY.md": b"custom policy", "docs/team-work/README.md": b"custom route",
+               "docs/PROJECT-STATUS.md": b"private", "AGENTS.md": b"merged owner instructions",
+               "CLAUDE.md": b"custom", "scripts/private.py": b"project tool"}
+        for name, content in old.items():
+            (target / name).write_bytes(content)
+            data["files"][name] = hashlib.sha256(content).hexdigest()
+        for name in ("scripts/job.py", "scripts/check-memory.py", ".agents/skills/team-governance/SKILL.md"):
+            data["shipped"][name] = data["files"][name]
+        manifest.write_text(json.dumps(data))
+        (target / "scripts/check-memory.py").write_bytes(b"unapproved edits")
+        args = ["update", "--root", str(target)]
+        def files():
+            return {p.relative_to(target).as_posix(): p.read_bytes() for p in target.rglob("*") if p.is_file()}
+        before = files()
+        output = self.invoke(args + ["--preview"])
+        self.assertEqual(files(), before)
+        self.assertIn("scripts/job.py", output)
+        self.assertIn("Merge by hand", output)
+        self.assertIn("scripts/check-memory.py", output)
+        output = self.invoke(args)
+        self.assertIn("Merge by hand", output)
+        self.assertIn("scripts/check-memory.py", output)
+        self.assertIn("docs/team-work/README.md", output)
+        expected = before.copy()
+        for name, source in (("scripts/job.py", "scripts/job.py"),
+                             (".agents/skills/team-governance/SKILL.md", "templates/codex/skills/team-governance/SKILL.md")):
+            expected[name] = (ROOT / source).read_bytes()
+            data["files"][name] = hashlib.sha256(expected[name]).hexdigest()
+            data["shipped"][name] = data["files"][name]
+        expected["team-manifest.json"] = manifest.read_bytes()
+        self.assertEqual(files(), expected)
+        self.assertEqual(job.load(manifest), data)
+        self.invoke(args)
+        self.assertEqual(files(), expected)
+
+    def test_update_keeps_exact_models_and_skips_missing_and_unlisted(self):
+        args = ["update", "--root", str(self.root)]
+        names = [".claude/agents/team-builder.md", ".codex/agents/team-builder.toml"]
+        originals = {name: (self.root / name).read_bytes() for name in names}
+        for name in names:
+            self.approve(name, originals[name].replace(b"Never commit", b"Old wording"))
+        manifest = self.root / "team-manifest.json"
+        data = job.load(manifest)
+        data["shipped"] = {name: hashlib.sha256((self.root / name).read_bytes().replace(
+            b"test-model", b"MODEL_ID_REQUIRED")).hexdigest() for name in names}
+        manifest.write_text(json.dumps(data))
+        missing = ".claude/skills/team-governance/SKILL.md"
+        (self.root / missing).unlink()
+        self.write("scripts/job.py", "unlisted")
+        output = self.invoke(args)
+        self.assertIn(missing, output)
+        self.assertFalse((self.root / missing).exists())
+        self.assertEqual((self.root / "scripts/job.py").read_text(), "unlisted")
+        self.assertEqual({name: (self.root / name).read_bytes() for name in names}, originals)
+        for name in names:
+            shipped = originals[name].replace(b"test-model", b"MODEL_ID_REQUIRED")
+            self.assertEqual(job.load(manifest)["shipped"][name], hashlib.sha256(shipped).hexdigest())
+            self.assertEqual(job.load(manifest)["files"][name], hashlib.sha256(originals[name]).hexdigest())
+        self.assertEqual(job.installed.check(self.root, self.root / "team-manifest.json"), ["Missing: " + missing])
+
+    def test_interrupted_update_resumes_with_model_and_preserves_edits(self):
+        role = ".claude/agents/team-builder.md"
+        original = (self.root / role).read_bytes()
+        self.approve(role, original.replace(b"Never commit", b"Old text"))
+        self.approve("scripts/job.py", b"old")
+        self.approve("scripts/check-memory.py", b"old")
+        manifest = self.root / "team-manifest.json"
+        data = job.load(manifest)
+        data["shipped"] = {name: hashlib.sha256((self.root / name).read_bytes().replace(
+            b"test-model", b"MODEL_ID_REQUIRED")).hexdigest() for name in (role, "scripts/job.py", "scripts/check-memory.py")}
+        manifest.write_text(json.dumps(data))
+        args = ["update", "--root", str(self.root)]
+        replace = job.replace_approved
+
+        def interrupt(root, name, digest, content):
+            replace(root, name, digest, content)
+            if name == role:
+                raise OSError("interrupted")
+
+        with patch.object(job, "replace_approved", side_effect=interrupt):
+            self.invoke(args, "interrupted")
+        self.assertEqual((self.root / role).read_bytes(), original)
+        self.write("scripts/check-memory.py", b"new local work")
+        before = manifest.read_bytes()
+        with self.assertRaisesRegex(ValueError, "Interrupted update"):
+            job.installed.check(self.root, manifest)
+        self.invoke(args + ["--record-merge", role], "interrupted update")
+        preview = self.invoke(args + ["--preview"])
+        self.assertNotIn("Merge by hand: " + role, preview)
+        self.assertNotIn("Merge by hand: scripts/job.py", preview)
+        self.assertEqual(manifest.read_bytes(), before)
+        self.write(role, original.replace(b"test-model", b"unapproved-model"))
+        self.assertIn("Merge by hand: " + role, self.invoke(args + ["--preview"]))
+        self.write(role, original)
+        output = self.invoke(args)
+        self.assertIn("Merge by hand: scripts/check-memory.py", output)
+        self.assertEqual((self.root / "scripts/check-memory.py").read_bytes(), b"new local work")
+        self.assertEqual(job.installed.check(self.root, manifest), ["Drift: scripts/check-memory.py"])
+        self.assertEqual(job.load(manifest)["shipped"][role],
+                         hashlib.sha256(original.replace(b"test-model", b"MODEL_ID_REQUIRED")).hexdigest())
+        after = manifest.read_bytes()
+        self.invoke(args)
+        self.assertEqual(manifest.read_bytes(), after)
+
+    def test_update_retries_after_a_second_interruption(self):
+        names = ["scripts/job.py", "scripts/check-memory.py"]
+        for name in names:
+            self.approve(name, b"old")
+        manifest = self.root / "team-manifest.json"
+        data = job.load(manifest)
+        data["shipped"] = {name: self.files[name] for name in names}
+        manifest.write_text(json.dumps(data))
+        args = ["update", "--root", str(self.root)]
+        replace = job.replace_approved
+
+        def stop_after_file(root, name, digest, content):
+            replace(root, name, digest, content)
+            if name in names:
+                raise OSError("stopped after " + name)
+
+        with patch.object(job, "replace_approved", side_effect=stop_after_file):
+            for name in names:
+                self.invoke(args, "stopped after " + name)
+        self.assertNotIn("Merge by hand", self.invoke(args))
+        self.assertEqual(job.installed.check(self.root, manifest), [])
+        self.assertNotIn("pending", job.load(manifest))
+        for name in names:
+            self.assertEqual((self.root / name).read_bytes(), (ROOT / name).read_bytes())
+
+    def test_invalid_pending_hashes_stop_before_writes(self):
+        self.approve("scripts/job.py", b"old")
+        manifest = self.root / "team-manifest.json"
+        data = job.load(manifest)
+        for pending in (None, [], {"scripts/job.py": ["bad"]}, {"unknown": ["0" * 64] * 2}):
+            with self.subTest(pending=pending):
+                manifest.write_text(json.dumps(data | {"pending": pending}))
+                before = manifest.read_bytes()
+                self.invoke(["update", "--root", str(self.root)], "pending")
+                self.assertEqual(manifest.read_bytes(), before)
+                self.assertEqual((self.root / "scripts/job.py").read_bytes(), b"old")
+
+    def test_record_merge_only_updates_named_hashes_and_detects_next_release(self):
+        name = "scripts/job.py"
+        self.approve(name, b"old")
+        self.approve("scripts/check-memory.py", b"other")
+        path = self.write(name, b"my reviewed merge")
+        manifest = self.root / "team-manifest.json"
+        data = job.load(manifest)
+        data["shipped"] = data["files"].copy()
+        manifest.write_text(json.dumps(data))
+        args = ["update", "--root", str(self.root)]
+        record = args + ["--record-merge", name]
+        before = manifest.read_bytes()
+        self.assertIn(name, self.invoke(record + ["--preview"]))
+        self.invoke(record + ["--record-merge", "src/item.py"], "managed")
+        self.assertEqual(manifest.read_bytes(), before)
+        self.invoke(record)
+        self.assertEqual(path.read_bytes(), b"my reviewed merge")
+        data["files"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        data["shipped"][name] = hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+        self.assertEqual(job.load(manifest), data)
+        newer = self.write("new-version", b"next version")
+        with patch.object(job, "blueprint_files", return_value={name: newer}):
+            self.assertIn("Merge by hand: " + name, self.invoke(args))
+            self.assertEqual(path.read_bytes(), b"my reviewed merge")
+        self.write(name, newer.read_bytes())
+        with patch.object(job, "blueprint_files", return_value={name: newer}):
+            self.invoke(record)
+        self.assertIn("Updating: " + name, self.invoke(args))
+        self.assertEqual(path.read_bytes(), (ROOT / name).read_bytes())
+
+    def test_update_rechecks_bytes_before_replacement(self):
+        name = "scripts/job.py"
+        self.approve(name, b"old")
+        self.write("team-manifest.json", json.dumps({"schema_version": 1, "files": self.files,
+                                                     "shipped": {name: self.files[name]}}))
+        before = (self.root / "team-manifest.json").read_bytes()
+        replace = job.replace_approved
+
+        def edit_during_update(root, filename, digest, content):
+            self.write(name, b"new local work")
+            replace(root, filename, digest, content)
+
+        with patch.object(job, "replace_approved", side_effect=edit_during_update):
+            self.invoke(["update", "--root", str(self.root)], "File changed during update")
+        self.assertEqual((self.root / name).read_bytes(), b"new local work")
+        self.assertEqual((self.root / "team-manifest.json").read_bytes(), before)
+        self.assertEqual(list((self.root / "scripts").iterdir()), [self.root / name])
+
+    def test_update_preflight_invalid_manifest_and_link(self):
+        args = ["update", "--root", str(self.root)]
+        self.approve("scripts/job.py", b"old")
+        manifest = self.root / "team-manifest.json"
+        original = manifest.read_bytes()
+        linked = self.root / ".claude/agents/team-manager.md"
+        symlink = Path.is_symlink
+        with patch.object(Path, "is_symlink", lambda p: p == linked or symlink(p)):
+            self.invoke(args, "project-relative")
+        self.assertEqual(manifest.read_bytes(), original)
+        self.write("team-manifest.json", "{}")
+        self.invoke(args, "version 1")
+        manifest.unlink()
+        self.invoke(args, "Missing team-manifest")
+        self.assertEqual((self.root / "scripts/job.py").read_bytes(), b"old")
+
+    def test_failed_launch_releases_paths(self):
+        self.write("docs/team-work/README.md", self.guide.replace("single-app", "blended")
+                   .replace("Builder | Codex", "Builder | Claude"))
+        def fail_launch(command, **options):
+            if command[0] == "git":
+                return self.fake_cli(command, **options)
+            raise FileNotFoundError("CLI unavailable")
+        with patch.object(job.subprocess, "run", side_effect=fail_launch):
+            self.start(tool="claude", error="CLI unavailable")
+        directory = job.folder(self.root, "T1", "build")
+        self.assertIsNone(job.load(directory / "exit.json")["exit"])
+        self.start("retry", tool="claude")
+
+    def test_review_rechecks_security_route_at_finish(self):
+        self.write("docs/team-work/README.md", self.guide.replace("Verifier | Codex", "Verifier | Claude"))
+        self.start(tool="claude", security="yes")
+        self.review(security="yes")
+        record = job.folder(self.root, "T1", "check") / "job.json"
+        data = job.load(record)
+        data["tool"] = "codex"
+        self.write(record.relative_to(self.root), json.dumps(data))
+        self.finish(error="Claude")
+
+    def test_review_cannot_change_outside_files(self):
+        self.start()
+        self.during_job = lambda: self.write("src-other", "outside")
+        self.start("check", "verifier", "build", error="src-other")
+        self.finish("check", error="src-other")
+
+    def test_failed_cli_saves_output(self):
+        self.exit = 1
+        self.output = b"provider error"
+        self.start(error="exit code 1")
+        directory = job.folder(self.root, "T1", "build")
+        self.assertEqual((directory / "report.json").read_bytes(), self.output)
+        self.assertEqual(job.load(directory / "exit.json")["exit"], 1)
+
+    def test_no_fast_lane_switch(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exit_code:
+            self.invoke(["start", "--task", "T1", "--job", "build", "--role", "builder",
+                         "--tool", "codex", "--skill", "engineering-quality", "--own", "src",
+                         "--brief", "brief.md", "--security", "yes", "--fast-lane"])
+        self.assertEqual(exit_code.exception.code, 2)
+        self.assertFalse(self.calls)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -3,47 +3,250 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import sys
+import tomllib
+
+ROLES = ("manager", "architect", "builder", "security-reviewer", "verifier")
+TEAM = "docs/team-work"
+MANIFEST = "team-manifest.json"
+TEAM_RULES = (
+    "- The human owner approves scope, consequential actions and routing.",
+    "- Investigate read-only first.",
+    "- Preserve unrelated work.",
+    "- Parallelize independent reads and isolated disjoint writes; one writer per application surface.",
+    "- Do not create worktrees, branches, commits, pushes, deployments, destructive operations, migrations, "
+    "credential changes, paid calls or live mutations without the applicable explicit authorization.",
+    "- Builder implements bounded authorized changes; independent security/privacy reviewer and verifier "
+    "start fresh, preferably in another model family/application.",
+    "- A same-builder self-check is not independent verification.",
+    "- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and "
+    "team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. "
+    'Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.',
+    "- If a provider flags a request, stop, tell the owner, and never reword or resend it.",
+    "- Every brief states outcome, exclusions, ownership, allowed checks, acceptance criteria and stop conditions.",
+    "- No secrets or private customer data in prompts, Git or reports.",
+)
+
+
+class LinkedPath(ValueError):
+    """A link is never an acceptable managed path."""
+
+
+def identifier(value: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}", value):
+        raise ValueError(f"Use a simple task, job, role or skill name: {value}")
+    return value
+
+
+def local(root: Path, name: str) -> Path:
+    rel = PurePosixPath(name)
+    if (rel.is_absolute() or not rel.parts or ".." in rel.parts or "\\" in name
+            or ":" in name or rel.as_posix() != name):
+        raise ValueError(f"Use a project-relative path with forward slashes: {name}")
+    for part in rel.parts:
+        if (part.endswith((".", " ")) or re.search(r'[<>|?*"\x00-\x1f]', part)
+                or re.fullmatch(r"(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\..*)?", part, re.I)):
+            raise ValueError(f"Invalid project path: {name}")
+    path = root / rel
+    for parent in (path, *path.parents):
+        if parent == root:
+            break
+        if parent.is_symlink() or (os.name == "nt" and parent.exists()
+                                   and parent.lstat().st_file_attributes & 0x400):
+            raise LinkedPath(f"Linked path: {name}")
+    if not path.resolve().is_relative_to(root):
+        raise ValueError(f"Path outside project: {name}")
+    return path
+
+
+def environment_file(name: str) -> bool:
+    basename = PurePosixPath(name).name.casefold()
+    return basename == ".env" or basename.startswith(".env.")
+
+
+def read_text(path: Path) -> str:
+    if environment_file(path.name):
+        raise ValueError("Use a project document, never an environment file.")
+    if not path.is_file():
+        raise ValueError(f"Missing file: {path}")
+    content = path.read_text(encoding="utf-8")
+    if not content.strip():
+        raise ValueError(f"Empty file: {path}")
+    return content
+
+
+def read_json(path: Path) -> dict:
+    if environment_file(path.name):
+        raise ValueError("Use a JSON document, never an environment file.")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict):
+            raise ValueError
+        return data
+    except (ValueError, OSError, RecursionError):
+        raise ValueError(f"Restore {path.name} as a valid UTF-8 JSON object and try again.") from None
+
+
+def check_project_rules(root: Path) -> None:
+    path = local(root, "AGENTS.md")
+    lines = path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
+    missing = [rule for rule in TEAM_RULES if rule not in lines]
+    if missing:
+        raise ValueError("Add these missing team rules to the project's AGENTS.md, keeping its own instructions. "
+                         "Then review and approve its hash in team-manifest.json.\n" + "\n".join(missing))
+
+
+def read_manifest(root: Path, manifest: Path) -> dict:
+    if not manifest.exists():
+        raise ValueError(f"Missing {manifest.name}. From the Blueprint folder run python scripts/job.py init --root \"{root}\".")
+    data = read_json(manifest)
+    if (set(data) - {"shipped", "pending"} != {"schema_version", "files"} or type(data["schema_version"]) is not int
+            or data["schema_version"] != 1 or not isinstance(data["files"], dict) or not data["files"]):
+        raise ValueError(f"Restore the approved version 1 file list in {manifest.name}.")
+    for name, digest in data["files"].items():
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError(f"Restore the approved file hashes in {manifest.name}.")
+        try:
+            local(root, name)
+        except ValueError:
+            raise ValueError(f"Fix the project-relative paths in {manifest.name}.") from None
+    shipped = data.get("shipped", {})
+    if not isinstance(shipped, dict) or any(
+            name not in data["files"] or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            for name, digest in shipped.items()):
+        raise ValueError(f"Restore the shipped file hashes in {manifest.name} from a trusted Blueprint copy.")
+    pending = data.get("pending", {})
+    if not isinstance(pending, dict) or any(
+            name not in data["files"] or not isinstance(pair, list) or len(pair) != 2
+            or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value) for value in pair)
+            for name, pair in pending.items()):
+        raise ValueError(f"Restore the pending update hashes in {manifest.name} from a trusted copy.")
+    return data
+
+
+def manifest_files(root: Path, manifest: Path) -> dict:
+    data = read_manifest(root, manifest)
+    if "pending" in data:
+        raise ValueError("Interrupted update. Rerun job.py update from the Blueprint before dispatch.")
+    return data["files"]
+
 
 def check(root, manifest):
     root = root.resolve()
-    data = json.loads(manifest.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or set(data) != {"schema_version", "files"} or type(data["schema_version"]) is not int or data["schema_version"] != 1 or not isinstance(data["files"], dict) or not data["files"]:
-        raise ValueError("Invalid or empty manifest")
     if not root.is_dir():
         raise ValueError("Project root is not a directory")
     errors = []
-    for name, digest in data["files"].items():
-        rel = PurePosixPath(name)
-        if rel.is_absolute() or not rel.parts or ".." in rel.parts or "\\" in name or ":" in name or rel.as_posix() != name or any(part.endswith((".", " ")) or re.search(r"[<>|?*\"\x00-\x1f]", part) or re.fullmatch(r"(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\..*)?", part, re.I) for part in rel.parts):
-            raise ValueError(f"Invalid relative path: {name}")
-        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
-            raise ValueError(f"Invalid digest: {name}")
-        path = root.joinpath(*rel.parts)
-        if any(p.is_symlink() or getattr(p, "is_junction", lambda: False)() for p in [path, *path.parents] if root in p.parents) or not path.resolve().is_relative_to(root):
-            errors.append(f"Symlink: {name}")
+    for name, digest in manifest_files(root, manifest).items():
+        path = local(root, name)
+        if environment_file(name):
+            errors.append(f"Keep environment files out of the manifest: {name}")
         elif not path.is_file():
             errors.append(f"Missing: {name}")
         elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             errors.append(f"Drift: {name}")
     return errors
 
+
+def role_info(path: Path, tool: str) -> tuple[str, set[str]]:
+    text = read_text(path)
+    if tool == "codex":
+        data = tomllib.loads(text)
+        body = data["developer_instructions"]
+        skills = data.get("skills", [])
+        if not isinstance(skills, list):
+            raise ValueError(f"Expected a skills list in {path}")
+        for line in re.findall(r"^Required skills: (.+)$", body, re.M):
+            skills.extend(line.replace(",", " ").split())
+        name, model = data["name"], data["model"]
+    else:
+        if not text.startswith("---\n") or "\n---\n" not in text[4:]:
+            raise ValueError(f"Fix Claude role header: {path}")
+        header, body = text[4:].split("\n---\n", 1)
+        name = re.findall(r"^name: (.+)$", header, re.M)
+        model = re.findall(r"^model: (.+)$", header, re.M)
+        if len(name) != 1 or len(model) != 1:
+            raise ValueError(f"Set one name and model in {path}")
+        name, model = name[0], model[0]
+        skills = []
+        declarations = re.findall(r"^skills:([^\n]*)", header, re.M)
+        if len(declarations) > 1 or any(value.strip() for value in declarations):
+            raise ValueError(f"Use one block list for skills in {path}")
+        if declarations:
+            block = header.split("\nskills:", 1)[-1].splitlines()[1:]
+            for line in block:
+                if not line.startswith((" ", "\t")):
+                    break
+                if not line.strip().startswith("- "):
+                    raise ValueError(f"Fix skills list in {path}")
+                skills.append(line.strip()[2:])
+            if not skills:
+                raise ValueError(f"List the required skills in {path}")
+    if name != path.stem or not body.strip() or not isinstance(model, str) or not model.strip():
+        raise ValueError(f"Fix role name, model or instructions in {path}")
+    return model, {identifier(skill) for skill in skills}
+
+
+def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
+    """Check the approved baseline, paired roles and all declared skills."""
+    root = root.resolve()
+    approved = manifest_files(root, manifest)
+    check_project_rules(root)
+    if "AGENTS.md" not in approved:
+        raise ValueError("Review AGENTS.md and add its approved SHA-256 hash to team-manifest.json.")
+    errors = check(root, manifest)
+    if errors:
+        raise ValueError("Restore or review the approved copies: " + ", ".join(errors))
+    roles = {}
+    skills = set(requested)
+    for tool, suffix in (("claude", ".md"), ("codex", ".toml")):
+        folder = local(root, f".{tool}/agents")
+        names = {f"team-{role}" for role in ROLES}
+        names.update(Path(rel).stem for rel in approved
+                     if Path(rel).parent == Path(f".{tool}/agents") and rel.endswith(suffix))
+        for path in sorted(folder.glob(f"*{suffix}")):
+            if path.stem not in names:
+                print(f"Note: extra project agent {path.relative_to(root).as_posix()} is outside the manifest.")
+        for name in sorted(names):
+            rel = f".{tool}/agents/{identifier(name)}{suffix}"
+            path = local(root, rel)
+            if not path.is_file() or rel not in approved:
+                raise ValueError(f"Install and approve the {tool} role: {rel}")
+            model, required = role_info(path, tool)
+            roles[tool, name] = (path, model, required)
+            skills.update(required)
+    for tool, name in roles:
+        other = "codex" if tool == "claude" else "claude"
+        if (other, name) not in roles:
+            raise ValueError(f"Install the matching {other} role for {name}")
+    records = local(root, TEAM)
+    for record in records.glob("*/jobs/*/job.json"):
+        data = read_json(local(root, record.relative_to(root).as_posix()))
+        if not isinstance(data["skills"], list) or not data["skills"]:
+            raise ValueError(f"List required skills in {record}")
+        skills.update(data["skills"])
+    for skill in sorted(skills):
+        for folder in (".agents", ".claude"):
+            rel = f"{folder}/skills/{identifier(skill)}/SKILL.md"
+            if rel not in approved or not local(root, rel).is_file():
+                raise ValueError(f"Install and approve skill {skill}: {rel}")
+            read_text(local(root, rel))
+    return roles
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--skill", action="append", default=[])
     args = parser.parse_args()
     try:
-        errors = check(args.root, args.manifest)
-    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        team(args.root, args.manifest, args.skill)
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
-    if errors:
-        print("\n".join(errors), file=sys.stderr)
-        return 1
-    print("PASS: listed installed files match the approved manifest.")
+    print("PASS: project team rules, approved files, paired roles and declared skills.")
     return 0
 
 if __name__ == "__main__":

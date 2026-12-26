@@ -5,6 +5,11 @@ description: Reusable team-governance guidance for an authorized task.
 
 - Lead: follow the canonical team guide. Worker: follow your brief and read only the files it names.
 - One lead, bounded ownership, fresh independent review and durable handoff.
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- If a provider flags a request, stop, tell the owner, and never reword or resend it.
 - No inferred authorization or automatic next task.
+- Check usage on the approved tool before building. Keep management and review separate from building.
+- Check usage yourself. At 75% of a tool's usage window, start no new helpers on it.
+- Use scripts/job.py for delegated jobs. Check the prompt, report and review before closing work.
 
 Canonical authority: AGENTS.md and docs/team-work/README.md in the adopted project.

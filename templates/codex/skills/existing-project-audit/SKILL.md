@@ -5,7 +5,7 @@ description: Read-only assessment and approved modernization of an existing proj
 
 ## Required onboarding gate
 
-Follow docs/EXISTING-PROJECT-AUDIT.md and use docs/team-work/AUDIT-MIGRATION-TEMPLATE.md.
+In the Blueprint folder, follow docs/EXISTING-PROJECT-AUDIT.md and use docs/team-work/AUDIT-MIGRATION-TEMPLATE.md.
 
 - Inventory the actual application, agents, skills, instructions, hooks, models, memory, security and documentation before building a replacement team.
 - Compare findings to source evidence, canonical team responsibilities and the project's real needs.

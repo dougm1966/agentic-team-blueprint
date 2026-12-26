@@ -6,14 +6,16 @@ SINGLE-APP FALLBACK: ON
 
 - Only owner changes these.
 - Choose Claude, Codex or approved adapter as lead.
-- Routes: blended (cross-app delegation), single-app (explicitly accepted limitation) or approved custom route.
+- Launcher routes are blended or single-app. The Claude-only security rule applies to both.
 - UNSET blocks work dispatch.
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- If a provider flags a request, stop, tell the owner, and never reword or resend it.
 - Only these lines are the current setting. Handoff notes are history and do not set the lead.
 - To switch, the owner says "Switch lead to Claude" or "Switch lead to Codex". The agent changes that line, replaces HANDOFF.md and reports it.
 
 ## When one application is not available
 
-- With `SINGLE-APP FALLBACK: ON`, the available application builds and checks. This works in both directions.
+- With `SINGLE-APP FALLBACK: ON`, the available application builds and checks within the Claude-only security rule. If Claude is unavailable, hold security work.
 - Reviewer and verifier still start fresh sessions. The builder never certifies its own work.
 - The lead writes "not cross-model" in the brief and the report, and does not wait.
 - If the lead application itself is not available, the owner tells the other application to switch the lead.
@@ -26,10 +28,12 @@ SINGLE-APP FALLBACK: ON
 | Manager | UNSET | UNSET | coordination/synthesis |
 | Architect | UNSET | UNSET | difficult decisions |
 | Builder | UNSET | UNSET | economical bounded implementation |
+| Security builder | Claude | UNSET | security work with the existing team-builder role |
 | Security & Privacy Reviewer | UNSET | UNSET | independent reviewer |
 | Verifier | UNSET | UNSET | independent acceptance |
 
-- One lead; cross-app review follows builder, not lead.
+- Set Security builder to the exact model in .claude/agents/team-builder.md. Set both review rows to their approved Claude models for security work. These rules apply even with a Codex lead.
+- Choose the other app for blended verification of ordinary work. Use Claude for an ordinary build only when Builder names Claude.
 - Reviewer and verifier start fresh and do not edit application code.
 - If the other application is unavailable, follow the single-app fallback setting. Never fall back silently.
 - Same builder never certifies own work.
@@ -46,11 +50,18 @@ SINGLE-APP FALLBACK: ON
 - Outgoing lead may read only unless newly assigned.
 
 - Task records: docs/team-work/<task-id>/BRIEF.md, RESULT.md, REVIEW.md, VERIFICATION.md, evidence/ as needed.
+- For delegated work, open `docs/GUIDE.md` from the separate Blueprint folder and find “Start and finish a job”. Check usage manually before each helper. At 75% of a tool's window, stop starting helpers on that tool.
+- Record the task's security classification before dispatch. Use one classification across jobs. The launcher accepts single-app and blended routes. Label single-app work and same-tool security reviews "not cross-model".
+- Fast lane stays manual. Only the active lead can skip the separate builder brief, security review and separate reports for eligible small tasks. Never use it for security work. Keep the fresh verifier, evidence, documentation and closing checks in AGENTS.md. No launcher flag skips review.
 - Maintain one queue.
 - Lessons in LESSONS.md; major policy/routing changes need approval.
 - No automatic next task.
 
 ## Completion gate
+
+- [ ] Review new, staged and changed documents and evidence for personal names, paths and machine details. Keep logs short, use `<repo>` for the repository folder and run `python scripts/check-memory.py` before closing.
+
+- [ ] For a website release, inspect the upload list and public files. Exclude .claude, .codex, .agents, docs, scripts/job.py, team-manifest.json, memory-limits.json and all other team files. Stop if any could be uploaded or served.
 
 - Apply the mandatory [memory lifecycle](../MEMORY-POLICY.md) before reporting completion or handing off.
 - Preserve task evidence, remove completed queue entries, replace status and handoff snapshots, consolidate lessons, and run the read-only memory check.
@@ -58,14 +69,14 @@ SINGLE-APP FALLBACK: ON
 
 ## Synchronization gate
 
-- Follow [Synchronization](../SYNCHRONIZATION.md) for all team configuration changes. Verify canonical and generated copies, then check installed configurations. Report native compatibility separately.
+- For all team configuration changes, open `docs/SYNCHRONIZATION.md` from the separate Blueprint folder. Verify canonical and generated copies, then check installed configurations. Report native compatibility separately.
 
 ## Existing-project adoption gate
 
 - During initial discovery, the available assistant acts as read-only onboarding coordinator, not an activated Blueprint manager. Do not dispatch an unconfigured team.
-- Follow [the mandatory audit](../EXISTING-PROJECT-AUDIT.md) and its report template; require owner-approved migration scope before modifications.
+- Open `docs/EXISTING-PROJECT-AUDIT.md` and `docs/team-work/AUDIT-MIGRATION-TEMPLATE.md` from the separate Blueprint folder. Require owner-approved migration scope before modifications.
 - Retain specialized project capabilities as bounded extensions when justified; keep shared policy and adapters synchronized.
 
 ## Installed permissions and configuration gate
 
-Follow [installed checks](../INSTALLED-CHECK.md) before dispatch and when managed files change. Verify actual host restrictions; role prompts alone do not establish permissions. Keep the approved manifest under owner control. Stop if an expected boundary cannot be established.
+Before dispatch and when managed files change, open `docs/INSTALLED-CHECK.md` from the separate Blueprint folder. Verify actual host restrictions. Keep the approved manifest under owner control. Stop if an expected boundary cannot be established.
