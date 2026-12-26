@@ -1,7 +1,9 @@
 # ATB-003 | Job checks and updates
 
-Committed on `job-start-and-finish-checks` through `f58af8eca231edda2f9f0b3c18ec5b2afa0f290f`. The owner reported that independent verification passed on 2026-12-26.
+Work is on the branch `job-start-and-finish-checks`, based on `7273475`. The owner reported that independent verification passed on 2026-12-26, before the security fixes below.
 
-The uncommitted follow-up restricts shared Claude settings, journals updates, records reviewed merges and checks tracked documents for personal paths. Builder checks passed all 107 tests, 24 templates and the memory check. See [evidence](evidence/). No external installation or real model job.
+The first follow-up restricts shared Claude settings, journals updates, records reviewed merges and checks tracked documents for personal paths. Builder checks passed all 107 tests, 24 templates and the memory check. See [evidence](evidence/). No external installation or real model job.
 
-Open items are the separate Claude security review and the owner's merge decision.
+A separate Claude security review then found ten problems. The builder's uncommitted fixes cover Codex on security work, Codex project settings, unchecked owned files, unfinished reviews, swapped reports, repeated role names, programs inside the project, environment variables, Claude file rules and commit references. The [before](evidence/before-security-fixes.txt) and [after](evidence/builder-checks.txt) checks are saved.
+
+Open items are the security recheck, a fresh verification and the owner's merge decision.

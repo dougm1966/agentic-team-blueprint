@@ -1,4 +1,4 @@
-Builder checks from <repo> on 2026-12-26, based on f58af8e
+Builder checks from <repo> on 2026-12-26, branch job-start-and-finish-checks
 Before fixes, six focused tests produced five failures and one error.
 Shared settings, recovery, merge recording and tracked paths failed.
 
@@ -7,3 +7,10 @@ python -B -c "import pathlib,tempfile,unittest,sys; tempfile.tempdir=str(pathlib
 python -B scripts/sync-team.py matched 24 templates.
 python -B scripts/check-memory.py passed after redacting 14 paths.
 git -c core.whitespace=cr-at-eol diff --check 7273475 passed.
+
+After the security fixes, all 131 tests passed with:
+python -B -m unittest discover -s tests
+python -B scripts/sync-team.py matched 24 templates.
+python -B scripts/check-memory.py passed.
+Scratch projects set up from the three earlier launcher versions updated and passed the installed check.
+Hashing 20000 owned files (120 MB) took about 3 seconds.

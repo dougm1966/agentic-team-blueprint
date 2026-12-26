@@ -297,7 +297,7 @@ Only the owner changes them. The launcher accepts `blended` and `single-app` rou
 
 ## Start and finish a job
 
-From the adopted project root, check [installation](ADOPTION.md), routing and usage. Use a unique job ID per task. Repeat `--skill` and `--own` as needed. Use relative paths with forward slashes. The lead classifies security once for the task. The example uses a Codex Builder for ordinary work. For a security build use `--role builder --tool claude --security yes`. The Security builder row must match the exact model in `.claude/agents/team-builder.md`. Both review rows must name Claude for security work.
+From the adopted project root, check [installation](ADOPTION.md), routing and usage. Use a unique job ID per task. Repeat `--skill` and `--own` as needed. Use relative paths with forward slashes. The lead classifies security once for the task. The example uses a Codex Builder for ordinary work. For a security build use `--role builder --tool claude --security yes`. The Security builder row must match the exact model in `.claude/agents/team-builder.md`. Both review rows must name Claude for security work. With `--security yes` the launcher refuses Codex for all five roles, whatever the route or fallback. A Codex lead can start the Claude builder, reviewer and verifier jobs. An architect job needs Claude in the Architect row. A security manager job needs a Claude lead.
 
 ```shell
 python scripts/job.py start --task T1 --job build --role builder --tool codex --skill engineering-quality --own src/item.py --brief docs/team-work/T1/BRIEF.md --security no
@@ -308,7 +308,7 @@ python scripts/job.py start --task T1 --job build --role builder --tool codex --
 - [ ] Inspect the upload list and public web directory. Team files must never be uploaded to or served by a website. Exclude `.claude`, `.codex`, `.agents`, `docs`, `scripts/job.py`, `team-manifest.json`, `memory-limits.json` and all other team files. Publish only the site output.
 - [ ] Check that `docs/team-work/*/jobs/` stays private. Reports can describe weaknesses in full. Git ignore rules do not protect a website or remove already tracked files.
 
-Preview records the prompt and argument list under `docs/team-work/T1/jobs/build/`. Codex lists MCP servers with plugins and other features off, disables only the names returned, then checks again for enabled servers and features. Check the preview and repeat with `--run`. A running job reserves its paths across tasks. Investigate an interrupted job with no exit record.
+Preview records the prompt and argument list under `docs/team-work/T1/jobs/build/`. Codex lists MCP servers with plugins and other features off, disables only the names returned, then checks again for enabled servers and features. See [Codex settings](#codex-settings-and-programs). Check the preview and repeat with `--run`. A running job reserves its paths across tasks. Investigate an interrupted job with no exit record.
 
 The launcher validates every `Check:` line before calling either tool. Only Claude builders and verifiers receive Bash permissions from these lines. Put one exact command per line in the brief and include only the checks that apply.
 
@@ -322,9 +322,21 @@ Check: git diff --check
 
 Without a `Check:` line the launcher omits Bash. Unsupported checks, absolute paths, parent traversal and linked paths stop preview. Claude receives `--setting-sources user,project` so it can find project agents and skills. It skips `.claude/settings.local.json`. In `.claude/settings.json`, keep only `permissions.deny` and `permissions.ask` as lists of strings. An empty object also works. Preview and launch name every refused key without printing values. Remove all other keys, including empty hooks or allow lists, and retry preview. Helpers, hooks, plugins and environment settings can run commands or change a job. User and managed policy can still affect permissions. The deny list covers Docker, Git commits and other repository changes, package installation and publishing, deletion and common network commands. Tests and project scripts can run other code. Check host permissions and isolate the work.
 
-The launcher compares files at job start and return. Git supplies tracked files and untracked files it does not ignore. Linked paths, dependency folders and launcher records are skipped. Changes outside the job's scope block it unless a concurrent writer owns those paths. A later edit cannot erase a recorded violation.
+Claude's file rules are `Read(./**)` and, for roles that write, `Edit(./**)`. They stop the file tools outside the project folder. Read rules also cover search, and edit rules cover new files. Commands from `Check:` lines are not limited by these rules.
 
-The launcher also checks ignored settings. It records only names and modification times for `.env` and `.env.*` and compares SHA-256 hashes for `.claude/settings*.json`. Changes to these files always count as outside scope, even inside owned folders. The exit record lists paths. Restoring the original state before return or preserving an environment file's timestamp can hide a change.
+### Codex settings and programs
+
+Codex launches stop if `.codex/config.toml` holds anything except `model`, `model_reasoning_effort`, `model_reasoning_summary` and `model_verbosity` as strings. `.codex/hooks.json` must be absent or an empty object, and `.codex/rules` must hold no files. The same applies to parent folders up to the Git root, because Codex reads them too. Move other settings to your own Codex settings. The team's `.codex/agents` files keep working. The launcher also passes `--ignore-rules`, turns hooks and web search off and clears extra writable folders. A Codex version that does not know the `hooks` feature stops the launch.
+
+The launcher finds `git`, `claude` and `codex` once and uses their full paths. It refuses any copy inside the project, and any Python inside the project that runs the launcher or a `python` check. If your virtual environment is in the project folder, use one outside it. On Windows, `claude` and `codex` must be `.exe` programs.
+
+**Jobs inherit your environment variables.** The launcher removes names that look like secrets, such as `GITHUB_TOKEN` or `DATABASE_URL`, and prints the removed names. It keeps the variables of the tool it starts, such as `ANTHROPIC_API_KEY` for Claude. A secret under an ordinary name still reaches the job, so start jobs from a terminal without secrets. A test that needs a removed variable must get it another way.
+
+The launcher compares files at job start and return. Git supplies tracked files and untracked files it does not ignore. This project-wide check skips linked paths, dependency folders and launcher records. Changes outside the job's scope block it unless a concurrent writer owns those paths. A later edit cannot erase a recorded violation.
+
+Reviews are stricter. Everything inside the owned paths is hashed, including files Git ignores and `vendor`, `node_modules` or `venv` folders. Links are recorded by their target and not followed. Only untracked Python caches are left out: `.pyc` files in `__pycache__`, and `.pytest_cache`, `.mypy_cache` and `.ruff_cache`. Clear them before a release. Own source folders, not whole apps, if tests or builds write files beside the source. Otherwise each run makes the review stale. Owned paths cannot hold another Git repository or job records.
+
+The launcher also checks ignored settings. It records only names and modification times for `.env` and `.env.*`. It compares SHA-256 hashes for `.claude/settings*.json`, `.codex/config.toml`, `.codex/hooks.json` and `.codex/rules`. Changes to these files always count as outside scope, even inside owned folders. The exit record lists paths. Restoring the original state before return or preserving an environment file's timestamp can hide a change.
 
 After return, update the status and handoff, write the review brief and start a fresh verifier with the same owned paths. For ordinary blended work use the other tool. For security work use `--security yes` throughout and run separate Claude verifier and security-reviewer jobs.
 
@@ -337,16 +349,16 @@ python scripts/job.py finish --task T1 --job build
 The launcher saves the reply as `report.json` in the job folder. It removes a single surrounding JSON code fence on success. A verifier might return this object.
 
 ```json
-{"skills":["team-governance","independent-verification"],"tests":[{"command":"python -m unittest","exit":0}],"verdict":"pass","blocking":[]}
+{"task":"T1","job":"check","skills":["team-governance","independent-verification"],"tests":[{"command":"python -m unittest","exit":0}],"verdict":"pass","blocking":[]}
 ```
 
-For a formatting or reporting correction, keep the original and save the corrected JSON object in the project. Use the same job ID and a project-relative path.
+For a formatting or reporting correction, keep the original and save the corrected JSON object in the project. Use a project-relative path. The report must hold the same `task` and `job` IDs as the job, so a report from another job is refused. A correction cannot turn a saved failure into a pass. A failing verdict, an open blocking finding or a failed test needs a new job.
 
 ```shell
 python scripts/job.py finish --task T1 --job check --report docs/team-work/T1/corrected.json
 ```
 
-Use `"tests":[]` with a written `"no_tests"` reason when appropriate. Include `"label":"not cross-model"` for single-app and same-tool security reviews. Every test must exit 0. Preserve findings and evidence. Recorded blockers require a fresh review. Finish checks the saved scope result and rechecks only owned content for changes. Edits and deletions there require a fresh review. Finish the builder after the reviews pass, then follow the project closing rules.
+Use `"tests":[]` with a written `"no_tests"` reason when appropriate. Include `"label":"not cross-model"` for single-app and same-tool security reviews. Every test must exit 0. Preserve findings and evidence. Recorded blockers require a fresh review. Run finish for every review you start, including failed ones. The build cannot complete while a started review has no recorded finish. Finish records a crashed review as failed and closes a stale one. Both need a fresh review. If the launcher itself was killed, make sure the job has stopped. The owner then saves `{"exit":1,"ended":0,"outside":null}` as `exit.json` in that job folder and runs finish. Finish checks the saved scope result and rechecks only owned content for changes. Edits and deletions there require a fresh review. Finish the builder after the reviews pass, then follow the project closing rules.
 
 Fast lane is manual. The active lead skips the separate builder brief, security review and separate reports only for eligible small tasks. One fresh verifier still checks the work and documents. Security work always uses the full process.
 

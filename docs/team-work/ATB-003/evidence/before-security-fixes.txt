@@ -1,0 +1,8 @@
+Pre-fix summary from <repo>/tests/test_jobs.py on 2026-12-26
+The fixes were written first. The new tests were then run against the previous scripts.
+20 tests selected, and all 20 failed. 106 failures including subtests, 1 error.
+
+Codex took architect and manager security jobs. Codex project settings were not checked.
+Changed ignored and dependency files passed. An unfinished failed review was lost.
+Reports from other jobs were accepted. Repeated role names were only noted or missed.
+Programs in the project and unrelated secrets were not stopped.

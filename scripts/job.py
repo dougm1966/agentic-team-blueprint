@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """Set up or update an approved project, or run and check a job from its root."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import functools
 import hashlib
 import importlib
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 
 installed = importlib.import_module("check-installed")
 
@@ -23,18 +27,70 @@ READ_ONLY = REVIEWERS | {"architect"}
 LIMITS = ("No push, deploy, install, commit or network. Delete only explicitly approved owned files. "
           "Never commit, even as builder. If a provider flags a request, stop, tell the owner, "
           "and never reword or resend it.")
-FEATURES = ("plugins", "apps", "browser_use", "computer_use", "remote_plugin")
+FEATURES = ("plugins", "apps", "browser_use", "computer_use", "remote_plugin", "hooks")
+# Project settings that only shape the answer. Everything else can add access or run commands.
+CODEX_SETTINGS = {"model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity"}
 LABEL = "not cross-model"
 DEFAULT_SKILLS = {"team-governance", "engineering-quality", "security-privacy-review", "independent-verification"}
 DEPENDENCIES = {".venv", "venv", "node_modules", "vendor"}
+# Python tools rewrite these during a review. Tracked copies are still compared.
+CACHE_FILE = re.compile(r"/(?:__pycache__/[^/]+\.pyc|\.(?:pytest|mypy|ruff)_cache/.+)$")
+REVIEW_RECORDS = ("review.json", "blocked.json", "stale.json")
+# Names that usually hold secrets or lend out a sign-in. Dropped unless the job's own tool uses them.
+SECRET_NAME = re.compile(
+    r"(?:^|_)(?:KEYS?|SECRETS?|TOKENS?|PASS|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?|PAT|AUTH|DSN|ASKPASS"
+    r"|APIKEY|ACCESSKEY|AUTHTOKEN)(?:_|$)"
+    r"|(?:DATABASE|DB|POSTGRES\w*|MYSQL|MONGO\w*|REDIS|AMQP)_UR[IL]$|CONNECTION_?STRING"
+    r"|^GIT_CONFIG_(?:COUNT|KEY|VALUE|PARAMETERS)", re.I)
+TOOL_NAMES = {"claude": ("ANTHROPIC_", "CLAUDE_"), "codex": ("OPENAI_", "CODEX_", "AZURE_OPENAI_")}
+CLAUDE_CLOUDS = {"CLAUDE_CODE_USE_BEDROCK": "AWS_", "CLAUDE_CODE_USE_VERTEX": "GOOGLE_",
+                 "CLAUDE_CODE_USE_FOUNDRY": "AZURE_"}
 JOB_RECORDS = "docs/team-work/*/jobs/"
 JOB_IGNORES = ("docs/team-work/.jobs.lock", JOB_RECORDS, "__pycache__/", "*.pyc")
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*")
-# Exact copies from 5e2809a, the last init release without shipped hashes.
+# Exact scripts from the first launcher version, whose init did not record shipped hashes.
 LEGACY_SHIPPED = {
     "scripts/job.py": "3329111284488c453d585280c1285ff2b75731c54ef6a14a7928adf23530403f",
     "scripts/check-installed.py": "8740dc200f946e9e2f9dbcdd6f742bc5a009c99127cf4698e3247fd61ca76aec",
+    "scripts/check-memory.py": "682f1f990449fe6c8fa36b3cba193a512e8f681b5e8707f11502e9b3864e31e5",
 }
+
+
+class JobFailed(ValueError):
+    """The job ended without a usable result."""
+
+
+def locate(name: str) -> str | None:
+    # On Windows only .exe files start safely with an argument list.
+    return shutil.which(name + ".exe" if os.name == "nt" else name)
+
+
+def outside_project(name: str, found: str, root: Path) -> str:
+    path = Path(os.path.abspath(found))
+    if any(place.is_relative_to(root) for place in (path, path.parent.resolve() / path.name, path.resolve())):
+        raise ValueError(f"The {name} program sits inside the project, where a job could change it. "
+                         f"Use a copy installed outside the project: {found}")
+    return str(path)
+
+
+@functools.lru_cache(maxsize=None)
+def program(name: str, root: Path) -> str:
+    """Resolve a tool once per run and keep using that full path."""
+    found = locate(name)
+    if not found:
+        raise ValueError(f"Install {name} and add it to PATH{' as an .exe' if os.name == 'nt' else ''}.")
+    return outside_project(name, found, root)
+
+
+def job_environment(tool: str, report: bool = False) -> dict:
+    """Pass the environment on without variables that look like secrets for something else."""
+    keep = TOOL_NAMES[tool]
+    if tool == "claude":
+        keep += tuple(prefix for flag, prefix in CLAUDE_CLOUDS.items() if os.environ.get(flag))
+    dropped = sorted(name for name in os.environ if SECRET_NAME.search(name) and not name.upper().startswith(keep))
+    if report and dropped:
+        print("Variables not passed to the job:", json.dumps(dropped))
+    return {name: value for name, value in os.environ.items() if name not in dropped}
 
 
 def security_review(role: str, security: str) -> bool:
@@ -42,10 +98,10 @@ def security_review(role: str, security: str) -> bool:
 
 
 def check_security_tool(job: dict) -> None:
-    if job["role"] == "builder" and job["security"] == "yes" and job["tool"] != "claude":
-        raise ValueError("Use Claude and the Security builder row for --security yes.")
-    if security_review(job["role"], job["security"]) and job["tool"] != "claude":
-        raise ValueError("Use Claude for security reviews and security verification.")
+    if job["tool"] != "claude" and (job["security"] == "yes" or job["role"] == "security-reviewer"):
+        raise ValueError("Use Claude for every role with --security yes, and for every security review. "
+                         "No route or fallback changes this. A Codex lead can start these Claude jobs, "
+                         "but a security manager job needs a Claude lead.")
 
 
 def routing(root: Path, role: str, tool: str, model: str, security: str) -> dict:
@@ -80,13 +136,18 @@ def routing(root: Path, role: str, tool: str, model: str, security: str) -> dict
         raise ValueError("Set the security reviewer to Claude in the team guide.")
     if rows["security builder"][0] != "claude":
         raise ValueError("Set Security builder to Claude in the team guide.")
-    if security == "yes" and rows["verifier"][0] != "claude":
-        raise ValueError("Set the verifier to Claude for --security yes.")
+    if security == "yes":
+        if role == "manager" and lead != "claude":
+            raise ValueError("A security manager job needs a Claude lead. Ask the owner to switch the lead first.")
+        for name in ("verifier", *(["architect"] if role == "architect" else [])):
+            if rows[name][0] != "claude":
+                raise ValueError(f"Set the {name} to Claude for --security yes.")
     selected = "security builder" if role == "builder" and security == "yes" else role
     if rows["manager"][0] != lead or rows[selected] != (tool, model):
         raise ValueError(f"Match the approved lead, tool and model for {selected}.")
     for name, (app, _) in rows.items():
-        if name == "security builder" or security_review(name, security):
+        if name == "security builder" or security_review(name, security) or (
+                security == "yes" and name == "architect"):
             continue
         if route == "single-app" and app != lead:
             raise ValueError("Use the lead tool for single-app roles except Claude security work.")
@@ -95,8 +156,8 @@ def routing(root: Path, role: str, tool: str, model: str, security: str) -> dict
     return settings
 
 
-def codex_servers(flags: list[str]) -> dict:
-    result = subprocess.run(["codex", *flags, "mcp", "list", "--json"],
+def codex_servers(codex: str, flags: list[str]) -> dict:
+    result = subprocess.run([codex, *flags, "mcp", "list", "--json"], env=job_environment("codex"),
                             capture_output=True, check=True, timeout=30)
     try:
         rows = json.loads(result.stdout)
@@ -115,8 +176,8 @@ def codex_servers(flags: list[str]) -> dict:
     return servers
 
 
-def check_features(flags: list[str]) -> None:
-    result = subprocess.run(["codex", *flags, "features", "list"],
+def check_features(codex: str, flags: list[str]) -> None:
+    result = subprocess.run([codex, *flags, "features", "list"], env=job_environment("codex"),
                             capture_output=True, check=True, timeout=30)
     for feature in FEATURES:
         rows = [line.split() for line in result.stdout.decode().splitlines()
@@ -185,13 +246,57 @@ def check_claude_settings(root: Path) -> None:
                          "Other settings can run commands automatically or change the job. Retry preview.")
 
 
+def codex_folders(root: Path) -> list[Path]:
+    """Codex can read .codex in every folder from the Git root down to the project."""
+    user = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    for index, folder in enumerate((root, *root.parents)):
+        if (folder / ".git").exists():
+            return [root, *(place for place in list(root.parents)[:index] if place / ".codex" != user)]
+    return [root]
+
+
+def check_codex_settings(root: Path) -> None:
+    for folder in codex_folders(root):
+        where = "" if folder == root else f" in the parent folder {folder.name}"
+        path = local(folder, ".codex/config.toml")
+        if path.exists():
+            try:
+                settings = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+            except (ValueError, RecursionError):
+                raise ValueError(f"Restore .codex/config.toml{where} as valid UTF-8 TOML.") from None
+            refused = sorted(key for key, value in settings.items()
+                             if key not in CODEX_SETTINGS or not isinstance(value, str))
+            if refused:
+                raise ValueError(f"Remove or correct these keys in .codex/config.toml{where}: {json.dumps(refused)}. "
+                                 f"Keep only {', '.join(sorted(CODEX_SETTINGS))} as strings. "
+                                 "Other settings can add access or run commands. Retry preview.")
+        hooks = local(folder, ".codex/hooks.json")
+        if hooks.exists() and installed.read_json(hooks):
+            raise ValueError(f"Remove .codex/hooks.json{where}. Hooks run commands automatically. Retry preview.")
+        rules = local(folder, ".codex/rules")
+        if rules.exists() and (not rules.is_dir() or any(rules.iterdir())):
+            raise ValueError(f"Remove the files in .codex/rules{where}. They can approve commands. Retry preview.")
+
+
+def check_python(checks: list[str], root: Path) -> None:
+    """A named check runs the python found on PATH."""
+    for name in sorted({line.split()[0] for line in checks} & {"python", "python3"}):
+        found = locate(name)
+        if found:
+            outside_project(name, found, root)
+
+
 def command(tool: str, role: str, model: str, brief: str = "", *, root: Path | None = None) -> list[str]:
     # Validate named checks before any tool preflight, even when the role gets no Bash grants.
+    root = root or Path.cwd().resolve()
     declared = claude_checks(brief, root)
     if tool == "claude":
-        check_claude_settings(root or Path.cwd().resolve())
+        check_claude_settings(root)
         checks = declared if role in ("builder", "verifier") else []
+        check_python([rule[5:-1] for rule in checks], root)
         tools = "Read,Grep,Glob" + (",Edit,Write" if role not in READ_ONLY else "")
+        # Read rules also cover Grep and Glob. Edit rules also cover Write.
+        files = ["Read(./**)", *(["Edit(./**)"] if role not in READ_ONLY else [])]
         denied = ("docker", "docker-compose", "git commit", "git add", "git rm", "git mv", "git restore",
                   "git checkout", "git switch", "git branch", "git tag", "git worktree", "git config",
                   "git merge", "git rebase", "git revert", "git cherry-pick", "git apply", "git update-ref",
@@ -200,28 +305,33 @@ def command(tool: str, role: str, model: str, brief: str = "", *, root: Path | N
                   "npm install", "npm i", "npm ci", "pnpm install", "pnpm add", "yarn install", "yarn add",
                   "pip install", "python -m pip install", "curl", "wget", "ssh", "scp", "git fetch", "git pull", "git clone")
         deny_flags = ["--disallowedTools", *(f"Bash({name}:*)" for name in denied)] if checks else []
-        return ["claude", "--print", "--setting-sources", "user,project", "--agent", f"team-{role}", "--model", model,
+        return [program("claude", root), "--print", "--setting-sources", "user,project", "--agent", f"team-{role}", "--model", model,
                 "--tools", tools + (",Bash" if checks else ""),
-                "--allowedTools", tools, *checks, *deny_flags,
+                "--allowedTools", *files, *checks, *deny_flags,
                 "--permission-mode", "dontAsk", "--strict-mcp-config",
                 "--mcp-config", '{"mcpServers":{}}']
     sandbox = "read-only" if role in READ_ONLY else "workspace-write"
+    check_codex_settings(root)
+    codex = program("codex", root)
     flags = ["--ask-for-approval", "never", "--sandbox", sandbox,
              "-c", "sandbox_workspace_write.network_access=false",
+             "-c", "sandbox_workspace_write.writable_roots=[]",
+             "-c", 'web_search="disabled"',
+             "-c", "shell_environment_policy.ignore_default_excludes=false",
              "-c", "plugins={}", "-c", "apps={}"]
     for feature in FEATURES:
         flags.extend(["--disable", feature])
-    configured = codex_servers(flags)
+    configured = codex_servers(codex, flags)
     print("Configured Codex MCP servers:", json.dumps(configured))
     for name in configured:
         key = name if re.fullmatch(r"[a-zA-Z0-9_-]+", name) else json.dumps(name, ensure_ascii=False)
         flags.extend(["-c", f"mcp_servers.{key}.enabled=false"])
-    effective = codex_servers(flags)
+    effective = codex_servers(codex, flags)
     enabled = [name for name, active in effective.items() if active]
     if enabled:
         raise ValueError(f"Disable these Codex MCP servers before running: {enabled}")
-    check_features(flags)
-    return ["codex", *flags, "exec", "--model", model, "-"]
+    check_features(codex, flags)
+    return [codex, *flags, "exec", "--ignore-rules", "--model", model, "-"]
 
 
 @contextmanager
@@ -261,33 +371,83 @@ def folder(root: Path, task: str, job: str) -> Path:
 
 def protected_setting(name: str) -> bool:
     return installed.environment_file(name) or bool(
-        re.search(r"(?:^|/)\.claude/settings[^/]*\.json$", name, re.I))
+        re.search(r"(?:^|/)(?:\.claude/settings[^/]*\.json|\.codex/(?:config\.toml|hooks\.json|rules(?:/.*)?))$",
+                  name, re.I))
 
 
-def snapshot_names(root: Path, paths: list[str] | None) -> set[str]:
-    excludes = [f"--exclude={name}/" for name in DEPENDENCIES]
-    result = subprocess.run(["git", "--literal-pathspecs", "ls-files", "-z", "--cached", "--others",
-                             "--exclude-standard", *excludes, "--", *(paths or ())],
+def git_files(root: Path, *options: str) -> set[str]:
+    result = subprocess.run([program("git", root), "ls-files", "-z", *options],
                             cwd=root, stdout=subprocess.PIPE, check=True)
-    names = set(os.fsdecode(result.stdout).split("\0"))
+    return set(os.fsdecode(result.stdout).split("\0"))
+
+
+def snapshot_names(root: Path) -> set[str]:
+    excludes = [f"--exclude={name}/" for name in DEPENDENCIES]
+    names = git_files(root, "--cached", "--others", "--exclude-standard", *excludes)
     # Include sensitive settings even when the whole parent is ignored. Git lists names only.
-    settings = subprocess.run(["git", "ls-files", "-z", "--others", *excludes, "--",
-                               ":(glob,icase)**/.env", ":(glob,icase)**/.env.*",
-                               ":(glob,icase)**/.claude/settings*.json"],
-                              cwd=root, stdout=subprocess.PIPE, check=True)
-    names.update(name for name in os.fsdecode(settings.stdout).split("\0")
-                 if not paths or any(contains(owner, name) for owner in paths))
-    return names
+    return names | git_files(root, "--others", *excludes, "--",
+                             ":(glob,icase)**/.env", ":(glob,icase)**/.env.*",
+                             ":(glob,icase)**/.claude/settings*.json", ":(glob,icase)**/.codex/config.toml",
+                             ":(glob,icase)**/.codex/hooks.json", ":(glob,icase)**/.codex/rules/**")
+
+
+def owned_entries(root: Path, paths: list[str]) -> dict:
+    """List everything in owned paths, including files Git ignores. Files to hash map to None."""
+    files = {}
+    caches = set()
+    for name in paths:
+        item = local(root, name)
+        if not item.is_dir():
+            files[name] = None if item.exists() else "missing"
+            continue
+        for rel, entry, link in installed.walk(root, name):
+            if link:
+                try:
+                    files[rel] = "link:" + os.readlink(entry.path)
+                except (OSError, ValueError):
+                    raise ValueError(f"Cannot check this linked path. Own the files beside it by name: {rel}") from None
+            elif entry.is_dir(follow_symlinks=False):
+                if entry.name.casefold() == ".git":
+                    raise ValueError(f"Owned path holds another Git repository. Own its inner paths by name: {rel}")
+            elif entry.is_file(follow_symlinks=False):
+                files[rel] = None
+                if CACHE_FILE.search(rel[len(name):]):
+                    caches.add(rel)
+            else:
+                raise ValueError(f"Cannot check this special file. Keep it outside owned paths: {rel}")
+    if caches:
+        tracked = {name.casefold() for name in git_files(root, "--cached")}
+        for rel in caches:
+            if rel.casefold() not in tracked:
+                del files[rel]
+    return files
+
+
+def fingerprint(path: Path) -> str | int:
+    if installed.environment_file(path.name):
+        return path.stat().st_mtime_ns
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def owned_snapshot(root: Path, paths: list[str]) -> dict:
+    files = owned_entries(root, paths)
+    names = [name for name, value in files.items() if value is None]
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        files.update(zip(names, pool.map(lambda name: fingerprint(root / name), names)))
+    return files
 
 
 def snapshot(root: Path, paths: list[str] | None = None) -> dict:
-    """Hash Git's working files, scoped to literal owned paths during review."""
-    files = {name: "missing" for name in paths or () if not local(root, name).exists()}
-    for rel in snapshot_names(root, paths):
+    """Compare all owned content during review, or Git's working files across the project."""
+    if paths is not None:
+        return owned_snapshot(root, paths)
+    files = {}
+    for rel in snapshot_names(root):
         if not rel or rel.endswith("/") or DEPENDENCIES.intersection(rel.split("/")[:-1]):
             continue
         if rel == f"{installed.TEAM}/.jobs.lock" or re.fullmatch(
-                rf"{installed.TEAM}/[^/]+/jobs/[^/]+/(job|running|exit|report|blocked|review|complete)\.json", rel):
+                rf"{installed.TEAM}/[^/]+/jobs/[^/]+/(job|running|exit|report|blocked|review|stale|complete)\.json", rel):
             continue
         try:
             item = local(root, rel)
@@ -295,12 +455,13 @@ def snapshot(root: Path, paths: list[str] | None = None) -> dict:
             continue
         if not item.is_file():
             continue
-        if installed.environment_file(rel):
-            files[rel] = item.stat().st_mtime_ns
-        else:
-            with item.open("rb") as handle:
-                files[rel] = hashlib.file_digest(handle, "sha256").hexdigest()
+        files[rel] = fingerprint(item)
     return files
+
+
+def changed_names(before: dict, after: dict) -> str:
+    names = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+    return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
 
 
 def contains(owner: str, name: str) -> bool:
@@ -343,23 +504,28 @@ def check_ownership(root: Path, job: dict) -> None:
             raise ValueError(f"Wait for {other['task']}/{other['job']} to release overlapping paths.")
 
 
-def returned(directory: Path) -> dict:
+def recorded(directory: Path) -> dict:
     record = load(directory / "job.json")
     if record["job"] != directory.name or record["task"] != directory.parent.parent.name:
         raise ValueError("Job and task IDs must match the recorded directory.")
+    if record["role"] not in installed.ROLES or record["security"] not in ("yes", "no"):
+        raise ValueError("Fix the recorded role and security classification.")
+    check_security_tool(record)
+    return record
+
+
+def returned(directory: Path) -> dict:
+    record = recorded(directory)
     if not (directory / "running.json").is_file() or not (directory / "exit.json").is_file():
         raise ValueError(f"Run {record['job']} and wait for it to return first.")
     outcome = load(directory / "exit.json")
     code = outcome.get("exit")
     if type(code) is not int or code != 0:
-        raise ValueError(f"Job {record['job']} failed with exit code {code}. Check the output and start a new job.")
+        raise JobFailed(f"Job {record['job']} failed with exit code {code}. Check the output and start a new job.")
     if outcome.get("outside") is None:
-        raise ValueError("Missing job exit scope check. Start a new job.")
+        raise JobFailed("Missing job exit scope check. Start a new job.")
     if outcome["outside"] != []:
-        raise ValueError("Changes outside owned paths during the job: " + ", ".join(outcome["outside"]))
-    if record["role"] not in installed.ROLES or record["security"] not in ("yes", "no"):
-        raise ValueError("Fix the recorded role and security classification.")
-    check_security_tool(record)
+        raise JobFailed("Changes outside owned paths during the job: " + ", ".join(outcome["outside"]))
     return record
 
 
@@ -391,13 +557,14 @@ def blockers(root: Path, task: str, target: str, role: str) -> set[str]:
     jobs = folder(root, task, target).parent
     blocked = set()
     for path in jobs.glob("*/blocked.json"):
-        record = returned(path.parent)
+        record = recorded(path.parent)
         if record["review"] == target and record["role"] == role:
             blocked.add(record["job"])
     return blocked
 
 
 def prepare(root: Path, args: argparse.Namespace) -> dict:
+    program("git", root)
     roles = installed.team(root, local(root, installed.MANIFEST), args.skill)
     role_path, model, required = roles[args.tool, f"team-{args.role}"]
     check_security_tool(vars(args))
@@ -407,8 +574,13 @@ def prepare(root: Path, args: argparse.Namespace) -> dict:
         path = local(root, name)
         if path.exists() and not (path.is_file() or path.is_dir()):
             raise ValueError(f"Use a file or directory for ownership: {name}")
-        if overlaps(name, f"{installed.TEAM}/{args.task}/jobs"):
+        parts = name.casefold().split("/")
+        if (overlaps(name, f"{installed.TEAM}/{args.task}/jobs")
+                or (overlaps(name, installed.TEAM) and (parts[3:4] == ["jobs"] or (path / "jobs").exists()))):
             raise ValueError("Keep job records outside owned paths.")
+        if ".git" in parts:
+            raise ValueError("Keep Git's own files outside owned paths.")
+    owned_entries(root, owned)
     brief = read_text(local(root, args.brief))
     job = dict(task=args.task, job=args.job, role=args.role, tool=args.tool, model=model,
                skills=skills, owned=owned, brief=args.brief,
@@ -429,7 +601,8 @@ def prepare(root: Path, args: argparse.Namespace) -> dict:
               f"Brief {args.brief}:\n{brief}\n"
               "Return a JSON report with skills (names), tests (command and integer exit), "
               "no_tests (written reason if tests is empty), verdict (pass or fail), blocking "
-              "(open findings list), findings and doc/skill fixes. Return only the JSON object. "
+              "(open findings list), findings and doc/skill fixes. "
+              f'Include "task":"{args.task}" and "job":"{args.job}". Return only the JSON object. '
               "Stop at the brief boundary.")
     if job.get("label"):
         prompt += ' Include "label":"not cross-model".'
@@ -460,22 +633,51 @@ def start(root: Path, args: argparse.Namespace) -> None:
         save(directory / "running.json", {"pid": os.getpid(), "started": started})
     code = None
     outside = None
+    failed = None
     try:
         result = subprocess.run(job["command"], input=job["prompt"].encode("utf-8"),
-                                cwd=root, stdout=subprocess.PIPE)
+                                cwd=root, env=job_environment(job["tool"], report=True), stdout=subprocess.PIPE)
         code = result.returncode
         with local(root, (directory / "report.json").relative_to(root).as_posix()).open("xb") as report:
             fenced = re.fullmatch(rb"\s*```json\s+(.*?)\s*```\s*", result.stdout, re.S | re.I)
-            report.write(fenced[1] if fenced and code == 0 else result.stdout)
+            saved = fenced[1] if fenced and code == 0 else result.stdout
+            report.write(saved)
+        failed = output_failed(saved)
         outside = check_scope(root, job, before, started)
     finally:
         # This job is the only writer of its exit record, even if another job holds the lock.
-        save(directory / "exit.json", {"exit": code, "ended": time.time_ns(), "outside": outside})
+        save(directory / "exit.json", {"exit": code, "ended": time.time_ns(), "outside": outside,
+                                       "failed": failed})
     returned(directory)
     print("Job returned. Run finish to check the saved report.")
 
 
+def report_failed(report: dict) -> bool:
+    tests = report.get("tests")
+    return bool(report.get("blocking")) or (
+        "verdict" in report and str(report["verdict"]).strip().lower() != "pass") or (
+        isinstance(tests, list) and any(isinstance(test, dict) and type(test.get("exit")) is int
+                                        and test["exit"] != 0 for test in tests))
+
+
+def output_failed(output: bytes) -> bool:
+    """Read a failure even when the reply was not a clean JSON object."""
+    text = output.decode("utf-8-sig", errors="replace")
+    try:
+        report = json.loads(text)
+        if isinstance(report, dict):
+            return report_failed(report)
+    except (ValueError, RecursionError):
+        pass
+    verdicts = re.findall(r"""\bverdict\b["'*_\s]*(?:[:=]|\bis\b)["'*_\s]*(\w+)""", text, re.I)
+    return any(value.lower() not in ("pass", "passed") for value in verdicts) or bool(
+        re.search(r"""["']blocking["']\s*:\s*\[\s*[^\]\s]|["']exit["']\s*:\s*-?0*[1-9]""", text, re.I))
+
+
 def validate_report(job: dict, report: dict) -> None:
+    if report.get("task") != job["task"] or report.get("job") != job["job"]:
+        raise ValueError(f'Give the report its own IDs: "task":"{job["task"]}","job":"{job["job"]}". '
+                         "A report from another job does not count.")
     used = report.get("skills")
     if not isinstance(used, list) or not all(isinstance(name, str) for name in used):
         raise ValueError("List skills used in the report.")
@@ -503,8 +705,16 @@ def check_reviews(root: Path, job: dict) -> None:
     needed = {"verifier"}
     if job["security"] == "yes":
         needed.add("security-reviewer")
-    current = snapshot(root, job["owned"])
     jobs = folder(root, job["task"], job["job"]).parent
+    unfinished = sorted(
+        path.parent.name for path in jobs.glob("*/job.json")
+        if load(local(root, path.relative_to(root).as_posix())).get("review") == job["job"]
+        and (path.parent / "running.json").exists()
+        and not any((path.parent / name).exists() for name in REVIEW_RECORDS))
+    if unfinished:
+        raise ValueError(f"Finish every review that was started for this job first: {unfinished}")
+    current = snapshot(root, job["owned"])
+    stale = ""
     open_findings = {role: blockers(root, job["task"], job["job"], role) for role in REVIEWERS}
     for path in jobs.glob("*/review.json"):
         review = returned(path.parent)
@@ -516,6 +726,7 @@ def check_reviews(root: Path, job: dict) -> None:
             raise ValueError("Review scope or security classification differs from the job.")
         review_route(review, job)
         if review["content"] != current:
+            stale = f" Changed since {review['job']}: {changed_names(review['content'], current)}."
             continue
         validate_report(review, load(path))
         open_findings[review["role"]].difference_update(review["prior_blockers"])
@@ -523,28 +734,49 @@ def check_reviews(root: Path, job: dict) -> None:
     if any(open_findings.values()):
         raise ValueError(f"Open blocking findings. Get a fresh review: {open_findings}")
     if needed:
-        raise ValueError(f"Missing or stale independent review. Run and finish: {sorted(needed)}")
+        raise ValueError(f"Missing or stale independent review. Run and finish: {sorted(needed)}.{stale}")
 
 
 def finish(root: Path, args: argparse.Namespace) -> None:
     directory = folder(root, args.task, args.job)
     with lock(root):
         installed.team(root, local(root, installed.MANIFEST))
-        job = returned(directory)
-        if (directory / "complete.json").exists() or (directory / "review.json").exists():
+        reviewer = recorded(directory)["role"] in REVIEWERS
+        if any((directory / name).exists() for name in ("complete.json", "review.json", "stale.json")):
             raise ValueError("Already recorded. Use a new job for further work.")
-        check_ownership(root, job)
-        report_path = args.report or (directory / "report.json").relative_to(root).as_posix()
-        report = load(local(root, report_path))
         if (directory / "blocked.json").exists():
             raise ValueError("This review reported blockers. Start a fresh review.")
-        if job["role"] in REVIEWERS and (report.get("blocking") or report.get("verdict") == "fail"):
+        try:
+            job = returned(directory)
+        except JobFailed as exc:
+            if not reviewer:
+                raise
+            save(directory / "blocked.json", {"verdict": "fail", "blocking": [f"{exc} See report.json if present."]})
+            raise ValueError(f"{exc} Recorded as a failed review. Start a fresh review.") from None
+        check_ownership(root, job)
+        saved = local(root, (directory / "report.json").relative_to(root).as_posix())
+        blocked = "Open blocking findings or tests without exit code 0. Repair the work and get a fresh review."
+        if load(directory / "exit.json").get("failed") or output_failed(saved.read_bytes()):
+            if not reviewer:
+                raise ValueError("This job saved a failing report and a replacement cannot change that. "
+                                 "Resolve its blocking findings and failed tests in a new job.")
+            try:
+                findings = load(saved)
+            except ValueError:
+                findings = {"verdict": "fail", "blocking": ["Read the findings in report.json."]}
+            save(directory / "blocked.json", findings)
+            raise ValueError(blocked)
+        report = load(local(root, args.report) if args.report else saved)
+        if reviewer and report_failed(report) and (report.get("task"), report.get("job")) == (job["task"], job["job"]):
             save(directory / "blocked.json", report)
-            raise ValueError("Open blocking findings. Repair the work and get a fresh review.")
+            raise ValueError(blocked)
         validate_report(job, report)
-        if job["role"] in REVIEWERS:
-            if job["content"] != snapshot(root, job["owned"]):
-                raise ValueError("Stale review. Start a fresh review of the changed files.")
+        if reviewer:
+            current = snapshot(root, job["owned"])
+            if job["content"] != current:
+                save(directory / "stale.json", report)
+                raise ValueError("Stale review, now closed. Start a fresh review. If a test or build writes these "
+                                 f"files, own narrower paths. Changed: {changed_names(job['content'], current)}")
             save(directory / "review.json", report)
             print("Review recorded. Finish the reviewed job separately.")
         else:
@@ -812,6 +1044,7 @@ def main() -> int:
         if args.action == "init":
             init(args.root.resolve(), args.skill)
             return 0
+        outside_project("python", sys.executable, Path.cwd().resolve())
         action = start if args.action == "start" else finish
         action(Path.cwd().resolve(), args)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:

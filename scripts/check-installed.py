@@ -62,6 +62,25 @@ def local(root: Path, name: str) -> Path:
     return path
 
 
+def linked(entry) -> bool:
+    """Accept a Path or a directory entry."""
+    return entry.is_symlink() or (os.name == "nt" and bool(
+        entry.stat(follow_symlinks=False).st_file_attributes & 0x400))
+
+
+def walk(root: Path, name: str):
+    """List everything below a folder with forward-slash names. Never enter a link."""
+    folders = [name]
+    while folders:
+        folder = folders.pop()
+        with os.scandir(root / folder) as entries:
+            for entry in entries:
+                rel, link = f"{folder}/{entry.name}", linked(entry)
+                yield rel, entry, link
+                if not link and entry.is_dir(follow_symlinks=False):
+                    folders.append(rel)
+
+
 def environment_file(name: str) -> bool:
     basename = PurePosixPath(name).name.casefold()
     return basename == ".env" or basename.startswith(".env.")
@@ -189,6 +208,51 @@ def role_info(path: Path, tool: str) -> tuple[str, set[str]]:
     return model, {identifier(skill) for skill in skills}
 
 
+def extra_agent_name(path: Path, tool: str) -> str:
+    """Find the name an unlisted agent loads under. Refuse a name that cannot be read plainly."""
+    unclear = ValueError(f"Give this project agent one plain name line so it can be checked: {path}")
+    text = path.read_bytes().decode("utf-8-sig", errors="replace")
+    if tool == "codex":
+        try:
+            name = tomllib.loads(text).get("name", path.stem)
+        except (ValueError, RecursionError):
+            if any(f"team-{role}" in text.casefold() for role in ROLES):
+                raise unclear from None
+            return path.stem
+        if not isinstance(name, str):
+            raise unclear
+        return name.strip()
+    header = re.match(r"\s*---[^\n]*\n(.*?)(?:\n---|\Z)", text.replace("\r\n", "\n"), re.S)
+    if not header:
+        return path.stem
+    names = re.findall(r"""^["']?name["']?[ \t]*:(.*)$""", header[1], re.M)
+    if not names and not re.search(r"""\bname["']?\s*:""", header[1]):
+        return path.stem
+    plain = re.fullmatch(r"""\s*(["']?)([\w .-]+?)\1\s*(?:\s#.*)?""", names[0]) if len(names) == 1 else None
+    if not plain:
+        raise unclear
+    return plain[2].strip()
+
+
+def check_extra_agents(root: Path, tool: str, suffix: str, names: set[str]) -> None:
+    """Search subfolders too. Both apps identify an agent by the name inside its file."""
+    folder = f".{tool}/agents"
+    if not local(root, folder).is_dir():
+        return
+    expected = {f"{folder}/{name}{suffix}" for name in names}
+    for rel, entry, link in sorted(walk(root, folder), key=lambda item: item[0]):
+        if link:
+            raise LinkedPath(f"Replace this linked agent path with project files so it can be checked: {rel}")
+        if rel in expected or not rel.casefold().endswith(suffix) or not entry.is_file(follow_symlinks=False):
+            continue
+        if environment_file(rel):
+            continue
+        name = extra_agent_name(root / rel, tool)
+        if name.casefold() in {value.casefold() for value in names}:
+            raise ValueError(f"Rename or remove {rel}. It repeats the team role name {name}.")
+        print(f"Note: extra project agent {rel} is outside the manifest.")
+
+
 def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
     """Check the approved baseline, paired roles and all declared skills."""
     root = root.resolve()
@@ -202,13 +266,10 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
     roles = {}
     skills = set(requested)
     for tool, suffix in (("claude", ".md"), ("codex", ".toml")):
-        folder = local(root, f".{tool}/agents")
         names = {f"team-{role}" for role in ROLES}
         names.update(Path(rel).stem for rel in approved
                      if Path(rel).parent == Path(f".{tool}/agents") and rel.endswith(suffix))
-        for path in sorted(folder.glob(f"*{suffix}")):
-            if path.stem not in names:
-                print(f"Note: extra project agent {path.relative_to(root).as_posix()} is outside the manifest.")
+        check_extra_agents(root, tool, suffix, names)
         for name in sorted(names):
             rel = f".{tool}/agents/{identifier(name)}{suffix}"
             path = local(root, rel)

@@ -1,6 +1,6 @@
 # Framework execution checklist
 
-- [ ] ATB-003 — Obtain the separate Claude security review and owner's merge decision. Committed through `f58af8e`. Independent verification passed on 2026-12-26. [Follow-up changes](team-work/ATB-003/RESULT.md) remain uncommitted.
+- [ ] ATB-003 — Obtain the Claude security recheck, a fresh verification and the owner's merge decision. The [security fixes](team-work/ATB-003/RESULT.md) on `job-start-and-finish-checks` are uncommitted.
 
 - [ ] Review specification.
 - [ ] Execute Python checks and regression fixtures; obtain independent review of hardening changes.

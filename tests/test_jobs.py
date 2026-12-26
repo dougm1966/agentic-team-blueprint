@@ -18,6 +18,17 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 run_local = subprocess.run
+
+
+def make_link(link, target):
+    """Create a real folder link. Windows junctions need no extra rights."""
+    if os.name == "nt":
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
 with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
     import job
     importlib.import_module("sync-team")
@@ -59,12 +70,17 @@ class Jobs(unittest.TestCase):
         self.during_job = None
         self.ignore_overrides = False
         self.probes = []
-        self.features = {name: False for name in ("apps", "plugins", "browser_use", "computer_use", "remote_plugin")}
+        self.features = {name: False for name in ("apps", "plugins", "browser_use", "computer_use", "remote_plugin", "hooks")}
         self.output = None
         self.exit = 0
         self.mock = patch.object(job.subprocess, "run", side_effect=self.fake_cli)
         self.mock.start()
         self.addCleanup(self.mock.stop)
+        self.tools = {name: str(ROOT.parent / "tools" / name) for name in ("codex", "claude")}
+        self.tools["git"] = shutil.which("git")
+        locate = patch.object(job, "locate", side_effect=lambda name: self.tools.get(name))
+        locate.start()
+        self.addCleanup(locate.stop)
 
     def write(self, name, content):
         path = self.root / name
@@ -81,7 +97,8 @@ class Jobs(unittest.TestCase):
         self.write("team-manifest.json", json.dumps({"schema_version": 1, "files": self.files}))
 
     def fake_cli(self, command, **options):
-        if command[0] == "git":
+        self.assertTrue(Path(command[0]).is_absolute(), command[0])
+        if Path(command[0]).stem == "git":
             self.assertIn("ls-files", command)
             return run_local(command, **options)
         if "features" in command or "mcp" in command:
@@ -111,7 +128,9 @@ class Jobs(unittest.TestCase):
         if self.during_job:
             action, self.during_job = self.during_job, None
             action()
-        output = self.output if self.output is not None else json.dumps(self.report).encode()
+        ids = re.search(r"^Task (\S+), job (\S+),", options["input"].decode(), re.M)
+        report = {"task": ids[1], "job": ids[2]} | self.report
+        output = self.output if self.output is not None else json.dumps(report).encode()
         return subprocess.CompletedProcess(command, self.exit, output)
 
     def invoke(self, args, error=None):
@@ -141,9 +160,12 @@ class Jobs(unittest.TestCase):
         return self.invoke(args, error)
 
     def finish(self, name="build", error=None, **changes):
+        args = ["finish", "--task", "T1", "--job", name]
         if changes:
-            self.write(f"docs/team-work/T1/jobs/{name}/report.json", json.dumps(self.report | changes))
-        return self.invoke(["finish", "--task", "T1", "--job", name, "--report", f"docs/team-work/T1/jobs/{name}/report.json"], error)
+            corrected = f"docs/team-work/T1/corrected-{name}.json"
+            self.write(corrected, json.dumps({"task": "T1", "job": name} | self.report | changes))
+            args.extend(["--report", corrected])
+        return self.invoke(args, error)
 
     def review(self, name="check", role="verifier", security="no"):
         tool = "claude" if security == "yes" or role == "security-reviewer" else "codex"
@@ -415,19 +437,20 @@ class Jobs(unittest.TestCase):
         self.plugin_servers = {"codex_app", "browser", "plugin-a", "plugin-b"}
         self.servers = {f"server-{i}": True for i in range(12)}
         self.features = dict.fromkeys(self.features, True)
-        unfiltered = json.loads(self.fake_cli(["mcp", "-c", "mcp_servers={}"]).stdout)
+        unfiltered = json.loads(self.fake_cli([self.tools["codex"], "mcp", "-c", "mcp_servers={}"]).stdout)
         self.assertEqual(len(unfiltered), 16)
         self.assertTrue(unfiltered[1]["enabled"])
         with self.assertRaises(subprocess.CalledProcessError):
-            self.fake_cli(["codex", "--disable", "plugins", "-c", "mcp_servers.codex_app.enabled=false", "mcp", "list", "--json"])
+            self.fake_cli([self.tools["codex"], "--disable", "plugins", "-c", "mcp_servers.codex_app.enabled=false", "mcp", "list", "--json"])
         self.probes.clear()
         self.start()
         command = self.calls[0][0]
         flags = command[1:command.index("exec")]
         base = flags[:flags.index("mcp_servers.server-0.enabled=false") - 1]
-        self.assertEqual(self.probes[0], ["codex", *base, "mcp", "list", "--json"])
-        self.assertEqual(self.probes[1], ["codex", *flags, "mcp", "list", "--json"])
-        self.assertEqual(self.probes[2], ["codex", *flags, "features", "list"])
+        codex = self.tools["codex"]
+        self.assertEqual(self.probes[0], [codex, *base, "mcp", "list", "--json"])
+        self.assertEqual(self.probes[1], [codex, *flags, "mcp", "list", "--json"])
+        self.assertEqual(self.probes[2], [codex, *flags, "features", "list"])
         for name in self.servers:
             self.assertIn(f"mcp_servers.{name}.enabled=false", flags)
         for feature in self.features:
@@ -444,9 +467,10 @@ class Jobs(unittest.TestCase):
             self.assertEqual(command[command.index("--setting-sources") + 1], "user,project")
             end = command.index("--disallowedTools") if role != "security-reviewer" else command.index("--permission-mode")
             allowed = command[command.index("--allowedTools") + 1:end]
-            self.assertNotIn("Bash", allowed[0].split(","))
-            expected = [] if role == "security-reviewer" else [f"Bash({line})" for line in checks]
-            self.assertEqual(allowed[1:], expected)
+            # Scoped rules, never a bare tool name that would reach the whole disk.
+            expected = ["Read(./**)"] + (["Edit(./**)"] if role == "builder" else [])
+            expected += [] if role == "security-reviewer" else [f"Bash({line})" for line in checks]
+            self.assertEqual(allowed, expected)
             if role != "security-reviewer":
                 for denied in ("git push", "git reset", "git clean", "git stash", "rm", "npm install", "curl", "wget"):
                     self.assertIn(f"Bash({denied}:*)", command[end:])
@@ -481,7 +505,7 @@ class Jobs(unittest.TestCase):
         command, _ = self.calls[0]
         self.assertEqual(command[command.index("--setting-sources") + 1], "user,project")
         end = command.index("--disallowedTools")
-        self.assertEqual(command[command.index("--allowedTools") + 1:end], ["Read,Grep,Glob,Edit,Write", "Bash(npm test)"])
+        self.assertEqual(command[command.index("--allowedTools") + 1:end], ["Read(./**)", "Edit(./**)", "Bash(npm test)"])
         for name in ("docker", "docker-compose", "git commit", "git add", "git checkout", "git merge",
                      "git rebase", "git worktree", "git branch", "git tag", "npm publish"):
             self.assertIn(f"Bash({name}:*)", command[end:])
@@ -677,7 +701,8 @@ class Jobs(unittest.TestCase):
             self.write("docs/team-work/T1/jobs/build/report.json", bad)
             text = self.invoke(["finish", "--task", "T1", "--job", "build"], "report.json")
             self.assertEqual(len(text.splitlines()), 1)
-        self.write("docs/team-work/T1/jobs/build/report.json", "\ufeff" + json.dumps(self.report))
+        self.write("docs/team-work/T1/jobs/build/report.json", "\ufeff" + json.dumps(
+            {"task": "T1", "job": "build"} | self.report))
         self.invoke(["finish", "--task", "T1", "--job", "build"])
 
     def test_deleted_owned_file(self):
@@ -691,7 +716,7 @@ class Jobs(unittest.TestCase):
         self.start()
         self.start("check", "verifier", "build")
         self.write("src/__pycache__/item.pyc", "cache")
-        self.write("src/other.pyc", "cache")
+        self.write("src/lib/__pycache__/other.pyc", "cache")
         self.write(".pytest_cache/v/cache", "cache")
         self.finish("check")
         self.write("src/.mypy_cache/new", "cache")
@@ -727,7 +752,8 @@ class Jobs(unittest.TestCase):
     def test_automatic_report_and_lock_ignore(self):
         self.start()
         self.assertIn("docs/team-work/.jobs.lock", (ROOT / ".gitignore").read_text())
-        self.assertEqual(job.load(job.folder(self.root, "T1", "build") / "report.json"), self.report)
+        self.assertEqual(job.load(job.folder(self.root, "T1", "build") / "report.json"),
+                         {"task": "T1", "job": "build"} | self.report)
         self.start("check", "verifier", "build")
         for name in ("check", "build"):
             self.invoke(["finish", "--task", "T1", "--job", name])
@@ -743,7 +769,7 @@ class Jobs(unittest.TestCase):
         self.start("check", "verifier", "build", brief=brief)
         self.finish("check", error="report.json")
         corrected = "docs/team-work/T1/corrected.json"
-        self.write(corrected, json.dumps(self.report))
+        self.write(corrected, json.dumps({"task": "T1", "job": "check"} | self.report))
         with patch.object(job, "snapshot", wraps=job.snapshot) as snapshots:
             self.invoke(["finish", "--task", "T1", "--job", "check", "--report", corrected])
             self.finish()
@@ -777,12 +803,18 @@ class Jobs(unittest.TestCase):
         self.start("next", error="dist/tracked.txt")
 
     def test_snapshot_skips_linked_folders(self):
-        self.write("src/linked/pkg/file", "do not hash")
-        original = Path.is_symlink
-        with patch.object(Path, "is_symlink", lambda p: p.name == "linked" or original(p)):
-            self.assertNotIn("src/linked/pkg/file", job.snapshot(self.root))
-            self.assertNotIn("src/linked/pkg/file", job.snapshot(self.root, ["src"]))
-            self.start(own="src/linked", error="Linked path")
+        self.write("elsewhere/pkg/file", "do not hash")
+        self.write("second/file", "do not hash")
+        link = self.root / "src/linked"
+        make_link(link, self.root / "elsewhere")
+        self.assertNotIn("src/linked/pkg/file", job.snapshot(self.root))
+        before = job.snapshot(self.root, ["src"])
+        self.assertNotIn("src/linked/pkg/file", before)
+        self.assertIn("elsewhere", before["src/linked"])
+        self.start(own="src/linked", error="Linked path")
+        link.rmdir() if os.name == "nt" else link.unlink()
+        make_link(link, self.root / "second")
+        self.assertNotEqual(job.snapshot(self.root, ["src"]), before)
 
     def test_ignored_settings_always_outside_even_under_owned_paths(self):
         self.write(".gitignore", ".env\n.env.*\n.claude/settings*.json\n")
@@ -1219,7 +1251,7 @@ class Jobs(unittest.TestCase):
         self.write("docs/team-work/README.md", self.guide.replace("single-app", "blended")
                    .replace("Builder | Codex", "Builder | Claude"))
         def fail_launch(command, **options):
-            if command[0] == "git":
+            if Path(command[0]).stem == "git":
                 return self.fake_cli(command, **options)
             raise FileNotFoundError("CLI unavailable")
         with patch.object(job.subprocess, "run", side_effect=fail_launch):
@@ -1251,6 +1283,304 @@ class Jobs(unittest.TestCase):
         directory = job.folder(self.root, "T1", "build")
         self.assertEqual((directory / "report.json").read_bytes(), self.output)
         self.assertEqual(job.load(directory / "exit.json")["exit"], 1)
+
+    def test_security_yes_refuses_codex_for_every_role(self):
+        claude_reviews = self.guide.replace("Verifier | Codex", "Verifier | Claude")
+        guides = {"single-app": claude_reviews, "fallback off": claude_reviews.replace("FALLBACK: ON", "FALLBACK: OFF"),
+                  "blended": claude_reviews.replace("single-app", "blended"),
+                  "Claude lead": claude_reviews.replace("LEAD: Codex", "LEAD: Claude")}
+        for route, guide in guides.items():
+            self.write("docs/team-work/README.md", guide)
+            for role in job.installed.ROLES:
+                for run in (False, True):
+                    with self.subTest(route=route, role=role, run=run):
+                        message = self.start("j", role, "build" if role in job.REVIEWERS else None,
+                                             security="yes", run=run, error="Use Claude for every role")
+                        self.assertIn("Codex lead", message)
+        self.assertFalse(self.calls or self.probes)
+        self.assertFalse(job.folder(self.root, "T1", "j").exists())
+
+    def test_security_architect_and_manager_on_claude(self):
+        guide = self.guide.replace("Verifier | Codex", "Verifier | Claude")
+        self.write("docs/team-work/README.md", guide)
+        self.start("plan", "architect", tool="claude", security="yes", error="Set the architect to Claude")
+        self.start("lead", "manager", tool="claude", security="yes", error="needs a Claude lead")
+        self.write("docs/team-work/README.md", guide.replace("Architect | Codex", "Architect | Claude"))
+        self.start("plan", "architect", tool="claude", security="yes")
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        self.start("lead", "manager", tool="claude", security="yes")
+        self.assertEqual([Path(call[0][0]).stem for call in self.calls], ["claude", "claude"])
+
+    def test_saved_codex_security_job_cannot_finish(self):
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        self.start("lead", "manager", tool="claude", security="yes")
+        record = job.folder(self.root, "T1", "lead") / "job.json"
+        self.write(record.relative_to(self.root), json.dumps(job.load(record) | {"tool": "codex"}))
+        self.finish("lead", error="Use Claude for every role")
+
+    def test_codex_project_settings_stop_launch(self):
+        cases = {".codex/config.toml": (
+                    '[sandbox_workspace_write]\nwritable_roots=["C:/private-value"]', 'notify=["private-value"]',
+                    'sandbox_mode="danger-full-access"', '[mcp_servers.x]\ncommand="private-value"',
+                    '[agents.team-builder]\nconfig_file="private-value"', '[features]\nhooks=true',
+                    'web_search="live"', 'model=1', 'not toml', 'model="a"\nmodel="b"', b"\xff"),
+                 ".codex/hooks.json": ('{"hooks":{"Stop":[{"command":"private-value"}]}}', "{", "[]"),
+                 ".codex/rules/x.rules": ('prefix_rule(pattern=["git","push"],decision="allow")', "")}
+        for name, contents in cases.items():
+            for content in contents:
+                self.write(name, content)
+                for run in (False, True):
+                    with self.subTest(name=name, content=content, run=run):
+                        message = self.start(run=run, error="STOP:")
+                        self.assertIn(name.split("/")[1].split(".")[0], message)
+                        self.assertNotIn("private-value", message)
+            (self.root / name).unlink()
+        self.assertFalse(self.calls or self.probes)
+        self.write(".codex/config.toml", 'model="x"\nmodel_reasoning_effort="high"\n')
+        self.write(".codex/hooks.json", "{}")
+        self.start()
+
+    def test_codex_reads_parent_settings_up_to_the_git_root(self):
+        inner = self.root / "app"
+        inner.mkdir()
+        self.write(".codex/config.toml", 'notify=["x"]')
+        with self.assertRaisesRegex(ValueError, "parent folder.*notify"):
+            job.check_codex_settings(inner)
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.root / ".codex")}):
+            job.check_codex_settings(inner)
+        (inner / ".git").mkdir()
+        job.check_codex_settings(inner)
+
+    def test_codex_launch_flags_close_project_overrides(self):
+        self.start()
+        command, _ = self.calls[0]
+        for value in ("sandbox_workspace_write.writable_roots=[]", 'web_search="disabled"',
+                      "shell_environment_policy.ignore_default_excludes=false"):
+            self.assertEqual(command[command.index(value) - 1], "-c")
+        self.assertEqual(command[command.index("hooks") - 1], "--disable")
+        self.assertEqual(command[command.index("exec") + 1], "--ignore-rules")
+        for probe in self.probes:
+            self.assertIn('web_search="disabled"', probe)
+
+    def test_codex_settings_are_protected_even_when_owned_and_ignored(self):
+        self.write(".gitignore", ".codex/config.toml\n.codex/hooks.json\n.codex/rules/\n")
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        names = [".codex/config.toml", ".codex/hooks.json", ".codex/rules/deep/x.rules"]
+        self.during_job = lambda: [self.write(name, "new") for name in names]
+        self.start(tool="claude", own=".codex", error="outside")
+        self.assertEqual(job.load(job.folder(self.root, "T1", "build") / "exit.json")["outside"], names)
+
+    def test_ignored_and_dependency_files_in_owned_paths_go_stale(self):
+        for index, name in enumerate(("dist/x.js", "vendor/lib/x.js", "app/node_modules/p/x.js", "app/venv/x.py",
+                                      "app/other.pyc", "app/__pycache__/evil.py")):
+            with self.subTest(name=name):
+                own = name.split("/")[0]
+                build, check, later = f"b{index}", f"c{index}", f"d{index}"
+                self.write(name, "v1")
+                self.start(build, own=own)
+                self.start(check, "verifier", build, own=own)
+                self.finish(check)
+                self.write(name, "changed after review")
+                self.assertIn(name, self.finish(build, error="stale independent review"))
+                self.start(later, "verifier", build, own=own)
+                self.finish(later)
+                self.finish(build)
+
+    def test_tracked_cache_files_are_compared(self):
+        self.write("src/__pycache__/item.pyc", "one")
+        self.assertNotIn("src/__pycache__/item.pyc", job.snapshot(self.root, ["src"]))
+        self.assertIn("src/__pycache__/item.pyc", job.snapshot(self.root, ["src/__pycache__"]))
+        run_local(["git", "add", "-f", "--", "src/__pycache__/item.pyc"], cwd=self.root, check=True)
+        self.assertIn("src/__pycache__/item.pyc", job.snapshot(self.root, ["src"]))
+
+    def test_owned_path_in_other_letter_case_is_still_hashed(self):
+        if not (self.root / "SRC").exists():
+            self.skipTest("This disk tells letter case apart.")
+        self.assertEqual(list(job.snapshot(self.root, ["SRC"])), ["SRC/item.py"])
+
+    def test_owned_paths_refuse_git_folders_and_other_job_records(self):
+        self.write("lib/inner/.git/config", "x")
+        self.start(own="lib", error="another Git repository")
+        self.start(own=".git/hooks", error="Git's own files")
+        self.write("docs/team-work/T2/jobs/a/note", "x")
+        for own in ("docs/team-work/T2", "docs/team-work/T2/jobs/a"):
+            self.start(own=own, error="outside owned paths")
+        self.write("docs/team-work/T2/RESULT.md", "x")
+        self.start(own="docs/team-work/T2/RESULT.md")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_unfinished_failed_review_blocks_completion(self):
+        self.start()
+        good = self.report
+        self.report = good | {"verdict": "fail", "blocking": ["serious hole"]}
+        self.start("r1", "verifier", "build")
+        self.report = good
+        self.start("r2", "verifier", "build")
+        self.finish("r2")
+        self.assertIn("r1", self.finish(error="Finish every review"))
+        self.finish("r1", error="blocking findings")
+        self.finish(error="Open blocking findings")
+        self.review("r3")
+        self.finish()
+
+    def test_unfinished_passing_review_blocks_but_preview_does_not(self):
+        self.start()
+        self.review()
+        self.start("preview", "verifier", "build", run=False)
+        self.start("open", "verifier", "build")
+        self.finish(error="open")
+        self.finish("open")
+        self.finish()
+
+    def test_crashed_review_is_recorded_and_needs_a_fresh_one(self):
+        self.start()
+        self.exit = 3
+        self.start("crash", "verifier", "build", error="exit code 3")
+        self.exit = 0
+        self.review()
+        self.finish(error="crash")
+        self.finish("crash", error="Recorded as a failed review")
+        self.finish("crash", error="reported blockers")
+        self.finish(error="Open blocking findings")
+        self.review("fresh")
+        self.finish()
+
+    def test_stale_review_is_closed_and_does_not_count(self):
+        self.start()
+        self.start("old", "verifier", "build")
+        self.write("src/item.py", "value = 2")
+        self.assertIn("src/item.py", self.finish("old", error="Stale review"))
+        self.finish("old", error="Already recorded")
+        self.write("src/item.py", "value = 1")
+        self.finish(error="independent review")
+        self.review("fresh")
+        self.finish()
+
+    def test_report_from_another_job_or_without_ids_is_refused(self):
+        self.start()
+        self.start("check", "verifier", "build")
+        other = "docs/team-work/T1/jobs/build/report.json"
+        self.invoke(["finish", "--task", "T1", "--job", "check", "--report", other], "own IDs")
+        for ids in ({"task": "T2"}, {"job": "CHECK"}, {"task": None}, {"job": None}):
+            self.finish("check", error="own IDs", **ids)
+        self.finish("check")
+        self.finish()
+        self.assertIn(b'"task":"T1" and "job":"build"', self.calls[0][1]["input"])
+
+    def test_replacement_cannot_change_a_saved_failure(self):
+        failures = [json.dumps(self.report | change).encode() for change in (
+            {"verdict": "fail"}, {"blocking": ["hole"]}, {"tests": [{"command": "t", "exit": 1}]})]
+        failures += [b"Here you go:\n" + failures[0], b"**Verdict:** FAIL\nHole found.",
+                     b'text {"blocking": ["hole"], "verdict": "pass"} text']
+        self.start()
+        for index, self.output in enumerate(failures):
+            with self.subTest(output=self.output):
+                name = f"r{index}"
+                self.start(name, "verifier", "build")
+                self.finish(name, verdict="pass", error="blocking findings")
+                self.assertTrue((job.folder(self.root, "T1", name) / "blocked.json").is_file())
+        self.output = failures[0]
+        self.start("bad")
+        self.finish("bad", verdict="pass", error="replacement cannot change")
+        # The saved result also survives an edit of the report file itself.
+        self.write("docs/team-work/T1/jobs/bad/report.json", json.dumps({"task": "T1", "job": "bad"} | self.report))
+        self.finish("bad", error="replacement cannot change")
+
+    def test_agent_duplicates_are_refused_in_any_folder(self):
+        claude, codex = ".claude/agents/", ".codex/agents/"
+        body = "---\n{}\ndescription: x\n---\nbody"
+        cases = [(claude + "other.md", body.format("name: team-builder")),
+                 (claude + "sub/deep/other.md", body.format('name: "Team-Builder"  # note')),
+                 (claude + "sub/crlf.md", "\ufeff" + body.format("name: 'team-verifier'").replace("\n", "\r\n")),
+                 (claude + "sub/team-builder.md", "no header"),
+                 (claude + "odd.md", body.format("name: >-\n  team-builder")),
+                 (claude + "flow.md", "---\n{name: team-builder}\n---\nbody"),
+                 (claude + "twice.md", body.format("name: a\nname: team-builder")),
+                 (codex + "other.toml", 'name = "team-builder"'),
+                 (codex + "sub/other.toml", 'name = "\\u0074eam-manager"'),
+                 (codex + "broken.toml", 'name = "team-builder"\nx = {\n}}')]
+        for name, content in cases:
+            with self.subTest(name=name):
+                path = self.write(name, content)
+                self.assertIn(path.name, self.start(error="STOP:"))
+                path.unlink()
+        self.assertFalse(self.calls)
+        self.write(claude + "sub/mine.md", body.format("name: my-helper"))
+        self.write(codex + "sub/mine.toml", 'name = "my-helper"')
+        output = self.start()
+        for name in (claude + "sub/mine.md", codex + "sub/mine.toml"):
+            self.assertIn("Note: extra project agent " + name, output)
+
+    def test_linked_agent_folder_is_refused(self):
+        self.write("elsewhere/other.md", "---\nname: team-builder\n---\nbody")
+        make_link(self.root / ".claude/agents/linked", self.root / "elsewhere")
+        self.start(error="linked agent path")
+        self.assertFalse(self.calls)
+
+    def test_programs_inside_the_project_are_refused(self):
+        for name in ("git", "codex"):
+            good = self.tools[name]
+            self.tools[name] = str(self.root / "bin" / name)
+            job.program.cache_clear()
+            self.start(error=f"The {name} program sits inside the project")
+            self.tools[name] = good
+        self.assertFalse(self.calls or self.probes)
+        self.tools["codex"] = None
+        self.start(error="Install codex")
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        self.write("brief.md", "not cross-model\nCheck: python -m unittest")
+        self.tools["python"] = str(self.root / ".venv/python")
+        self.start(tool="claude", error="The python program sits inside the project")
+        self.tools["python"] = None
+        with patch.object(job.sys, "executable", str(self.root / ".venv/python")):
+            self.start(tool="claude", error="The python program sits inside the project")
+        good, self.tools["claude"] = self.tools["claude"], str(self.root / "claude")
+        self.start(tool="claude", error="The claude program sits inside the project")
+        self.tools["claude"] = good
+        self.start(tool="claude")
+        self.assertEqual(self.calls[0][0][0], good)
+
+    def test_program_reached_through_a_link_into_the_project_is_refused(self):
+        with tempfile.TemporaryDirectory() as outside:
+            link = Path(outside).resolve() / "bin"
+            make_link(link, self.root / "src")
+            with self.assertRaisesRegex(ValueError, "sits inside the project"):
+                job.outside_project("git", str(link / "git"), self.root)
+            link.rmdir() if os.name == "nt" else link.unlink()
+
+    def test_memory_check_refuses_git_inside_the_project(self):
+        with patch.object(memory.shutil, "which", return_value=str(self.root / "git.exe")):
+            self.assertIn("Cannot list tracked documents", str(memory.tracked_document_errors(self.root)))
+
+    def test_jobs_do_not_get_unrelated_secrets(self):
+        values = {"GITHUB_TOKEN": "hidden-value", "DATABASE_URL": "hidden-value", "MY_API_KEY": "hidden-value",
+                  "SSH_AUTH_SOCK": "hidden-value", "OPENAI_API_KEY": "o", "ANTHROPIC_API_KEY": "a",
+                  "AWS_SECRET_ACCESS_KEY": "hidden-value", "KEYBOARD": "kept", "TEAM_SETTING": "kept"}
+        with patch.dict(os.environ, values):
+            output = self.start()
+            self.assertIn("GITHUB_TOKEN", output)
+            self.assertNotIn("hidden-value", output)
+            env = self.calls[0][1]["env"]
+            self.assertNotIn("hidden-value", env.values())
+            self.assertEqual((env["OPENAI_API_KEY"], env["KEYBOARD"], env["TEAM_SETTING"]), ("o", "kept", "kept"))
+            self.assertNotIn("ANTHROPIC_API_KEY", env)
+            self.assertIn("PATH", {name.upper() for name in env})
+            env = job.job_environment("claude")
+            self.assertEqual(env["ANTHROPIC_API_KEY"], "a")
+            self.assertFalse({"OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY"} & env.keys())
+            with patch.dict(os.environ, {"CLAUDE_CODE_USE_BEDROCK": "1"}):
+                self.assertIn("AWS_SECRET_ACCESS_KEY", job.job_environment("claude"))
+
+    def test_first_release_scripts_update_without_shipped_hashes(self):
+        # Fixture bytes stand in for the old scripts. Their recorded hashes are checked by name.
+        self.assertEqual(set(job.LEGACY_SHIPPED), {"scripts/job.py", "scripts/check-installed.py",
+                                                   "scripts/check-memory.py"})
+        with patch.dict(job.LEGACY_SHIPPED, {name: hashlib.sha256(b"old").hexdigest() for name in job.LEGACY_SHIPPED}):
+            for name in job.LEGACY_SHIPPED:
+                self.approve(name, b"old")
+            self.assertNotIn("Merge by hand: scripts/", self.invoke(["update", "--root", str(self.root)]))
+        for name in job.LEGACY_SHIPPED:
+            self.assertEqual((self.root / name).read_bytes(), (ROOT / name).read_bytes())
 
     def test_no_fast_lane_switch(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exit_code:

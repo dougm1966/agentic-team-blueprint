@@ -44,7 +44,9 @@ python -B scripts/job.py update --root "C:\Projects\MyProject" --preview
 
 Update checks listed scripts, agents and skills against two SHA-256 hashes in `team-manifest.json`. The installed bytes must match the approved hash in `files`. They must also match the original Blueprint hash in `shipped`, allowing only the selected model ID in a role. Preview and apply list missing or customized copies under `Merge by hand` with their Blueprint sources.
 
-Older manifests can lack `shipped`. Apply records matching current copies and recognizes the exact launcher and installed checker from `5e2809a`. Unknown versions need a hand merge. If either script needs merging, update the pair together before running the installed check. Older checkers reject the new field.
+Older manifests can lack `shipped`. Apply records matching current copies and recognizes the exact launcher and both check scripts from the first launcher version. Other versions need a hand merge. If either script needs merging, update the pair together before running the installed check. Older checkers reject the new field.
+
+Finish open jobs before updating. Reports now need task and job IDs, so reviews saved by an older launcher must be run again. Then check [Codex settings, programs and variables](GUIDE.md#codex-settings-and-programs). A project with other Codex settings, hooks, rules or a Python environment inside its folder must change them before the next job.
 
 After approval, apply the same plan with the preview flag removed.
 

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -24,11 +25,19 @@ HISTORY = re.compile(r"^\s*#{1,6}\s+(?:completed tasks?|task log|task history|co
 DATED = re.compile(r"^\s*(?:#{1,6}\s+|[-*+]\s+)?\d{4}-\d{2}-\d{2}\b", re.M)
 USER_PATH = re.compile(rb"(?<![\w./-])(?:[a-z]:[\\/]+users[\\/]+|/(?:home|users)/)[^\\/\s]+", re.I)
 
+def git_program(root):
+    """Never run a git program that sits inside the checked project."""
+    found = shutil.which("git.exe" if os.name == "nt" else "git")
+    if not found or any(Path(place).is_relative_to(root)
+                        for place in (os.path.abspath(found), os.path.realpath(found))):
+        raise OSError("Install Git outside the project.")
+    return os.path.abspath(found)
+
 def tracked_document_errors(root):
     if not (root / ".git").exists():
         return []
     try:
-        names = subprocess.run(["git", "ls-files", "-z", "--cached"], cwd=root,
+        names = subprocess.run([git_program(root), "ls-files", "-z", "--cached"], cwd=root,
                                capture_output=True, check=True).stdout
     except (OSError, subprocess.CalledProcessError):
         return ["Cannot list tracked documents. Check Git access and retry."]

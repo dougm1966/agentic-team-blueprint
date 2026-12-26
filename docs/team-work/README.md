@@ -32,7 +32,7 @@ SINGLE-APP FALLBACK: ON
 | Security & Privacy Reviewer | UNSET | UNSET | independent reviewer |
 | Verifier | UNSET | UNSET | independent acceptance |
 
-- Set Security builder to the exact model in .claude/agents/team-builder.md. Set both review rows to their approved Claude models for security work. These rules apply even with a Codex lead.
+- Set Security builder to the exact model in .claude/agents/team-builder.md. Set both review rows to their approved Claude models for security work. These rules apply even with a Codex lead. The launcher refuses Codex for every role with --security yes. An architect job then needs Claude in the Architect row, and a manager job needs a Claude lead.
 - Choose the other app for blended verification of ordinary work. Use Claude for an ordinary build only when Builder names Claude.
 - Reviewer and verifier start fresh and do not edit application code.
 - If the other application is unavailable, follow the single-app fallback setting. Never fall back silently.
