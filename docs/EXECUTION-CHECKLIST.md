@@ -1,6 +1,6 @@
 # Framework execution checklist
 
-- [ ] ATB-003 — Obtain the Claude security recheck, a fresh verification and the owner's merge decision. The [security fixes](team-work/ATB-003/RESULT.md) on `job-start-and-finish-checks` are uncommitted.
+- [ ] ATB-003 — Obtain the owner's merge decision for `job-start-and-finish-checks`. The [security fixes](team-work/ATB-003/RESULT.md) passed their recheck. Follow-ups: count any reviewer reply without a clear verdict as failed; cover more secret variable names; refuse unlisted Codex agents that change access; let a bug fix record its failing test from before the fix.
 
 - [ ] Review specification.
 - [ ] Execute Python checks and regression fixtures; obtain independent review of hardening changes.
