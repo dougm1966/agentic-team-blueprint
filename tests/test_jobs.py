@@ -311,6 +311,24 @@ class Jobs(unittest.TestCase):
         self.start("two", own="src-other", task="T2")
         self.assertEqual(len(self.calls), 1)
 
+    def test_killed_review_points_start_and_finish_to_exit_record_recovery(self):
+        self.start()
+        self.start("killed", "verifier", "build")
+        directory = job.folder(self.root, "T1", "killed")
+        (directory / "exit.json").unlink()
+        waiting = self.start("retry", error="Wait for T1/killed to release overlapping paths")
+        unfinished = self.finish("killed", error="wait for it to return")
+        hint = "If it was killed, see docs/GUIDE.md#start-and-finish-a-job"
+        self.assertIn(hint, waiting)
+        self.assertIn(hint, unfinished)
+        guide = (ROOT / "docs/GUIDE.md").read_text(encoding="utf-8")
+        section = guide.split("## Start and finish a job\n")[1].split("\n## ")[0]
+        record = re.search(r"owner then saves `([^`]+)` as `exit.json`", section)
+        self.assertIsNotNone(record)
+        self.write(directory / "exit.json", record[1])
+        self.finish("killed", error="Recorded as a failed review")
+        self.assertIn("jobs/killed/blocked.json", self.start("retry"))
+
     def test_nonzero_and_preview_cannot_finish(self):
         self.start(run=False)
         self.finish(error="wait for it")
@@ -406,6 +424,64 @@ class Jobs(unittest.TestCase):
         finding = "docs/team-work/T1/jobs/failed/blocked.json"
         self.assertIn(finding, self.start("retry", own="SRC/item.py", run=False))
         self.assertIn(finding, self.start("recheck", "verifier", "replacement", own="src/item.py"))
+
+    def test_unusable_review_prints_working_fail_report_and_releases_start(self):
+        wrong = json.dumps(self.report | {"task": "other", "job": "wrong"}).encode()
+        for task, output in (("Empty", b""), ("Prose", b"Looks fine."), ("Wrong", wrong)):
+            with self.subTest(task=task):
+                self.start(task=task)
+                name = f"rev-{task}"
+                self.output = output
+                self.start(name, "verifier", "build", task=task)
+                self.output = None
+                refusal = self.start("retry", task=task, error="Finish review")
+                command = refusal.split("Run ")[-1].strip()
+                self.assertEqual(command, f"python scripts/job.py finish --task {task} --job {name}")
+                message = self.invoke(command.split()[2:], error="Save a FAIL report")
+                match = re.search(r"Save a FAIL report (\{.*\}) as (\S+)\. Run (.+)", message)
+                self.assertIsNotNone(match, message)
+                report, path, retry = match.groups()
+                expected = {"task": task, "job": name, "verdict": "fail", "blocking": ["report unusable"]}
+                self.assertEqual(json.loads(report), expected)
+                self.assertEqual(retry, f"{command} --report {path}")
+                self.write(path, report)
+                self.invoke(retry.split()[2:], error="blocking findings")
+                folder = f"docs/team-work/{task}/jobs/{name}"
+                self.assertEqual((self.root / folder / "report.json").read_bytes(), output)
+                self.assertEqual(job.load(self.root / folder / "blocked.json"), expected)
+                self.assertIn(f"{folder}/blocked.json", self.start("retry", task=task))
+
+    def test_broken_returned_job_names_folder_and_blocks_until_repaired(self):
+        self.start()
+        self.start("rev", "verifier", "build")
+        directory = "docs/team-work/T1/jobs/rev"
+        path = self.root / directory / "job.json"
+        original = job.load(path)
+        for defect in ("missing", "wrong ID", "role", "owned"):
+            with self.subTest(defect=defect):
+                broken = original.copy()
+                if defect == "missing":
+                    path.unlink()
+                else:
+                    if defect == "wrong ID":
+                        broken["job"] = "other"
+                    else:
+                        del broken[defect]
+                    self.write(path, json.dumps(broken))
+                refusal = self.start("retry", error=f"Check {directory}:")
+                named = refusal.split("Check ")[1].split(":")[0]
+                self.write(f"{named}/job.json", json.dumps(original))
+                pending = self.start("retry", error="Finish review rev first")
+        self.assertEqual(len(self.calls), 2)
+        self.invoke(pending.split("Run python scripts/job.py ")[1].split())
+        self.start("retry")
+
+    def test_late_returned_review_of_completed_job_does_not_block_start(self):
+        self.start()
+        self.review()
+        self.finish()
+        self.start("late", "verifier", "build")
+        self.start("replacement")
 
     def test_builder_names_broken_job_folder_with_blocked_findings(self):
         directory = "docs/team-work/T1/jobs/handmade"

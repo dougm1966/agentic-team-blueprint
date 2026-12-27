@@ -36,6 +36,7 @@ DEPENDENCIES = {".venv", "venv", "node_modules", "vendor"}
 # Python tools rewrite these during a review. Tracked copies are still compared.
 CACHE_FILE = re.compile(r"/(?:__pycache__/[^/]+\.pyc|\.(?:pytest|mypy|ruff)_cache/.+)$")
 REVIEW_RECORDS = ("review.json", "blocked.json", "stale.json")
+KILLED_HINT = "If it was killed, see docs/GUIDE.md#start-and-finish-a-job for exit.json."
 # Names that usually hold secrets or lend out a sign-in. Dropped unless the job's own tool uses them.
 SECRET_NAME = re.compile(
     r"(?:^|_)(?:KEYS?|SECRETS?|TOKENS?|PASS|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?|PAT|AUTH|DSN|ASKPASS"
@@ -502,7 +503,7 @@ def check_ownership(root: Path, job: dict) -> None:
             if not (path.parent / "running.json").exists() or (path.parent / "exit.json").exists():
                 continue
             if any(overlaps(a, b) for a in job["owned"] for b in other["owned"]):
-                raise ValueError(f"Wait for {other['task']}/{other['job']} to release overlapping paths.")
+                raise ValueError(f"Wait for {other['task']}/{other['job']} to release overlapping paths. {KILLED_HINT}")
 
 
 def recorded(directory: Path) -> dict:
@@ -517,8 +518,10 @@ def recorded(directory: Path) -> dict:
 
 def returned(directory: Path) -> dict:
     record = recorded(directory)
-    if not (directory / "running.json").is_file() or not (directory / "exit.json").is_file():
-        raise ValueError(f"Run {record['job']} and wait for it to return first.")
+    started = (directory / "running.json").is_file()
+    if not started or not (directory / "exit.json").is_file():
+        hint = f" {KILLED_HINT}" if started else ""
+        raise ValueError(f"Run {record['job']} and wait for it to return first.{hint}")
     outcome = load(directory / "exit.json")
     code = outcome.get("exit")
     if type(code) is not int or code != 0:
@@ -574,14 +577,19 @@ def earlier_blockers(root: Path, job: dict) -> set[str]:
     for path in jobs.glob("*/exit.json"):
         if any((path.parent / name).exists() for name in REVIEW_RECORDS):
             continue
-        review = recorded(local(root, path.relative_to(root).as_posix()).parent)
-        if review["role"] not in REVIEWERS or review["review"] == job["review"]:
-            continue
-        if not any(overlaps(a, b) for a in job["owned"] for b in review["owned"]):
-            continue
-        if not installed.ROLE_SKILLS.issubset(review["skills"]) and returned_without_failure(root, path.parent):
-            continue
-        raise ValueError(f"Finish review {review['job']} first. Run {finish_command(job['task'], review['job'])}")
+        with installed.job_context(root, path.parent):
+            review = recorded(local(root, path.relative_to(root).as_posix()).parent)
+            if review["role"] not in REVIEWERS:
+                continue
+            target = review["review"]
+            if target == job["review"] or (folder(root, job["task"], target) / "complete.json").is_file():
+                continue
+            if not any(overlaps(a, b) for a in job["owned"] for b in review["owned"]):
+                continue
+            if not installed.ROLE_SKILLS.issubset(review["skills"]) and returned_without_failure(root, path.parent):
+                continue
+            name = review["job"]
+        raise ValueError(f"Finish review {name} first. Run {finish_command(job['task'], name)}")
     pending = {}
     for path in jobs.glob("*/blocked.json"):
         with installed.job_context(root, path.parent):
@@ -821,6 +829,14 @@ def check_reviews(root: Path, job: dict) -> None:
         raise ValueError(" ".join([f"Missing or stale independent review. Run and finish: {sorted(needed)}.", *stale]))
 
 
+def unusable_review(job: dict) -> str:
+    task, name = job["task"], job["job"]
+    path = f"{installed.TEAM}/{task}/failed-{name}.json"
+    report = {"task": task, "job": name, "verdict": "fail", "blocking": ["report unusable"]}
+    return (f"Save a FAIL report {json.dumps(report, separators=(',', ':'))} as {path}. "
+            f"Run {finish_command(task, name)} --report {path}")
+
+
 def finish(root: Path, args: argparse.Namespace) -> None:
     directory = folder(root, args.task, args.job)
     with lock(root):
@@ -854,8 +870,16 @@ def finish(root: Path, args: argparse.Namespace) -> None:
                 findings = {"verdict": "fail", "blocking": ["Read the findings in report.json."]}
             save(directory / "blocked.json", findings)
             raise ValueError(blocked)
-        report = load(local(root, args.report) if args.report else saved)
-        if reviewer and report_failed(report) and (report.get("task"), report.get("job")) == (job["task"], job["job"]):
+        report_path = local(root, args.report) if args.report else saved
+        try:
+            report = load(report_path)
+        except ValueError:
+            if not reviewer:
+                raise
+            raise ValueError(f"{report_path.name} is unusable. {unusable_review(job)}") from None
+        if reviewer and (report.get("task"), report.get("job")) != (job["task"], job["job"]):
+            raise ValueError(f"Give the report its own IDs. {unusable_review(job)}")
+        if reviewer and report_failed(report):
             save(directory / "blocked.json", report)
             raise ValueError(blocked)
         if legacy:
