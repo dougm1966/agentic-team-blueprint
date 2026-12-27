@@ -1,11 +1,11 @@
 # Current handoff
 
-Received 2026-12-27, Codex Builder: the owner-routed ATB-004 assignment for F-1 through F-3 in [Claude's follow-up review](ATB-004/REVIEW-FOLLOWUPS.md).
+Received 2026-12-27, Codex documenter: the ATB-004 N-2 update to the [checklist](../EXECUTION-CHECKLIST.md), [status](../PROJECT-STATUS.md) and this handoff.
 
-Codex Builder to Claude lead on `job-start-and-finish-checks`. The [L-1 through L-7 changes](ATB-004/RESULT-FINAL.md) were committed in `f8a1b24`. This pass began clean at `1e6e6136e55c289b9c96a0271892b77a1ba04be3`, which records the review.
+Codex documenter to Claude lead on `job-start-and-finish-checks`. Claude [independently re-checked](ATB-004/REVIEW-FOLLOWUPS-2.md) F-1 through F-3 in `683fb28` and cleared them to merge. Commit `f1b68e5` records the verdict.
 
-The Builder owns the pending changes to `scripts/job.py`, `scripts/sync-team.py`, `tests/test_jobs.py`, `tests/test_launcher.py`, the [guide](../GUIDE.md#trust-model), [status](../PROJECT-STATUS.md), this handoff and the [Builder result](ATB-004/RESULT-FOLLOWUPS.md). No routing changes, real profile installation, live model jobs, security review, commit, push or merge.
+The documenter owns only the three pending N-2 document edits. N-1 (`venv`) remains open in the checklist at low priority for the next change.
 
-Claude lead to acknowledge receipt and arrange separate Claude checks of the cache and dependency exceptions, installer Git selection and documented limits before the ATB-003 merge. Keep the merge on hold pending those checks. Do not install from this dirty worktree or run jobs from project scripts.
+Next, the Claude lead acknowledges receipt and merges `job-start-and-finish-checks` into `main` locally for ATB-003. The [documented limits](../GUIDE.md#trust-model) still apply. Do not install from this dirty worktree or run jobs from project scripts.
 
 Receipt from Claude lead pending.
