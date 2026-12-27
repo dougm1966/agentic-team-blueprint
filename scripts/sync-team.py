@@ -7,6 +7,7 @@ import tempfile
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -108,6 +109,14 @@ def check(root, files):
                     errors.append(f"Unexpected template: {p.relative_to(root)}")
     return errors
 
+def git_program(root):
+    """Never run a git program that sits inside the checked project."""
+    found = shutil.which("git.exe" if os.name == "nt" else "git")
+    if not found or any(Path(place).is_relative_to(root)
+                        for place in (os.path.abspath(found), os.path.realpath(found))):
+        raise OSError("Install Git outside the project.")
+    return os.path.abspath(found)
+
 def install_launcher(root, templates):
     """Install only an approved, idle Blueprint release. Publish its hashes last."""
     home = Path(os.environ.get("AGENTIC_TEAM_HOME") or Path.home() / ".agentic-team")
@@ -118,7 +127,7 @@ def install_launcher(root, templates):
             or root.is_relative_to(target) or root != ROOT
             or any((folder / "team-manifest.json").exists() for folder in (target, *target.parents))):
         raise ValueError("Install from the trusted Blueprint into a separate, absolute, unlinked user folder.")
-    git = ["git", "-c", "core.fsmonitor=false"]
+    git = [git_program(root), "-c", "core.fsmonitor=false"]
     status = subprocess.run([*git, "status", "--porcelain", "--untracked-files=all"], cwd=root, capture_output=True)
     if status.returncode:
         raise ValueError("Cannot check Blueprint Git status. Use a reviewed Git checkout.")

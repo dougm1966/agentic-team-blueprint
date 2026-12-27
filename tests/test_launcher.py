@@ -48,7 +48,9 @@ class OutsideLauncher(test_job_records.Project):
             # inside the disposable interpreter, never in the installer itself.
             script = ["-c", """
 import runpy, subprocess, unittest.mock
+from pathlib import Path
 def clean_git(command, **kwargs):
+    assert Path(command[0]).is_absolute() and not Path(command[0]).resolve().is_relative_to(Path.cwd())
     assert command[1:3] == ["-c", "core.fsmonitor=false"]
     output = {"status": b"", "rev-parse": b"0123456789abcdef" * 2 + b"01234567\\n"}
     return subprocess.CompletedProcess(command, 0, output[command[3]])
@@ -67,6 +69,17 @@ with unittest.mock.patch("subprocess.run", clean_git):
         result = self.bootstrap(target, test_only_clean_git=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("uncommitted", result.stderr)
+        self.assertFalse(target.exists())
+
+    def test_f2_install_refuses_git_in_blueprint_before_execution(self):
+        candidate = self.blueprint / ("git.exe" if os.name == "nt" else "git")
+        candidate.write_bytes(b"not an executable")
+        candidate.chmod(0o755)
+        self.environment["PATH"] = str(self.blueprint) + os.pathsep + self.environment["PATH"]
+        target = self.home / "second"
+        result = self.bootstrap(target, test_only_clean_git=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Install Git outside", result.stderr)
         self.assertFalse(target.exists())
 
     def cli(self, *args):

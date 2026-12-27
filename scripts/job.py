@@ -41,6 +41,7 @@ DEFAULT_SKILLS = installed.ROLE_SKILLS | {"engineering-quality", "security-priva
 DEPENDENCIES = {".venv", "venv", "node_modules", "vendor"}
 # Python tools rewrite these during a review. Tracked copies are still compared.
 CACHE_FILE = re.compile(r"/(?:__pycache__/[^/]+\.pyc|\.(?:pytest|mypy|ruff)_cache/.+)$")
+CACHE_IGNORE = re.compile(r"(?:^|/)\.(?:pytest|mypy|ruff)_cache/\.gitignore$")
 REVIEW_RECORDS = ("review.json", "blocked.json", "stale.json")
 GUIDE = installed.GUIDE
 OWNER_STOP = "Hard stop. The owner must decide how to restore a trusted state before retrying."
@@ -971,10 +972,12 @@ def snapshot_names(root: Path) -> set[str]:
     excludes = [f"--exclude={name}/" for name in DEPENDENCIES]
     names = git_files(root, "--cached", "--others", "--exclude-standard", *excludes)
     # Include sensitive settings even when the whole parent is ignored. Git lists names only.
-    return names | git_files(root, "--others", "--", ":(glob,icase)**/.gitignore",
-                             ":(glob,icase)**/.env", ":(glob,icase)**/.env.*",
-                             ":(glob,icase)**/.claude/settings*.json", ":(glob,icase)**/.codex/config.toml",
-                             ":(glob,icase)**/.codex/hooks.json", ":(glob,icase)**/.codex/rules/**")
+    extra = git_files(root, "--others", "--", ":(glob,icase)**/.gitignore",
+                      ":(glob,icase)**/.env", ":(glob,icase)**/.env.*",
+                      ":(glob,icase)**/.claude/settings*.json", ":(glob,icase)**/.codex/config.toml",
+                      ":(glob,icase)**/.codex/hooks.json", ":(glob,icase)**/.codex/rules/**")
+    # Keep tracked and normally visible files from the first listing.
+    return names | {name for name in extra if not CACHE_IGNORE.search(name)}
 
 
 def owned_entries(root: Path, paths: list[str]) -> dict:
@@ -1054,8 +1057,11 @@ def snapshot(root: Path, paths: list[str] | None = None) -> dict:
     for rel in snapshot_names(root) | team_files(root) | {".git/config", ".git/info/exclude"}:
         if rel in files:
             continue
-        if not rel or rel.endswith("/") or (DEPENDENCIES.intersection(rel.split("/")[:-1])
-                                              and PurePosixPath(rel).name.casefold() != ".gitignore"):
+        if not rel or rel.endswith("/"):
+            continue
+        dependencies = DEPENDENCIES.intersection(rel.split("/")[:-1])
+        if dependencies and (dependencies & {".venv", "node_modules"}
+                             or PurePosixPath(rel).name.casefold() != ".gitignore"):
             continue
         # Job records are compared separately, against what the launcher wrote.
         if rel == f"{installed.TEAM}/.jobs.lock" or RECORD.match(rel):

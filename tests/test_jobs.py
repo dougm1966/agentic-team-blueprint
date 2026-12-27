@@ -1092,17 +1092,38 @@ class Jobs(unittest.TestCase):
         self.assertEqual(memory.tracked_document_errors(self.root), [])
         self.assertFalse(marker.exists())
 
+    def test_f1_verifier_records_review_with_tool_cache_ignores(self):
+        self.start()
+        def during():
+            for folder in (".pytest_cache", "pkg/.mypy_cache", ".ruff_cache"):
+                self.write(folder + "/.gitignore", "*\n")
+        self.during_job = during
+        self.review()
+        directory = job.folder(self.root, "T1", "check")
+        self.assertEqual(job.load(directory / "exit.json")["outside"], [])
+        self.assertEqual(job.load(directory / "review.json")["verdict"], "pass")
+        self.finish()
+
     def test_l2_new_and_changed_self_ignoring_files_stop_the_job(self):
         self.write("dist/.gitignore", "old\n")
+        self.write(".pytest_cache/.gitignore", "old\n")
+        run_local(["git", "add", "-f", "--", ".pytest_cache/.gitignore"], cwd=self.root, check=True)
         def during():
             self.write("hidden/.gitignore", "*\n")
             self.write("hidden/output.txt", "ignored")
             self.write("dist/.gitignore", "*\n")
             self.write("vendor/package/.gitignore", "*\n")
+            self.write(".venv/.gitignore", "*\n")
+            self.write("pkg/node_modules/lib/.gitignore", "*\n")
+            self.write(".other_cache/.gitignore", "*\n")
+            self.write(".pytest_cache/.gitignore", "*\n")
+            self.write(".pytest_cache/sub/.gitignore", "*\n")
+            self.write(".ruff_cache/.gitignore", "visible\n")
         self.during_job = during
         self.start(error="Changes outside owned paths")
         self.assertEqual(job.load(self.root / "docs/team-work/T1/jobs/build/exit.json")["outside"],
-                         ["dist/.gitignore", "hidden/.gitignore", "vendor/package/.gitignore"])
+                         [".other_cache/.gitignore", ".pytest_cache/.gitignore", ".pytest_cache/sub/.gitignore",
+                          ".ruff_cache/.gitignore", "dist/.gitignore", "hidden/.gitignore", "vendor/package/.gitignore"])
         self.start("next", error="is stopped")
 
     def test_git_snapshot_and_ignored_build_output(self):
