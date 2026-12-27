@@ -1,6 +1,6 @@
 # Drop-in onboarding
 
-Copy this Blueprint into a separate folder inside your project, or provide its repository location to your AI development assistant. Do not overwrite existing files. Open the target project in your preferred desktop application and say:
+Copy this Blueprint into a separate, trusted folder outside your project, or provide its repository location to your AI development assistant. Do not overwrite existing files. Open the target project in your preferred desktop application and say:
 
 > Initialize the Agentic Team Blueprint for this project. Investigate read-only first and follow the onboarding guide. Ask for approval before changing files.
 

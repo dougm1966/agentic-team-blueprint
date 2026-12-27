@@ -343,6 +343,12 @@ class ConcurrentRecords(Project):
         self.assertFalse((self.record("cut") / "exit.json").exists())
         self.p.finish("cut", error="confirm it has stopped")
         self.forge("cut/exit.json", job.KILLED)
+        self.p.finish("cut", error="Open run T1/cut")
+        path = self.record("cut")
+        self.forge("cut/owner.json", {"stop": job.digest_of(path / "running.json"), "decision": "Reviewed"})
+        self.p.finish("cut", error="confirm-owner")
+        self.p.invoke(["confirm-owner", "--task", "T1", "--job", "cut", "--sha256",
+                       job.digest_of(path / "owner.json")])
         self.p.finish("cut", error="Recorded as a failed review")
         self.assertIn("cut/blocked.json", self.p.start("again"))
 
@@ -585,6 +591,123 @@ class ExpectedRecords(Project):
             with patch.object(job, "check_reviews", side_effect=swap):
                 self.p.finish(error="Open blocking findings")
         self.overlap(during)
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def broken_snapshot(self, name):
+        manifest = self.root / "team-manifest.json"
+        good = manifest.read_bytes()
+        def during():
+            self.hide(self.record(name), lambda: manifest.write_bytes(b"{broken"), False)
+        try:
+            self.overlap(during, error="valid UTF-8 JSON")
+        finally:
+            manifest.write_bytes(good)
+        self.assertIsNone(self.outcome("b", "T2")["outside"])
+
+    def refuse_open(self, missing):
+        before = len(self.p.calls), len(self.p.probes)
+        for run in (False, True):
+            self.p.start("new", run=run, error="Open run T2/b")
+        self.p.finish(error="Open run T2/b")
+        self.assertEqual(before, (len(self.p.calls), len(self.p.probes)))
+        self.assertFalse(self.record("new").exists())
+        self.assertFalse((self.record("build") / "complete.json").exists())
+        state = job.load(job.run_folder(self.root) / "expected.json")
+        self.assertIn("T2/b", state["open"])
+        self.assertIn(f"{JOBS}/{missing}/job.json", state["paths"])
+
+    def test_g1_failed_review_hidden_when_snapshot_fails(self):
+        self.conflicting_reviews()
+        self.broken_snapshot("v1")
+        self.p.finish(error="Open run T2/b")
+        self.refuse_open("v1")
+        self.assertIn(f"{JOBS}/v1/blocked.json", self.outcome("b", "T2")["records"])
+
+    def test_g1b_classified_job_hidden_when_snapshot_fails(self):
+        self.classified()
+        self.broken_snapshot("build")
+        self.refuse_open("build")
+        self.assertIn(f"{JOBS}/build/job.json", self.outcome("b", "T2")["records"])
+
+    def test_g1c_stopped_job_hidden_when_snapshot_fails(self):
+        self.p.during_job = lambda: self.p.write("stray", "change")
+        self.p.start(error="Hard stop")
+        self.p.start("new", error="is stopped")
+        self.broken_snapshot("build")
+        self.refuse_open("build")
+        self.assertIn(f"{JOBS}/build/exit.json", self.outcome("b", "T2")["records"])
+
+    def test_g1d_team_folder_swapped_at_return(self):
+        self.conflicting_reviews()
+        team = self.root / "docs/team-work"
+        original = job.notes_folder(self.root) / "original"
+        def swap():
+            team.rename(original)
+            test_jobs.make_link(team, original)
+        try:
+            self.overlap(swap, error="Linked path")
+        finally:
+            if original.exists():
+                team.rmdir() if os.name == "nt" else team.unlink()
+                original.rename(team)
+        self.assertFalse((self.record("b", "T2") / "exit.json").exists())
+        self.hide(self.record("v1"), lambda: None, False)
+        self.p.finish(error="Open run T2/b")
+        self.refuse_open("v1")
+
+    def test_k_killed_before_exit_cannot_forget_a_blocker(self):
+        self.conflicting_reviews()
+        save = job.save
+        def interrupt(path, *args, **kwargs):
+            if path.name == "exit.json":
+                raise KeyboardInterrupt
+            save(path, *args, **kwargs)
+        with patch.object(job, "save", side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
+            self.overlap(lambda: self.hide(self.record("v1"), lambda: None, False))
+        self.assertFalse((self.record("b", "T2") / "exit.json").exists())
+        self.p.start("z", task="T9", own="third", error="Open run T2/b")
+        self.refuse_open("v1")
+
+    def test_sibling_return_keeps_unwritable_run_open(self):
+        save = job.save
+        def interrupt(path, *args, **kwargs):
+            if path.name == "exit.json" and path.parent.name == "b":
+                raise PermissionError("unwritable exit")
+            save(path, *args, **kwargs)
+        def during():
+            with patch.object(job, "save", side_effect=interrupt):
+                self.p.start("b", task="T2", own="other", error="unwritable exit")
+            self.p.start("new", task="T3", own="third", error="Open run T2/b")
+        self.p.during_job = during
+        self.p.start()
+        state = job.load(job.run_folder(self.root) / "expected.json")
+        self.assertEqual(list(state["open"]), ["T2/b"])
+        self.p.start("new", error="Open run T2/b")
+        self.p.invoke(["update", "--root", str(self.root)], "Open run T2/b")
+        self.assertEqual(len(self.p.calls), 2)
+
+    def test_failed_record_scan_with_saved_exit_needs_confirmation(self):
+        with patch.object(job, "record_changes", side_effect=OSError("cannot compare")):
+            self.p.start(error="cannot compare")
+        self.assertIsNone(self.outcome()["outside"])
+        self.decide()
+        self.p.start("new", error="confirm-owner")
+        self.confirm()
+        self.p.start("new")
+        self.p.finish(error="Missing job exit scope check")
+
+    def test_confirm_cannot_accept_missing_review_or_changed_decision(self):
+        self.conflicting_reviews()
+        self.broken_snapshot("v1")
+        self.decide("b", "T2")
+        owner = self.record("b", "T2") / "owner.json"
+        args = ["confirm-owner", "--task", "T2", "--job", "b", "--sha256", job.digest_of(owner)]
+        self.p.invoke(args, "v1/blocked.json")
+        (job.notes_folder(self.root) / "preserved").rename(self.record("v1"))
+        self.decide("b", "T2", "Checked restored evidence")
+        self.p.invoke(args, "confirm-owner")
+        self.p.invoke(args[:-1] + [job.digest_of(owner)])
+        self.p.finish(error="Open blocking findings")
         self.assertFalse((self.record("build") / "complete.json").exists())
 
     def test_idle_archive_resets_expectations(self):

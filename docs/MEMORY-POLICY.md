@@ -60,6 +60,6 @@ Apply the same lifecycle on handoff and before starting a new authorized task if
 
 ## Enforcement
 
-Run `python scripts/check-memory.py` from the repository root. The script checks required file presence, line and byte limits, completed checklist entries and obvious task-history headings in the status snapshot. In a Git checkout it also checks working copies of tracked Markdown, text, log, reStructuredText and AsciiDoc files for absolute user-folder paths. It reports the file and line without printing the matched text. It is read-only and exits nonzero on violations.
+Run `python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory` from the repository root. The script checks required file presence, line and byte limits, completed checklist entries and obvious task-history headings in the status snapshot. In a Git checkout it also checks working copies of tracked Markdown, text, log, reStructuredText and AsciiDoc files for absolute user-folder paths. It reports the file and line without printing the matched text. It is read-only and exits nonzero on violations.
 
 The check cannot determine semantic duplication, whether an archive contains every fact, or exact token consumption. The manager and independent verifier must review those issues. Native automatic hooks and CI are optional integration work; this policy requires the check at completion but does not claim that every agent runtime enforces it.

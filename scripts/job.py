@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Set up or update an approved project, or run and check a job from its root."""
+import sys
+
+if __name__ == "__main__":
+    sys.exit('STOP: From the project root use python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py"')
+
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
@@ -13,13 +18,13 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import tomllib
 
 installed = importlib.import_module("check-installed")
 
+launcher_command = installed.launcher_command
 local = installed.local
 read_text = installed.read_text
 identifier = installed.identifier
@@ -154,7 +159,7 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
             or value.upper() in ("UNSET", "MODEL_ID_REQUIRED") for app, value in rows.values()):
         raise ValueError("Model not chosen yet: ask the owner. Set the approved tool and exact model for every row, "
                          "including Security builder, in the team guide. For the question to ask, run "
-                         "python scripts/check-installed.py --root . --manifest team-manifest.json")
+                         f"{launcher_command()} check-installed --root . --manifest team-manifest.json")
     if rows["security-reviewer"][0] != "claude":
         raise ValueError("Set the security reviewer to Claude in the team guide.")
     if rows["security builder"][0] != "claude":
@@ -384,7 +389,8 @@ def lock(root: Path, path: Path | None = None, *, probe: bool = False):
 
 
 def notes_folder(root: Path) -> Path:
-    base = Path(os.environ.get("AGENTIC_TEAM_LEDGER") or Path.home() / ".agentic-team" / "records").resolve()
+    home = Path(os.environ.get("AGENTIC_TEAM_HOME") or Path.home() / ".agentic-team")
+    base = Path(os.environ.get("AGENTIC_TEAM_LEDGER") or home / "records").resolve()
     if base.is_relative_to(root):
         raise ValueError("Set AGENTIC_TEAM_LEDGER to the same folder outside the project for every launcher. "
                          "Restore trusted notes there before retrying.")
@@ -393,7 +399,10 @@ def notes_folder(root: Path) -> Path:
 
 def run_folder(root: Path) -> Path:
     key = hashlib.sha256(root.as_posix().casefold().encode()).hexdigest()
-    return notes_folder(root) / key
+    directory = notes_folder(root) / key
+    if directory.resolve() != directory:
+        raise ValueError("Restore the unlinked project notes folder under AGENTIC_TEAM_LEDGER before retrying.")
+    return directory
 
 
 def running_jobs(root: Path) -> dict[str, str]:
@@ -474,7 +483,7 @@ def expected_records(index: Path) -> dict | None:
         state = load(index)
     except ValueError:
         return None
-    if not all(isinstance(state.get(key), dict) for key in ("paths", "folders", "observed")):
+    if not all(isinstance(state.get(key), dict) for key in ("paths", "folders", "observed", "open")):
         return None
     return state
 
@@ -731,12 +740,77 @@ def decision_digest(root: Path, source: Path, changed: dict) -> str | None:
     return None
 
 
+def run_state(index: Path, active: dict) -> dict | None:
+    """After first dispatch, a lost list is never evidence of an idle project."""
+    state = expected_records(index)
+    if state is None and (active or index.with_name("expected.required").exists()):
+        wait = f"Wait for {', '.join(active)} to return. " if active else ""
+        raise ValueError(f"{wait}The outside expected.json list is missing or damaged. Preserve the evidence. "
+                         "Restore the trusted outside list and notes before retrying. Never rebuild from the project.")
+    return state
+
+
+def interrupted(root: Path, state: dict, current: dict, active: dict, args=None) -> None:
+    """Only an idle owner may close an abandoned run, after restoring every expected record."""
+    name = min(state["open"].keys() - active.keys())
+    task, job = name.split("/")
+    directory = folder(root, task, job)
+    prefix = directory.relative_to(root).as_posix()
+    owner = directory / "owner.json"
+    end = directory / "exit.json"
+    expected = state["paths"]
+    source = end if f"{prefix}/exit.json" in expected else directory / "running.json"
+    problems = {rel for rel, value in expected.items()
+                if rel not in current or current[rel][0] != value[0]}
+    extras = current.keys() - expected.keys() - {f"{prefix}/owner.json"}
+    if f"{prefix}/exit.json" in extras and killed_record(end, record_bytes(end)):
+        extras.remove(f"{prefix}/exit.json")
+    problems.update(extras)
+    for rel, value in expected.items():
+        path = root / rel
+        if path.name == "owner.json" or (path.name == "exit.json" and killed_record(path, record_bytes(path))):
+            continue
+        if value == ["link"] or not ledger(path, value[0]).is_file():
+            problems.add(rel)
+    message = (f"Open run {name}. Wait for all jobs, confirm it has stopped and check for leftover processes. "
+               "Preserve evidence and restore trusted records and notes. ")
+    if problems or active:
+        raise ValueError(message + "Retry when idle. Missing, changed or unexpected: "
+                         + ", ".join(sorted(problems or active.keys())) + completion_warning(root, state["observed"]))
+    digest = decision_digest(root, source, changed_records(root))
+    if not digest:
+        payload = json.dumps({"stop": digest_of(source), "decision": UNDECIDED}, separators=(",", ":"))
+        raise ValueError(message + f"The owner saves {payload} as {prefix}/owner.json, replacing {UNDECIDED} "
+                         "with the decision. Retry for the confirm-owner command.")
+    if not args or (args.task, args.job, args.sha256) != (task, job, digest):
+        raise ValueError(message + "After checking the decision, the owner runs "
+                         f"{launcher_command()} confirm-owner --task {task} --job {job} --sha256 {digest}")
+    if source != end:
+        save(end, KILLED, replace=present(end))
+    ledger(owner, digest).touch()
+    index = run_folder(root) / "expected.json"
+    # Re-read after publication. Never discard the baseline of another interrupted run.
+    updated = load(index)
+    updated["paths"][f"{prefix}/owner.json"] = stamp(owner, digest)
+    del updated["open"][name]
+    save(index, updated, replace=True)
+    print(f"Confirmed the owner decision for {name}. Run {finish_command(task, job)}")
+
+
 def confirm_owner(root: Path, args: argparse.Namespace) -> None:
     """Only the owner runs this separate step, after checking the exact decision."""
     with lock(root):
         active = running_jobs(root)
         if active:
             raise ValueError(f"Wait for {', '.join(active)} to return. Confirm owner decisions only when idle.")
+        with record_lock(root) as index:
+            state = run_state(index, active)
+            if state and state["open"]:
+                content = {}
+                current = record_snapshot(root, content)
+                with use_records(root, content):
+                    interrupted(root, state, current, active, args)
+                return
         with checked_records(root):
             directory = folder(root, args.task, args.job)
             source = stopped_by(directory)
@@ -794,7 +868,7 @@ def check_stops(root: Path, task: str, active: dict) -> None:
                     continue
                 raise ValueError(f"Job {name} is stopped.{completion_warning(root, records or {})} "
                                  f"After checking the stop and owner.json, the owner confirms it while idle. Run "
-                                 f"python scripts/job.py confirm-owner --task {directory.parents[1].name} "
+                                 f"{launcher_command()} confirm-owner --task {directory.parents[1].name} "
                                  f"--job {directory.name} --sha256 {digest}")
             what = f" It changed job records: {', '.join(sorted(records))}." if records else ""
             raise ValueError(f"Job {directory.parents[1].name}/{directory.name} is stopped.{what} "
@@ -808,13 +882,10 @@ def confirm_records(root: Path, content: dict | None = None, *, reset: bool = Fa
         active = running_jobs(root)
         current = record_snapshot(root, content)
         problems = {}
-        state = None
-        if active:
-            state = expected_records(index)
-            if state is None:
-                raise ValueError(f"Wait for {', '.join(active)} to return. The outside expected.json list is missing "
-                                 "or damaged. Preserve the evidence and have the owner check all active jobs and "
-                                 "restore trusted records and notes. The next idle launch rebuilds the list.")
+        state = run_state(index, active)
+        if state and not state["open"] and not active:
+            state = None
+        if state:
             observed = differences(root, state, current)
             # An extra unconfirmed file is refused below. Only expected records
             # need a durable history when they disappear or change and return.
@@ -823,6 +894,9 @@ def confirm_records(root: Path, content: dict | None = None, *, reset: bool = Fa
                 state["observed"].update(problems)
                 save(index, state, replace=True)
             problems = state["observed"]
+            if state["open"].keys() - active.keys():
+                with use_records(root, content):
+                    interrupted(root, state, current, active)
         for name, mode in active.items():
             if mode == "check":
                 raise ValueError(f"Wait for {name} to return before starting or finishing jobs. "
@@ -857,7 +931,9 @@ def confirm_records(root: Path, content: dict | None = None, *, reset: bool = Fa
                              "record and notes from a trusted copy or have the owner archive untrusted records "
                              "outside the project and recheck affected work before retrying.")
         if reset and not active:
-            save(index, {"paths": current, "folders": folder_times(root, current), "observed": {}}, replace=True)
+            save(index, {"paths": current, "folders": folder_times(root, current),
+                         "observed": {}, "open": {}}, replace=True)
+            index.with_name("expected.required").touch()
         return active
 
 
@@ -911,7 +987,7 @@ def owned_entries(root: Path, paths: list[str]) -> dict:
                     raise ValueError(f"Owned path holds another Git repository. Own its inner paths by name: {rel}")
             elif entry.is_file(follow_symlinks=False):
                 files[rel] = None
-                if CACHE_FILE.search(rel[len(name):]):
+                if not contains("scripts", rel) and CACHE_FILE.search(rel[len(name):]):
                     caches.add(rel)
             else:
                 raise ValueError(f"Cannot check this special file. Keep it outside owned paths: {rel}")
@@ -950,7 +1026,21 @@ def snapshot(root: Path, paths: list[str] | None = None) -> dict:
     if paths is not None:
         return owned_snapshot(root, paths)
     files = {}
+    # Git deliberately omits ignored files and nested repositories. The entire
+    # scripts tree is evidence, including bytecode, empty directories and links.
+    if local(root, "scripts").is_dir():
+        for rel, entry, link in installed.walk(root, "scripts"):
+            if link:
+                files[rel] = "link:" + os.readlink(entry.path)
+            elif entry.is_dir(follow_symlinks=False):
+                files[rel] = "directory"
+            elif entry.is_file(follow_symlinks=False):
+                files[rel] = fingerprint(root / rel)
+            else:
+                raise ValueError(f"Cannot compare special file under scripts. Restore ordinary files: {rel}")
     for rel in snapshot_names(root) | team_files(root):
+        if rel in files:
+            continue
         if not rel or rel.endswith("/") or DEPENDENCIES.intersection(rel.split("/")[:-1]):
             continue
         # Job records are compared separately, against what the launcher wrote.
@@ -1003,6 +1093,7 @@ def refuse_running(root: Path) -> None:
     active = running_jobs(root)
     if active:
         raise ValueError(f"Wait for {', '.join(active)} to return before updating. Retry the update when idle.")
+    confirm_records(root)
     for path in local(root, installed.TEAM).glob("*/jobs/*/running.json"):
         if not (path.parent / "exit.json").exists():
             record = {"task": path.parents[2].name, "job": path.parent.name}
@@ -1110,7 +1201,7 @@ def blockers(root: Path, task: str, target: str, role: str) -> set[str]:
 
 
 def finish_command(task: str, job: str) -> str:
-    return f"python scripts/job.py finish --task {task} --job {job}"
+    return f"{launcher_command()} finish --task {task} --job {job}"
 
 
 def earlier_blockers(root: Path, job: dict) -> set[str]:
@@ -1252,6 +1343,9 @@ def launch(root: Path, args: argparse.Namespace, run: ExitStack) -> None:
         save(directory / "running.json", {"pid": os.getpid(), "started": started})
         with record_lock(root) as index:
             records_before = load(index)
+            name = f"{args.task}/{args.job}"
+            records_before["open"][name] = started
+            save(index, records_before, replace=True)
             notes = check_notes(root) if mode == "check" else None
     result = None
     try:
@@ -1263,28 +1357,35 @@ def launch(root: Path, args: argparse.Namespace, run: ExitStack) -> None:
         code = result.returncode if result is not None else None
         outside = failed = None
         records = {}
-        with ExitStack() as closing:
-            try:
-                current = snapshot(root)
-                closing.enter_context(record_lock(root))
-                content = {}
-                with use_records(root, content):
-                    records = record_changes(root, job, records_before, notes, content)
-                    stray = check_scope(root, job, before, current, started, records)
-                    outside = sorted({*stray, *records})
-                if result is not None:
-                    report = local(root, (directory / "report.json").relative_to(root).as_posix())
-                    fenced = re.fullmatch(rb"\s*```json\s+(.*?)\s*```\s*", result.stdout, re.S | re.I)
-                    saved = fenced[1] if fenced and code == 0 else result.stdout
-                    publish(report, saved, replace=report.relative_to(root).as_posix() in records)
-                    failed = output_failed(saved)
-            finally:
-                # Only this launcher can publish its exit. Release its run lock
-                # before a waiting gate can read the new records.
-                end = local(root, (directory / "exit.json").relative_to(root).as_posix())
-                save(end, {"exit": code, "ended": time.time_ns(), "outside": outside,
-                           "failed": failed, "security": job["security"], "records": records}, replace=True)
-                run.close()
+        # The record comparison and exit publication must run even if the
+        # application snapshot raises. A partial return leaves its outside mark.
+        current = None
+        try:
+            current = snapshot(root)
+        finally:
+            with record_lock(root) as index:
+                try:
+                    content = {}
+                    with use_records(root, content):
+                        records = record_changes(root, job, records_before, notes, content)
+                        if current is not None:
+                            stray = check_scope(root, job, before, current, started, records)
+                            outside = sorted({*stray, *records})
+                    if result is not None:
+                        report = local(root, (directory / "report.json").relative_to(root).as_posix())
+                        fenced = re.fullmatch(rb"\s*```json\s+(.*?)\s*```\s*", result.stdout, re.S | re.I)
+                        saved = fenced[1] if fenced and code == 0 else result.stdout
+                        publish(report, saved, replace=report.relative_to(root).as_posix() in records)
+                        failed = output_failed(saved)
+                finally:
+                    end = local(root, (directory / "exit.json").relative_to(root).as_posix())
+                    save(end, {"exit": code, "ended": time.time_ns(), "outside": outside,
+                               "failed": failed, "security": job["security"], "records": records}, replace=True)
+                    if outside is not None and "outside notes/expected.json" not in records:
+                        state = load(index)
+                        del state["open"][name]
+                        save(index, state, replace=True)
+                    run.close()
     returned(directory)
     print(f"Job returned. To check the saved report, run {finish_command(job['task'], job['job'])}")
 
@@ -1586,14 +1687,15 @@ def init_warnings(root: Path) -> None:
 def blueprint_files(root: Path, action: str, extra: list[str] | None = None) -> dict[str, Path]:
     """Map only shipped files. Updates consider optional skills already in the manifest."""
     source = Path(__file__).resolve().parents[1]
-    if not root.is_dir() or root == source:
-        raise ValueError(f'Choose a separate project directory with python scripts/job.py {action} --root "PATH".')
+    installed_package = (source / "hashes.json").exists()
+    if not root.is_dir() or source.is_relative_to(root) or (installed_package and root.is_relative_to(source)):
+        raise ValueError(f'Choose a separate project directory with {launcher_command()} {action} --root "PATH".')
     if not (source / "canonical/roles.json").is_file():
-        raise ValueError(f'From the separate Blueprint package, run python scripts/job.py {action} --root "{root}"')
+        raise ValueError(f'Reinstall the separate Blueprint package, then run {launcher_command()} {action} --root "{root}"')
     sync = importlib.import_module("sync-team")
     templates = sync.expected(source)
     if sync.check(source, templates):
-        raise ValueError(f"Before installing, run python scripts/sync-team.py --check in the Blueprint folder. "
+        raise ValueError(f"Before installing, check the trusted Blueprint templates and reinstall. "
                          f"Restore a matching Blueprint release. {OWNER_STOP}")
     available = {Path(name).parent.name for name in templates if "/skills/" in name}
     skills = available if extra is None else DEFAULT_SKILLS | set(extra)
@@ -1602,8 +1704,11 @@ def blueprint_files(root: Path, action: str, extra: list[str] | None = None) -> 
         raise ValueError(f"Unknown Blueprint skills: {sorted(unknown)}. Remove unknown --skill options or choose "
                          f"from {sorted(available)}.")
     paths = {name: local(source, name) for name in (
-        "AGENTS.md", "CLAUDE.md", "memory-limits.json", "scripts/job.py", "scripts/check-installed.py",
-        "scripts/check-memory.py", "docs/PROJECT-POLICY.md", "docs/MEMORY-POLICY.md", "docs/team-work/README.md")}
+        "AGENTS.md", "CLAUDE.md", "memory-limits.json", "docs/PROJECT-POLICY.md", "docs/MEMORY-POLICY.md", "docs/team-work/README.md")}
+    # Fresh projects need one notice. Retire old, approved checker copies
+    # through the same recoverable update mechanism, without deleting files.
+    notices = LEGACY_SHIPPED if action == "update" else ("scripts/job.py",)
+    paths.update({name: local(source, "scripts/project-stub.py") for name in notices})
     for name in templates:
         _, tool, sub, rest = name.split("/", 3)
         if sub == "skills" and rest.split("/")[0] not in skills:
@@ -1746,7 +1851,11 @@ def record_merges(root: Path, data: dict, sources: dict[str, Path], names: list[
 
 def update(root: Path, preview: bool, merges: list[str] | None = None) -> None:
     """Never replace files under a running job. A preview writes nothing, so it needs no lock."""
-    if preview or not local(root, installed.TEAM).is_dir():
+    if preview:
+        apply_update(root, preview, merges)
+        return
+    if not local(root, installed.TEAM).is_dir():
+        refuse_running(root)
         apply_update(root, preview, merges)
         return
     with lock(root):
@@ -1766,15 +1875,15 @@ def apply_update(root: Path, preview: bool, merges: list[str] | None) -> None:
     unlisted = sorted(required - approved.keys())
     if unlisted:
         raise ValueError(f"Required skill files missing from {installed.MANIFEST}: {', '.join(unlisted)}. "
-                         f'With owner approval, run python scripts/job.py init --root "{root}" '
-                         "from the Blueprint folder. Review the copies, add their approved SHA-256 hashes "
-                         f'to files in {installed.MANIFEST}, then run python scripts/job.py update --root "{root}" '
+                         f'With owner approval, run {launcher_command()} init --root "{root}" '
+                         "from the project root. Review the copies, add their approved SHA-256 hashes "
+                         f'to files in {installed.MANIFEST}, then run {launcher_command()} update --root "{root}" '
                          "--preview. See docs/ADOPTION.md.")
     shipped = data.setdefault("shipped", {})
     interrupted = "pending" in data
     if merges:
         if interrupted:
-            raise ValueError(f'To finish the interrupted update first, run python scripts/job.py update --root "{root}"')
+            raise ValueError(f'To finish the interrupted update first, run {launcher_command()} update --root "{root}"')
         record_merges(root, data, sources, merges, preview)
         if not preview:
             replace_approved(root, installed.MANIFEST, before, json.dumps(data, indent=2, ensure_ascii=False).encode())
@@ -1825,7 +1934,7 @@ def apply_update(root: Path, preview: bool, merges: list[str] | None) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="python scripts/job.py", description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog=launcher_command(), description=__doc__ + " Also: check-installed, check-memory.", allow_abbrev=False)
     actions = parser.add_subparsers(dest="action", required=True)
     setup = actions.add_parser("init", allow_abbrev=False)
     setup.add_argument("--root", type=Path, default=Path.cwd())
@@ -1869,7 +1978,3 @@ def main() -> int:
         print(f"STOP: {exc}. {OWNER_STOP}", file=sys.stderr)
         return 1
     return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

@@ -1,5 +1,5 @@
 # Project status
 
-Branch `job-start-and-finish-checks` is at `87e603b`. The [second ATB-004 recheck](team-work/ATB-004/REVIEW-RECHECK-2.md) found that a running job could hide records from another command. The [builder changes and evidence](team-work/ATB-004/RESULT-RECHECK-2.md) are uncommitted. Until separate checks pass, run one job at a time and wait for it to return before starting or finishing another.
+ATB-004 is awaiting independent Claude checks on `job-start-and-finish-checks`. The [third recheck](team-work/ATB-004/REVIEW-RECHECK-3.md) applies to the old project launcher. The [Builder changes](team-work/ATB-004/RESULT-RECHECK-3.md) are uncommitted on `b8734e1`. Do not use a project copy for jobs or upgrade a live project on this evidence.
 
-Claude leads this assignment. The lead still needs to acknowledge the handoff and obtain separate Claude review and verification before the owner's ATB-003 merge decision. The routing template remains UNSET. See the [checklist](EXECUTION-CHECKLIST.md) and [knowledge index](KNOWLEDGE-INDEX.md).
+Claude leads the assignment. The lead must acknowledge the [handoff](team-work/HANDOFF.md), arrange separate fresh Claude review and verification, and record the results before the owner's ATB-003 merge decision. The routing template remains UNSET. See the [checklist](EXECUTION-CHECKLIST.md) and [knowledge index](KNOWLEDGE-INDEX.md).

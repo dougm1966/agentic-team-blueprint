@@ -83,11 +83,11 @@ Ask for approval before changing files.
 | [`scripts/sync-team.py`](scripts/sync-team.py) | Builds and checks the templates |
 | [`scripts/check-memory.py`](scripts/check-memory.py) | Keeps project documents small |
 | [`scripts/check-installed.py`](scripts/check-installed.py) | Detects changed installed files |
-| [`scripts/job.py`](scripts/job.py) | [Preview, run and check jobs](docs/GUIDE.md#start-and-finish-a-job) |
+| [Per-user launcher](docs/ADOPTION.md) | [Preview, run and check jobs](docs/GUIDE.md#start-and-finish-a-job) |
 
 ```shell
-python scripts/sync-team.py
-python scripts/check-memory.py
+python -I -S -B scripts/sync-team.py
+python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory
 python -m unittest discover -s tests -v
 ```
 

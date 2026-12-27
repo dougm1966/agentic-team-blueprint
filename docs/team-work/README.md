@@ -60,7 +60,7 @@ SINGLE-APP FALLBACK: ON
 
 ## Completion gate
 
-- [ ] Review new, staged and changed documents and evidence for personal names, paths and machine details. Keep logs short, use `<repo>` for the repository folder and run `python scripts/check-memory.py` before closing.
+- [ ] Review new, staged and changed documents and evidence for personal names, paths and machine details. Keep logs short, use `<repo>` for the repository folder and run `python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory` before closing.
 
 - [ ] For a website release, inspect the upload list and public files. Exclude .claude, .codex, .agents, docs, scripts/job.py, team-manifest.json, memory-limits.json and all other team files. Stop if any could be uploaded or served.
 

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Canonical template generator and drift check; Python 3.11+."""
 import argparse
+import hashlib
+import os
+import tempfile
 import json
 from pathlib import Path
 import re
@@ -104,11 +107,50 @@ def check(root, files):
                     errors.append(f"Unexpected template: {p.relative_to(root)}")
     return errors
 
+def install_launcher(root, templates):
+    """Install only an approved, idle Blueprint release. Publish its hashes last."""
+    home = Path(os.environ.get("AGENTIC_TEAM_HOME") or Path.home() / ".agentic-team")
+    target = home / "launcher/v1"
+    if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
+        raise ValueError("Install with python -I -S -B scripts/sync-team.py --install-launcher")
+    if (not home.is_absolute() or target.resolve() != target or target.is_relative_to(root)
+            or root.is_relative_to(target) or root != ROOT
+            or any((folder / "team-manifest.json").exists() for folder in (target, *target.parents))):
+        raise ValueError("Install from the trusted Blueprint into a separate, absolute, unlinked user folder.")
+    names = ["AGENTS.md", "CLAUDE.md", "memory-limits.json", "docs/PROJECT-POLICY.md",
+             "docs/MEMORY-POLICY.md", "docs/team-work/README.md", "canonical/roles.json",
+             "scripts/job.py", "scripts/check-installed.py", "scripts/check-memory.py",
+             "scripts/sync-team.py", "scripts/project-stub.py", *templates,
+             *(f"canonical/skills/{name}/SKILL.md" for name in REQUIRED_SKILLS)]
+    files = {name: safe_path(root, root / name).read_bytes() for name in names}
+    files["job.py"] = safe_path(root, root / "scripts/launcher.py").read_bytes()
+    hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    files["hashes.json"] = json.dumps(hashes, indent=2, sort_keys=True).encode()
+    target.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        path = safe_path(target, target / name)
+        if path.resolve() != path:
+            raise ValueError(f"Use an unlinked launcher folder: {path}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+        staged = Path(handle.name)
+        try:
+            with handle:
+                handle.write(content)
+            staged.replace(path)
+        finally:
+            staged.unlink(missing_ok=True)
+        if path.read_bytes() != content:
+            raise ValueError(f"Installed copy differs from the Blueprint: {name}. Reinstall before use.")
+    print(f'Installed and verified. From the project root run python -I -S -B "{target / "job.py"}" --help')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Check for template drift without writing (default).")
+    mode.add_argument("--install-launcher", action="store_true")
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--preview", action="store_true")
     args = parser.parse_args()
@@ -136,6 +178,8 @@ def main():
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_bytes(data)
         errors = check(root, files)
+        if not errors and args.install_launcher:
+            install_launcher(root, files)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1

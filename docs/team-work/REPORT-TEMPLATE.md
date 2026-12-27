@@ -15,7 +15,7 @@ Actual changed paths / exclusions:
 
 Commands, exit codes and evidence paths (or why no tests apply):
 
-The launcher saves the reply as report.json and removes a surrounding JSON fence. Use `finish --report docs/team-work/T1/corrected.json` for a corrected copy. See [job checks](../GUIDE.md#start-and-finish-a-job).
+The launcher saves the reply as report.json and removes a surrounding JSON fence. Use the outside finish command printed for that job with `--report docs/team-work/T1/corrected.json` for a corrected copy. See [job checks](../GUIDE.md#start-and-finish-a-job).
 
 Findings / required repairs / unverified items / blockers:
 

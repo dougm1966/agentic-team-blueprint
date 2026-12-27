@@ -133,7 +133,7 @@ Full steps: [docs/ONBOARDING.md](ONBOARDING.md) and [docs/ADOPTION.md](ADOPTION.
 5. Keep routing `UNSET` until approved and verified. Review the hashes in `team-manifest.json` and run the [installed check](INSTALLED-CHECK.md).
 6. Verify role loading and real host permissions, then approve one harmless pilot task.
 
-Use [init](ADOPTION.md) to copy missing files, list conflicts and write the initial manifest. For an existing installation, run `python -B scripts/job.py update --root PATH --preview` from the Blueprint folder. Follow the [update instructions](ADOPTION.md#update-an-installed-project) to review replacements and merge project rules by hand.
+Use [init](ADOPTION.md) to copy missing files, list conflicts and write the initial manifest. For an existing installation, run `python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root PATH --preview` from the project root. Follow the [update instructions](ADOPTION.md#update-an-installed-project) to review replacements and merge project rules by hand.
 
 </details>
 
@@ -141,8 +141,8 @@ Use [init](ADOPTION.md) to copy missing files, list conflicts and write the init
 
 | You want to... | Today | Status |
 | :--- | :--- | :--- |
-| Set up a team in a new project | `job.py init` | Tested in fixtures |
-| Update approved team files | `job.py update --root PATH` | [Preview and merge](ADOPTION.md#update-an-installed-project) |
+| Set up a team in a new project | [Outside init](ADOPTION.md) | Tested in fixtures |
+| Update approved team files | Outside update preview | [Preview and merge](ADOPTION.md#update-an-installed-project) |
 | Check an old project before changing it | Read-only audit steps and report template | Available, not tried on a target project |
 | Change an old project | Approval-gated migration steps | Available, not tried on a target project |
 | Check that generated files match their source | `sync-team.py` | Script works and has unit tests |
@@ -260,8 +260,8 @@ What the check does:
 - Requires all seven skills and exactly five roles, and re-reads the generated TOML.
 
 ```shell
-python scripts/sync-team.py
-python scripts/sync-team.py --preview
+python -I -S -B scripts/sync-team.py
+python -I -S -B scripts/sync-team.py --preview
 ```
 
 The first command only reads. It exits with an error if something differs. `--preview` lists differences without failing on them. A `--write` option rebuilds the templates; use it only when you intend to change them.
@@ -297,10 +297,20 @@ Only the owner changes them. The launcher accepts `blended` and `single-app` rou
 
 ## Start and finish a job
 
+### Trust model
+
+- The owner trusts the host, a known-good idle Blueprint at installation, the outside Python interpreter and standard library, Git and the selected model programs. Protect program paths, settings, the per-user installation, its hashes and the outside notes and locks from job writes. Use a trusted shell and host permissions. The owner chooses the environment, job scope and security classification.
+- Treat **every project file** as changeable during a job. This includes the Blueprint when it is the project, ignored files, scripts, role and model settings, the project manifest and job records. The owner approves the starting state. Project hashes help detect changes. A job that changes both a file and its project hash can change what another tool sees. Keep approved copies outside the project. The launcher never uses those hashes to select its own code.
+- [Install once per user](ADOPTION.md) and run every command from the project root. The default entry is `$HOME/.agentic-team/launcher/v1/job.py`. An absolute `AGENTIC_TEAM_HOME` replaces `$HOME/.agentic-team`. Keep the installation and records outside **all** projects. The same rule applies to this Blueprint. Project script names are compatibility notices only in adopted projects. Never launch from them or reinstall from a working copy while jobs run.
+- Every example uses `python -I -S -B` and a quoted outside path. `-I` excludes the current and script directories, user site and Python environment overrides such as `PYTHONPATH`. `-S` skips site startup and `-B` prevents bytecode writes. The outside entry checks its own bytes and the installed files against `hashes.json` before loading helpers. It compiles the checked source bytes directly, including the installed checker and its model-default reader. It never searches the project or Python caches for those files. On drift, stop and reinstall the trusted release. The entry itself and its hash list need host protection.
+- Jobs may edit only their approved paths. The launcher compares snapshots and validates evidence. Host permissions must enforce what jobs can actually touch. **Code running with your own account rights is outside this guarantee.** It can replace the verifier or its hashes, alter records or locks, invoke owner commands or keep running after the launcher exits. No hash check can authenticate the owner or prove an already replaced entry point ran honestly.
+
+### Run a job
+
 From the adopted project root, check [installation](ADOPTION.md), routing and usage. Use a unique job ID per task. Provide at least one `--skill` and one `--own`. Repeat as needed. Preview and start automatically include `team-governance` and `living-documentation` from the role. Finish requires both names and all other job skills in the report. Use relative paths with forward slashes. The lead classifies security once for the task. The example uses a Codex Builder for ordinary work. For a security build use `--role builder --tool claude --security yes`. The Security builder row must match the exact model in `.claude/agents/team-builder.md`. Both review rows must name Claude for security work. With `--security yes` the launcher refuses Codex for all five roles, whatever the route or fallback. A Codex lead can start the Claude builder, reviewer and verifier jobs. An architect job needs Claude in the Architect row. A security manager job needs a Claude lead.
 
 ```shell
-python scripts/job.py start --task T1 --job build --role builder --tool codex --skill engineering-quality --own src/item.py --brief docs/team-work/T1/BRIEF.md --security no
+python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" start --task T1 --job build --role builder --tool codex --skill engineering-quality --own src/item.py --brief docs/team-work/T1/BRIEF.md --security no
 ```
 
 **Website release checklist**
@@ -310,7 +320,7 @@ python scripts/job.py start --task T1 --job build --role builder --tool codex --
 
 Preview records the prompt and argument list under `docs/team-work/T1/jobs/build/`. Codex lists MCP servers with plugins and other features off, disables only the names returned, then checks again for enabled servers and features. See [Codex settings](#codex-settings-and-programs). Check the preview and repeat with `--run`. A running job reserves its paths across tasks. Choose application paths such as `src`. The launcher refuses a path that includes or overlaps the manifest, team guide, launcher or any file listed in the manifest. For example, use a specific application script instead of all of `scripts`.
 
-Ordinary jobs on different tasks can run together when their paths do not overlap. The launcher holds an operating-system lock for each run until it finishes writing the result. An `exit.json` file cannot release that lock. A stopped launcher releases its lock automatically. A missing exit still reserves the paths until the owner checks what happened.
+Ordinary jobs on different tasks can run together when their paths do not overlap. The launcher holds an operating-system lock for each run until it finishes writing the result. An `exit.json` file cannot release that lock. A stopped launcher releases its lock automatically. An unfinished comparison blocks all tasks until [the owner resolves the open run](#recover-an-open-run).
 
 The launcher validates every `Check:` line before calling either tool. Only Claude builders and verifiers receive Bash permissions from these lines. Put one exact command per line in the brief and include only the checks that apply.
 
@@ -336,39 +346,46 @@ The launcher finds `git`, `claude` and `codex` once and uses their full paths. I
 
 **Jobs inherit your environment variables.** The launcher removes names that look like secrets, such as `GITHUB_TOKEN` or `DATABASE_URL`, and prints the removed names. It keeps the variables of the tool it starts, such as `ANTHROPIC_API_KEY` for Claude. A secret under an ordinary name still reaches the job, so start jobs from a terminal without secrets. A test that needs a removed variable must get it another way.
 
-The launcher compares files at job start and return. Git supplies tracked files and untracked files it does not ignore. This project-wide check skips linked paths and dependency folders. It always includes `team-manifest.json`, the files it lists and the team guide, even when Git ignores them. Changes outside the job's scope block it unless a concurrent writer owns those paths. A later edit cannot erase a recorded violation.
+The launcher compares files at job start and return. Git supplies tracked files and untracked files it does not ignore. Outside `scripts/` this project-wide check skips linked paths and dependency folders. Under `scripts/` it walks every entry, including ignored caches, dependencies and empty directories. It records link targets without following them. A change there outside the approved paths stops the job. It always includes `team-manifest.json`, the files it lists and the team guide, even when Git ignores them. Changes outside the job's scope block it unless a concurrent writer owns those paths. A later edit cannot erase a recorded violation.
 
 **Keep the launcher notes with your project backups.** The launcher records a fingerprint of each record it writes in `.agentic-team/records` in your user folder. You can set `AGENTIC_TEAM_LEDGER` to a different folder outside the project. Use the same location for every launcher. Leave the lock files in place. The operating system tracks which ones are held. Each project has its own folder there for notes, locks and `expected.json`. Older notes kept directly in the shared folder no longer count. See [upgrading](ADOPTION.md#update-an-installed-project) before switching versions.
 
-**Archive old job folders only when every launcher is idle.** The first run after an idle period lists the records present. The launcher adds each new record as it writes it. While any job runs, a missing, moved or changed record blocks new starts and finishes. Putting it back does not clear an observed problem. The returning job records it in `exit.json`, even if the record came back. Check all completed jobs named in the warning before relying on them. If a folder changed and the launcher cannot tell which file moved, check every file it names. If the outside list is missing or damaged, wait for all launchers to return, preserve the evidence and have the owner check the affected jobs and restore trusted records and notes. The next run while idle rebuilds the list.
+**Archive old job folders only when every launcher is idle.** The first run after all returns and owner recoveries lists the records present. Never archive with an open run. The launcher adds each new record as it writes it. While any job runs, a missing, moved or changed record blocks new starts and finishes. Putting it back does not clear an observed problem. The returning job records it in `exit.json`, even if the record came back. Check all completed jobs named in the warning before relying on them. If a folder changed and the launcher cannot tell which file moved, check every file it names. If the outside list is missing or damaged, wait for all launchers to return, preserve the evidence and have the owner check the affected jobs and restore trusted records and notes. After the first dispatch, `expected.required` prevents rebuilding a lost list. Restore the trusted outside list before retrying.
 
-The launcher uses the file list and bytes it checked to decide whether a job may start or finish. Preview, start and finish check the records for every task, even when idle. A record without a matching note cannot prove a pass. Keep personal notes outside `jobs/`. Preserve unexpected files for investigation. Restore the exact trusted records and notes before retrying. If there is no trusted copy, have the owner archive the untrusted evidence outside the project, review any affected completions and repeat the work under fresh IDs. A warning names potentially affected completed jobs on the task, including jobs that might still be valid.
+The launcher uses the file list and bytes it checked to decide whether a job may start or finish. Preview, start and finish check the records for every task, even when idle. A record without a matching note cannot prove a pass. Keep personal notes outside `jobs/`. Preserve unexpected files for investigation. Restore the exact trusted records and notes before retrying. Only when idle with no open marks, if there is no trusted copy, have the owner archive the untrusted evidence outside the project, review any affected completions and repeat the work under fresh IDs. A warning names potentially affected completed jobs on the task, including jobs that might still be valid.
 
 **A hard stop holds until the owner confirms a decision.** Changes outside owned paths, a missing scope result or a damaged review stop that task. Changes to job records stop every task. A new job ID cannot clear a stop.
 
 1. Wait for every job to return. Preserve evidence, check any named completions and restore trusted files. Stop any leftover processes.
 2. The owner saves the printed object as `owner.json` in the named job folder, replacing `OWNER DECISION` with the actual decision. Keep the fingerprint of the stop unchanged.
-3. Preview a new job on the stopped task without `--run`. Check the decision and the exact task and job in the printed command. The owner runs that command while idle, for example `python scripts/job.py confirm-owner --task T1 --job build --sha256 HASH` with the printed hash. This is a separate confirmation of those exact bytes. Editing the decision requires fresh confirmation.
+3. Preview a new job on the stopped task without `--run`. Check the decision and the exact task and job in the printed command. The owner runs that command while idle, for example `python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" confirm-owner --task T1 --job build --sha256 HASH` with the printed hash. This is a separate confirmation of those exact bytes. Editing the decision requires fresh confirmation.
 4. Retry while idle. Use a new ID for a failed job. Confirmation leaves that failure in place. A decision is never used while a job is running.
 
 **IDs ignore case.** `T1` and `t1` are the same task on every system. Use the first spelling. Task and job IDs hold only English letters, digits, `-` and `_`. Owned paths must use full names, not Windows short names such as `FOLDER~1`.
 
 **What comparisons cannot tell you.** They cannot reconstruct deleted evidence or identify which overlapping process made a change. Checks compare file contents, file identity and timestamps, including the timestamps on job folders. A change made and undone between checks can escape notice if it leaves no visible difference. Keep independent backups.
 
-The launcher itself lives in the project. A job able to edit `scripts/job.py` could affect the next command you run before that job returns. On macOS and Linux a process with your account’s rights may be able to delete a lock file while it is held. This has not been tested. Protect the launcher and the outside notes and locks with host permissions.
+### Recover an open run
 
-**Limit on leftover processes.** The lock covers the launcher. It does not stop child processes that outlive it. A leftover process with your account's rights can still change project files, write outside notes or run the owner command. The launcher cannot authenticate who used your account. Isolate commands with host permissions and make sure leftover processes have stopped before relying on records. A killed launcher never completed its comparison. Check the affected work yourself. New files hidden by Git ignore rules outside owned paths can also escape the comparison.
+Before dispatch the launcher marks the task and job in the project’s outside `expected.json`. It keeps a separate mark for each overlapping job. It tries the record comparison even if the application snapshot fails. It clears its mark automatically only after both comparisons finish and the exit is saved. A failed snapshot, unreadable record tree, failed exit write or killed launcher can leave a mark behind. An idle lock alone never clears it.
 
-Reviews are stricter. Everything inside the owned paths is hashed, including files Git ignores and `vendor`, `node_modules` or `venv` folders. Links are recorded by their target and not followed. Only untracked Python caches are left out: `.pyc` files in `__pycache__`, and `.pytest_cache`, `.mypy_cache` and `.ruff_cache`. Clear them before a release. Own source folders, not whole apps, if tests or builds write files beside the source. Otherwise each run makes the review stale. Owned paths cannot hold another Git repository or job records.
+1. Stop leftover processes and wait for all launchers. Preserve the project and outside evidence. Retry the refused operation to see the open task, job and changed paths. Until resolved, the old list still applies across tasks. Preview, dispatch, finish and update apply stay blocked.
+2. Restore missing or changed records and notes from trusted copies. Preserve unexpected files outside the active folders. Check the work and any affected completions. If the evidence cannot be restored, keep this project stopped. Never reset the list by hand.
+3. Retry. The owner saves the printed object as `owner.json` in the named folder and replaces `OWNER DECISION` with the actual decision. The stop fingerprint identifies the saved exit or, if none was saved, the original `running.json`.
+4. Retry again, check the printed task, job and decision, then have the owner run the exact outside `confirm-owner` command. It checks the decision bytes and expected records again. A changed decision needs a new hash. Each confirmation resolves only the named mark. If the exit was missing the launcher records a failed exit. Resolve any other marks before finishing those jobs. Obtain fresh reviews for failed work.
+
+On macOS and Linux a process with your rights may be able to delete an open lock file. This has not been tested. Ignored files outside `scripts/` and outside owned paths can escape the general scan. Always keep independent backups.
+
+Reviews are stricter. Everything inside the owned paths is hashed, including files Git ignores and `vendor`, `node_modules` or `venv` folders. Links are recorded by their target and not followed. Outside `scripts/` the only omissions are untracked Python caches, including `.pyc` files in `__pycache__`, and `.pytest_cache`, `.mypy_cache` and `.ruff_cache`. Clear them before a release. Own source folders, not whole apps, if tests or builds write files beside the source. Otherwise each run makes the review stale. Owned paths cannot hold another Git repository or job records.
 
 The launcher also checks ignored settings. It records only names and modification times for `.env` and `.env.*`. It compares SHA-256 hashes for `.claude/settings*.json`, `.codex/config.toml`, `.codex/hooks.json` and `.codex/rules`. Changes to these files always count as outside scope, even inside owned folders. The exit record lists paths. Restoring the original state before return or preserving an environment file's timestamp can hide a change.
 
 After return, update the status and handoff, write the review brief and start a fresh verifier with the same owned paths. For ordinary blended work use the other tool. For security work use `--security yes` throughout and run separate Claude verifier and security-reviewer jobs.
 
 ```shell
-python scripts/job.py start --task T1 --job check --role verifier --tool claude --skill independent-verification --own src/item.py --brief docs/team-work/T1/CHECK.md --security no --review build --run
-python scripts/job.py finish --task T1 --job check
-python scripts/job.py finish --task T1 --job build
+python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" start --task T1 --job check --role verifier --tool claude --skill independent-verification --own src/item.py --brief docs/team-work/T1/CHECK.md --security no --review build --run
+python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" finish --task T1 --job check
+python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" finish --task T1 --job build
 ```
 
 The launcher saves the reply as `report.json` in the job folder. It removes a single surrounding JSON code fence on success. A verifier might return this object.
@@ -380,10 +397,10 @@ The launcher saves the reply as `report.json` in the job folder. It removes a si
 For a reporting correction, keep the original and save the corrected JSON object in the project. A builder or reviewer must have returned a usable pass with matching IDs, test evidence and any required label. A passing replacement may only add omitted skill names, and only if the job used them. Every other field must match `report.json`. A reviewer's skill omission can be corrected this way. A builder that omits a required skill needs a new job. Repeated keys in a report are refused. An empty, prose, mismatched or incomplete review needs a recorded failure and a fresh review. Use a project-relative path. The report must hold the same `task` and `job` IDs as the job, so a report from another job is refused. A correction cannot turn a saved failure into a pass. A failing verdict, an open blocking finding or a failed test needs a new job.
 
 ```shell
-python scripts/job.py finish --task T1 --job check --report docs/team-work/T1/corrected.json
+python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" finish --task T1 --job check --report docs/team-work/T1/corrected.json
 ```
 
-Use `"tests":[]` with a written `"no_tests"` reason when appropriate. Include `"label":"not cross-model"` for single-app and same-tool security reviews. Every test must exit 0. Preserve findings and evidence. Recorded blockers require a fresh review. Run finish for every review you start, including failed ones. The build cannot complete while a started review has no recorded finish. Finish records a crashed review as failed and closes a stale one. Both need a fresh review. If the launcher itself was killed, wait for all jobs to stop and check for leftover processes. The owner then saves `{"exit":1,"ended":0,"outside":null}` as `exit.json` in that job folder and runs finish. This exact hand-saved exit records a failure only. It cannot confirm other records. A killed review needs a fresh review. Finish checks the saved scope result and rechecks only owned content for changes. Edits and deletions there require a fresh review. Finish the builder after the reviews pass, then follow the project closing rules.
+Use `"tests":[]` with a written `"no_tests"` reason when appropriate. Include `"label":"not cross-model"` for single-app and same-tool security reviews. Every test must exit 0. Preserve findings and evidence. Recorded blockers require a fresh review. Run finish for every review you start, including failed ones. The build cannot complete while a started review has no recorded finish. Finish records a crashed review as failed and closes a stale one. Both need a fresh review. For an open mark, follow [open run recovery](#recover-an-open-run). Only for an older missing exit without an open mark, first confirm the job stopped. The owner then saves `{"exit":1,"ended":0,"outside":null}` as `exit.json` in that job folder and runs finish. This exact hand-saved exit records a failure only. It cannot confirm other records. A killed review needs a fresh review. Finish checks the saved scope result and rechecks only owned content for changes. Edits and deletions there require a fresh review. Finish the builder after the reviews pass, then follow the project closing rules.
 
 A handoff is not done until the receiver confirms it in writing: a dated line by the receiving role in the handoff record naming what it received. A receiver without write access states that line in its result, and the job that receives the result records it. The line reads `Received YYYY-MM-DD, <role>: <what was received>`. The launcher does not check it: it cannot tell which note in a free-text record is a handoff, who received it or whether the line is true, so a check would pass any dated line. The lead checks it.
 
@@ -396,7 +413,7 @@ Fast lane is manual. The active lead skips the separate builder brief, security 
 | Setup or update stopped | Use the named Blueprint command. Review skipped files and approve hashes in `team-manifest.json` before dispatch. |
 | Role, skill or routing error | Check the named file and `docs/team-work/README.md` with the owner. Verify approved hashes after edits. |
 | Start refused | Correct the named option, brief or settings file. Wait for active jobs. Use a new job ID for a changed preview. |
-| Launcher killed or job record damaged | Confirm the job stopped before the owner saves the printed `exit.json`. Restore the original `job.json` from a trusted copy. No job starts until it is readable. |
+| Launcher killed or job record damaged | Stop leftover processes. Restore trusted records and notes. An open run requires the owner's separate `confirm-owner` step. Use a printed failure exit only for a legacy record. |
 | Saved review unusable | Keep the original. Save the printed FAIL and run its finish command. Resolve the findings and get a fresh review. Only omitted skill names on a usable pass can be corrected. |
 | Bad `--report` file | Fix the named file and its IDs, or retry the saved report without `--report`. |
 | Review pending, failed or stale | Finish pending reviews, resolve `blocked.json` findings and run and finish the required roles with fresh job IDs against the same build. |
@@ -432,7 +449,7 @@ flowchart LR
 | `docs/team-work/HANDOFF.md` | 100 | 10000 |
 
 ```shell
-python scripts/check-memory.py
+python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory
 ```
 
 It only reads. It fails on a missing, empty or oversized file, a finished checkbox left in the active checklist, or a task-history heading in the status file. It also flags absolute user-folder paths in tracked documents. Check new and staged evidence yourself for names and machine details. Use `<repo>` for local paths. It warns at 80% of a limit. Change limits in [memory-limits.json](../memory-limits.json). Use `--root` to check another project folder.
@@ -487,13 +504,13 @@ These are written instructions. **To really block an action, use your app's own 
 
 <details><summary>Developer view: run the checks yourself</summary>
 
-You need Python 3.11 or newer. On some systems the command is `python3`. Run these from the Blueprint folder:
+You need Python 3.11 or newer. On some systems the command is `python3`. After [installing the user copy](ADOPTION.md), run these from the trusted, idle Blueprint folder:
 
 ```shell
-python scripts/sync-team.py
-python scripts/check-memory.py
+python -I -S -B scripts/sync-team.py
+python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory
 python -m unittest discover -s tests -v
-python scripts/check-installed.py --help
+python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-installed --help
 ```
 
 No extra packages are needed.
@@ -555,7 +572,9 @@ agentic-team-blueprint/
 │   ├── sync-team.py        Builds and checks templates
 │   ├── check-memory.py     Checks document size and upkeep
 │   ├── check-installed.py  Checks roles, skills and approved copies
-│   └── job.py              Previews, runs and checks jobs
+│   ├── job.py              Launcher source, never a project command
+│   ├── launcher.py         Installed as the outside entry point
+│   └── project-stub.py     Refusal notice for old commands
 └── tests/                  Unit tests
 ```
 

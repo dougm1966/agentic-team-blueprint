@@ -13,7 +13,7 @@ Job execution uses fake CLI responses. The native discovery test runs the instal
 
 ## Memory safeguards
 
-- Run `python -m unittest discover -s tests -v` and `python scripts/check-memory.py` from the repository root.
+- Run `python -m unittest discover -s tests -v` and `python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory` from the repository root.
 - Verify repeated completions keep status short, preserve task history, remove completed queue entries and maintain a current handoff.
 - Verify oversize files, missing files, completed queue entries and history headings cause failure; verify checks never write files. Test tracked documents with Windows and Unix user paths, redacted paths and web links. Fail without echoing personal data.
 - Check actual agent retrieval and budget estimates; verify no bulk historical loading. The static checker alone cannot prove these behaviors.
@@ -33,7 +33,9 @@ Run the read-only sync checker and unit tests. Verify installed configuration se
 
 ## Hardening checks
 
-- Run tests/test_jobs.py with unittest discovery. Check the 37-file default, Blueprint references, skipped-file warnings, custom AGENTS.md rules, optional skills, manifest recovery, locks and filtered server discovery. Check that shared Claude settings accept only deny and ask lists. Refuse unknown, duplicate and malformed settings before preview or launch. Report keys without values. Check local exclusion and paths outside the project. Confirm only the approved row can build each task and both fresh Claude reviews are required for security builds. Check job privacy and the website release checklist.
+- Run the outside entry in real isolated Python processes with a temporary user folder. Check fresh setup, update, disabled local scripts, source and bytecode isolation, drift detection and the Blueprint as working directory. Use only fake model calls. Exercise ignored scripts, failed snapshots, lost lists, a swapped record tree, interrupted publication, separate owner confirmation, concurrent returns and idle archiving.
+
+- Run tests/test_jobs.py with unittest discovery. Check the 35-file default, Blueprint references, skipped-file warnings, custom AGENTS.md rules, optional skills, manifest recovery, locks and filtered server discovery. Check that shared Claude settings accept only deny and ask lists. Refuse unknown, duplicate and malformed settings before preview or launch. Report keys without values. Check local exclusion and paths outside the project. Confirm only the approved row can build each task and both fresh Claude reviews are required for security builds. Check job privacy and the website release checklist.
 - Verify that every role includes `team-governance` and `living-documentation` in both formats. Check automatic inclusion at preview and start. Refuse a missing role declaration, either missing skill copy and reports missing a required skill, including reports for older jobs.
 - Test update preview, repeated interruptions, pending manifest validation, edits during recovery, owner-recorded merges, later releases, model preservation, unchanged project documents, missing files, approved hand edits, legacy manifests, shipped and approved hash drift, unsafe paths and changes during replacement. Exercise Git scope at exit, ignored settings, environment timestamps without content reads, ignored output, later documentation edits, corrected reports and stale reviews. Never start a real job in tests.
 - Refuse Codex for all five roles on security work across routes, fallback and lead. Refuse Codex project settings, hooks and rules before any Codex call. Change ignored and dependency files after a review. Leave failed, crashed and stale reviews unfinished. Swap reports between jobs and replace saved failures. Repeat team role names in agent subfolders. Put each program inside the project. Check that unrelated secrets are not passed on.

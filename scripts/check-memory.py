@@ -121,8 +121,8 @@ def inspect(root):
 def check(root):
     return inspect(root.resolve())[0]
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(prog=None):
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args()
     errors, warnings = inspect(args.root.resolve())

@@ -39,6 +39,11 @@ MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*")
 MODEL_QUESTION = "Which app (Codex or Claude) and exact model should each of these roles use"
 
 
+def launcher_command() -> str:
+    home = Path(os.environ.get("AGENTIC_TEAM_HOME") or Path.home() / ".agentic-team")
+    return f'python -I -S -B "{home / "launcher/v1/job.py"}"'
+
+
 def routing_rows(guide: str) -> list[tuple[str, list[str]]]:
     """Read the model table: each role name with its columns."""
     required = {*ROLES, "security builder"}
@@ -192,7 +197,7 @@ def check_project_rules(root: Path) -> None:
 
 def read_manifest(root: Path, manifest: Path) -> dict:
     if not manifest.exists():
-        raise ValueError(f"Missing {manifest.name}. From the Blueprint folder run python scripts/job.py init --root \"{root}\". "
+        raise ValueError(f"Missing {manifest.name}. Run {launcher_command()} init --root \"{root}\". "
                          "Review skipped files and add their owner-approved SHA-256 hashes to files in team-manifest.json.")
     data = read_json(manifest)
     if (set(data) - {"shipped", "pending"} != {"schema_version", "files"} or type(data["schema_version"]) is not int
@@ -222,8 +227,8 @@ def read_manifest(root: Path, manifest: Path) -> dict:
 def manifest_files(root: Path, manifest: Path) -> dict:
     data = read_manifest(root, manifest)
     if "pending" in data:
-        raise ValueError(f'Interrupted update. Before dispatch, run python scripts/job.py update --root "{root}" '
-                         "from the Blueprint folder.")
+        raise ValueError(f'Interrupted update. Before dispatch, run {launcher_command()} update --root "{root}" '
+                         "from the project root.")
     return data["files"]
 
 
@@ -375,7 +380,7 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
             missing = ROLE_SKILLS - required
             if missing:
                 raise ValueError(f"Missing required skills in {rel}: {sorted(missing)}. "
-                                 f'From the Blueprint folder, run python scripts/job.py update --root "{root}" '
+                                 f'Run {launcher_command()} update --root "{root}" '
                                  "--preview. With owner approval, apply the update without --preview. "
                                  "For manual merges add the missing skills to the role and approve its hash "
                                  "in team-manifest.json. See docs/ADOPTION.md in the Blueprint folder.")
@@ -403,8 +408,8 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
             read_text(local(root, rel))
     return roles
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(prog=None):
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--skill", action="append", default=[])

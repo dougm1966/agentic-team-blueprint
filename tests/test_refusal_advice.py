@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shlex
 import subprocess
 import sys
@@ -32,7 +33,7 @@ OWNER_STOP = "Hard stop. The owner must decide how to restore a trusted state be
 STOPPED = (r"Hard stop\. No new job on this task starts until the owner decides\. Preserve the evidence\. "
            r"The owner restores a trusted state, then while no job is running saves (\{[^}]*\}) as (\S+/owner\.json), "
            r"replacing OWNER DECISION with the decision\. Preview a new job on this task to get the confirm-owner command\.")
-FINISH_CHECK = "python scripts/job.py finish --task T1 --job check"
+FINISH_CHECK = "<launcher> finish --task T1 --job check"
 BLOCKED = f"{CHECK}/blocked.json"
 MISSING = "Missing or stale independent review. Run and finish: ['verifier']. Use new job IDs and --review build."
 OPEN = f"Open blocking findings or tests without exit code 0. Resolve {BLOCKED} and get a fresh review."
@@ -82,6 +83,8 @@ EXTRA = {
 CASES = {
     ("Setup or update stopped", "Use the named Blueprint command. Review skipped files and approve hashes in "
      "`team-manifest.json` before dispatch."): {
+        "outside": [("project root", "source"), ("special file", "special"),
+                    ("unlinked project notes", "linked"), ("Open run", "interrupted")],
         "setup": [
             ("Choose a separate", "root"), ("separate Blueprint package", "package"),
             ("Before installing", "drift"), ("Unknown Blueprint skills", "unknown"),
@@ -176,8 +179,8 @@ CASES = {
         ],
         "spelling": [("Use the existing spelling", "one"), ("differ only by case", "two")],
     },
-    ("Launcher killed or job record damaged", "Confirm the job stopped before the owner saves the printed "
-     "`exit.json`. Restore the original `job.json` from a trusted copy. No job starts until it is readable."): {
+    ("Launcher killed or job record damaged", "Stop leftover processes. Restore trusted records and notes. "
+     "An open run requires the owner's separate `confirm-owner` step. Use a printed failure exit only for a legacy record."): {
         "killed": [("Wait for T1/check", "start"), ("wait for it to return", "finish")],
         "record": [
             ("job.json", "missing"), ("job.json", "invalid"), ("IDs must match", "job"),
@@ -344,15 +347,16 @@ class RefusalAdvice(unittest.TestCase):
 
     def command(self, text, action="finish"):
         if action in ("init", "update"):
-            line = self.match(rf'python scripts/job.py ({action} --root "[^"]+"(?: --preview)?)', text)
+            line = self.match(rf'{re.escape(job.launcher_command())} ({action} --root "[^"]+"(?: --preview)?)', text)
         else:
-            line = self.match(rf'python scripts/job.py ({action} [^\n]+)', text)
+            line = self.match(rf'{re.escape(job.launcher_command())} ({action} [^\n]+)', text)
         return shlex.split(line)
 
     def hard_stop(self, text):
         self.assertRegex(text.strip(), f"(?:{re.escape(OWNER_STOP)}|{STOPPED})$")
 
     def advice(self, text, expected):
+        text = text.replace(job.launcher_command(), "<launcher>") if "<launcher>" in expected else text
         text = text.replace(str(self.root), "<root>").replace("\\", "/") if "<root>" in expected else text
         self.assertEqual(text[text.rindex("STOP: ") + 6:].strip(), expected)
 
@@ -368,6 +372,49 @@ class RefusalAdvice(unittest.TestCase):
     def retry(self, **args):
         self.assertIn("Job returned", self.p.start(**args))
 
+
+    def outside(self, message, kind):
+        p = self.p
+        if kind == "source":
+            with self.assertRaisesRegex(SystemExit, message):
+                runpy.run_path(job.__file__, run_name="__main__")
+        elif kind == "special":
+            p.write("scripts/file", "file")
+            entry = unittest.mock.Mock()
+            entry.is_dir.return_value = entry.is_file.return_value = False
+            walk = job.installed.walk
+            with patch.object(job.installed, "walk", side_effect=lambda root, name:
+                              [("scripts/file", entry, False)] if name == "scripts" else walk(root, name)):
+                self.assertIn("scripts/file", p.start(error=message))
+        elif kind == "linked":
+            path = job.run_folder(self.root)
+            test_jobs.make_link(path, self.root / "src")
+            try:
+                p.start(error=message)
+            finally:
+                path.rmdir() if os.name == "nt" else path.unlink()
+        else:
+            save = job.save
+            def stop(path, *args, **kwargs):
+                if path.name == "exit.json":
+                    raise OSError("exit unavailable")
+                save(path, *args, **kwargs)
+            with patch.object(job, "save", side_effect=stop):
+                p.start(error="exit unavailable")
+            path = self.root / JOBS / "build/job.json"
+            saved = path.read_bytes()
+            path.unlink()
+            self.assertIn("build/job.json", p.start("next", error=message))
+            path.write_bytes(saved)
+            text = p.start("next", error=message)
+            payload = self.match(r"saves (\{.*?\}) as ", text)
+            owner = self.named(text, f"{JOBS}/build/owner.json")
+            p.write(owner, payload.replace("OWNER DECISION", "Restored original"))
+            cmd = self.command(p.finish(error=message), "confirm-owner")
+            p.invoke(cmd[:-1] + ["0" * 64], message)
+            p.invoke(cmd)
+            self.assertEqual(job.load(path.with_name("exit.json")), job.KILLED)
+            self.retry(name="next")
 
     def setup(self, message, kind):
         p = self.p
@@ -394,7 +441,7 @@ class RefusalAdvice(unittest.TestCase):
             args = self.command(text, "init")
             p.invoke([str(self.root) if arg == "PATH" else arg for arg in args])
         elif kind == "package":
-            with patch.object(job, "__file__", str(self.root / "installed/scripts/job.py")):
+            with patch.object(job, "__file__", str(job.notes_folder(self.root) / "installed/scripts/job.py")):
                 text = p.invoke(init, message)
             p.invoke(self.command(text, "init"))
         elif kind == "drift":
@@ -600,9 +647,19 @@ class RefusalAdvice(unittest.TestCase):
                 index.rename(index.with_suffix(".preserved"))
                 text = p.start("next", error=message)
                 self.assertIn("Wait for T1/build to return", text)
-                self.assertIn("next idle launch rebuilds the list", text)
+                self.assertIn("Restore the trusted outside list", text)
             p.during_job = during
-            self.decide(p.start(error="outside notes/expected.json"))
+            p.start(error="outside notes/expected.json")
+            p.start("next", error=message)
+            index = job.run_folder(self.root) / "expected.json"
+            index.with_suffix(".preserved").rename(index)
+            # The launcher could not register the last two writes in the missing list.
+            for filename in ("report.json", "exit.json"):
+                (self.root / JOBS / "build" / filename).rename(index.parent / filename)
+            text = p.start("next", error="Open run")
+            payload = self.match(r"saves (\{.*?\}) as ", text)
+            p.write(f"{JOBS}/build/owner.json", payload.replace("OWNER DECISION", "Checked the saved files"))
+            p.invoke(self.command(p.start("next", error="confirm-owner"), "confirm-owner"))
             self.retry(name="next")
             return
         if kind == "planted":

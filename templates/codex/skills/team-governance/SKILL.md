@@ -10,6 +10,6 @@ description: Reusable team-governance guidance for an authorized task.
 - No inferred authorization or automatic next task.
 - Check usage on the approved tool before building. Keep management and review separate from building.
 - Check usage yourself. At 75% of a tool's usage window, start no new helpers on it.
-- Use scripts/job.py for delegated jobs. Check the prompt, report and review before closing work.
+- Use the outside launcher from the project root (`python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py"`) for delegated jobs. Check the prompt, report and review before closing work.
 
 Canonical authority: AGENTS.md and docs/team-work/README.md in the adopted project.
