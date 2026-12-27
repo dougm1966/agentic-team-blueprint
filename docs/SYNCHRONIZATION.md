@@ -14,8 +14,8 @@
 
 Edit canonical sources, never shared instructions in generated copies. From the Blueprint root with Python 3.11+:
 
-- `python scripts/sync-team.py --check` — read-only drift and format check (also the default).
-- `python scripts/sync-team.py --preview` — show drift without modifying files.
+- `python scripts/sync-team.py --check` — read-only check, also the default with no flag. It exits 1 on drift or a format error and 0 when the templates match.
+- `python scripts/sync-team.py --preview` — lists differences without writing and exits 0 on drift. Use `--check` when drift must fail a check.
 - `python scripts/sync-team.py --write` — regenerate managed templates only when approved.
 - `python scripts/check-memory.py` — memory check.
 - `python -m unittest discover -s tests -v` — fixture tests.

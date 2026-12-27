@@ -279,7 +279,8 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
             model, required = role_info(path, tool)
             missing = ROLE_SKILLS - required
             if missing:
-                raise ValueError(f"Missing required skills in {rel}: {sorted(missing)}")
+                raise ValueError(f"Missing required skills in {rel}: {sorted(missing)}. "
+                                 "Run job.py update from the Blueprint folder; see docs/ADOPTION.md")
             roles[tool, name] = (path, model, required)
             skills.update(required)
     for tool, name in roles:

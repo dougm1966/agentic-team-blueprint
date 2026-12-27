@@ -35,7 +35,9 @@ If the manifest is missing, repeat the same init command from the Blueprint fold
 
 ## Update an installed project
 
-Use the current Blueprint copy with the approved project manifest. Stop other writers first. Preview the plan from the Blueprint folder.
+Finish every review for a job, then finish the job it reviewed. Do this for all open jobs before upgrading. Stop other writers. Never copy scripts by hand. Use the current Blueprint and the approved project manifest.
+
+Preview the update from the Blueprint folder.
 
 ```powershell
 Set-Location "C:\Projects\agentic-team-blueprint"
@@ -46,9 +48,11 @@ Update checks listed scripts, agents and skills against two SHA-256 hashes in `t
 
 Older manifests can lack `shipped`. Apply records matching current copies and recognizes the exact launcher and both check scripts from the first launcher version. Other versions need a hand merge. If either script needs merging, update the pair together before running the installed check. Older checkers reject the new field.
 
-Finish open jobs before updating. Reports must include the task and job IDs and both required skills. Rerun jobs and reviews that lack this evidence.
+If the project was already upgraded with open jobs, reports need the task and job IDs and both required skills. Start a new job if its report lacks the required skills. Replace a review that predates those skills with a fresh review of the same job. Finish failed reviews first so the new reviewer sees the findings.
 
-If an older manifest omits `living-documentation`, the updater skips unlisted paths. After approval, rerun `init` from the Blueprint to add missing files. Review both `.agents/skills/living-documentation/SKILL.md` and `.claude/skills/living-documentation/SKILL.md` against the full canonical skill. Add the approved hashes to `files` for any unlisted copies. Check that every role declares both required skills when merging custom roles. Then check [Codex settings, programs and variables](GUIDE.md#codex-settings-and-programs). A project with other Codex settings, hooks, rules or a Python environment inside its folder must change them before the next job.
+If either copy of a required skill is missing from the manifest, preview and apply stop before writing. With owner approval, run the `init` command shown in the refusal from the Blueprint folder. It lists each file it creates, skips existing files and leaves the existing manifest unchanged. Review each listed path against its Blueprint template. For `living-documentation`, check both `.agents/skills/living-documentation/SKILL.md` and `.claude/skills/living-documentation/SKILL.md` against the full canonical skill. Add each approved SHA-256 hash to `files` as in step 5 and repeat the preview.
+
+Check that every role declares both required skills when merging custom roles. Then check [Codex settings, programs and variables](GUIDE.md#codex-settings-and-programs). A project with other Codex settings, hooks, rules or a Python environment inside its folder must change them before the next job.
 
 After approval, apply the same plan with the preview flag removed.
 
@@ -69,4 +73,14 @@ python -B scripts/job.py update --root "C:\Projects\MyProject" --record-merge sc
 python -B scripts/job.py update --root "C:\Projects\MyProject" --record-merge scripts/job.py
 ```
 
-This approves the named files exactly as they are and records their original Blueprint hashes. It only writes the manifest. Future updates can replace exact copies, including roles with just a model selection. Custom content still needs a hand merge when the Blueprint changes. Run the installed and memory checks in step 5 before dispatch.
+This approves the named files exactly as they are and records their original Blueprint hashes. It only writes the manifest. Future updates can replace exact copies, including roles with just a model selection. Custom content still needs a hand merge when the Blueprint changes.
+
+After the update and any approved merges, run both checks in the installed project.
+
+```powershell
+Set-Location "C:\Projects\MyProject"
+python -B scripts/check-installed.py --root . --manifest team-manifest.json
+python -B scripts/check-memory.py
+```
+
+Once both pass, review the changes and, with owner approval, commit the updated files and manifest together before starting new jobs.

@@ -684,7 +684,8 @@ def validate_report(job: dict, report: dict) -> None:
     # Older job records may predate a skill required of every role.
     missing = (installed.ROLE_SKILLS | set(job["skills"])) - set(used)
     if missing:
-        raise ValueError(f"Report missing required skills: {sorted(missing)}")
+        raise ValueError(f"Job {job['job']}: Report missing required skills: {sorted(missing)}. "
+                         "Start a new job or review with the required skills.")
     tests = report.get("tests")
     if not isinstance(tests, list):
         raise ValueError("Give a tests list with commands and exit codes.")
@@ -702,20 +703,39 @@ def validate_report(job: dict, report: dict) -> None:
         raise ValueError("Resolve blocking findings and require verdict pass with blocking [].")
 
 
+def returned_without_failure(root: Path, directory: Path) -> bool:
+    """A failed or still-running legacy review must go through finish to account for blockers."""
+    if not (directory / "exit.json").is_file():
+        return False
+    try:
+        returned(directory)
+    except JobFailed:
+        return False
+    saved = local(root, (directory / "report.json").relative_to(root).as_posix())
+    return (not load(directory / "exit.json").get("failed") and saved.is_file()
+            and not output_failed(saved.read_bytes()))
+
+
 def check_reviews(root: Path, job: dict) -> None:
     needed = {"verifier"}
     if job["security"] == "yes":
         needed.add("security-reviewer")
     jobs = folder(root, job["task"], job["job"]).parent
-    unfinished = sorted(
-        path.parent.name for path in jobs.glob("*/job.json")
-        if load(local(root, path.relative_to(root).as_posix())).get("review") == job["job"]
-        and (path.parent / "running.json").exists()
-        and not any((path.parent / name).exists() for name in REVIEW_RECORDS))
+    unfinished = []
+    legacy = []
+    stale = []
+    for path in jobs.glob("*/job.json"):
+        review = load(local(root, path.relative_to(root).as_posix()))
+        if (review.get("review") != job["job"] or not (path.parent / "running.json").exists()
+                or any((path.parent / name).exists() for name in REVIEW_RECORDS)):
+            continue
+        if not installed.ROLE_SKILLS.issubset(review["skills"]) and returned_without_failure(root, path.parent):
+            legacy.append(review["job"])
+            continue
+        unfinished.append(path.parent.name)
     if unfinished:
-        raise ValueError(f"Finish every review that was started for this job first: {unfinished}")
+        raise ValueError(f"Finish every review that was started for this job first: {sorted(unfinished)}")
     current = snapshot(root, job["owned"])
-    stale = ""
     open_findings = {role: blockers(root, job["task"], job["job"], role) for role in REVIEWERS}
     for path in jobs.glob("*/review.json"):
         review = returned(path.parent)
@@ -727,7 +747,10 @@ def check_reviews(root: Path, job: dict) -> None:
             raise ValueError("Review scope or security classification differs from the job.")
         review_route(review, job)
         if review["content"] != current:
-            stale = f" Changed since {review['job']}: {changed_names(review['content'], current)}."
+            stale.append(f"Changed since {review['job']}: {changed_names(review['content'], current)}.")
+            continue
+        if not installed.ROLE_SKILLS.issubset(review["skills"]):
+            legacy.append(review["job"])
             continue
         validate_report(review, load(path))
         open_findings[review["role"]].difference_update(review["prior_blockers"])
@@ -735,7 +758,8 @@ def check_reviews(root: Path, job: dict) -> None:
     if any(open_findings.values()):
         raise ValueError(f"Open blocking findings. Get a fresh review: {open_findings}")
     if needed:
-        raise ValueError(f"Missing or stale independent review. Run and finish: {sorted(needed)}.{stale}")
+        stale.extend(f"Review {name} predates the required skills. Start a fresh review." for name in legacy)
+        raise ValueError(" ".join([f"Missing or stale independent review. Run and finish: {sorted(needed)}.", *stale]))
 
 
 def finish(root: Path, args: argparse.Namespace) -> None:
@@ -857,6 +881,7 @@ def init(root: Path, extra: list[str]) -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("xb") as handle:
                 handle.write(files[name])
+            print(f"Created: {name}")
         if name.startswith((".claude/", ".agents/", ".codex/", "scripts/")) or name in (
                 "AGENTS.md", "CLAUDE.md", "docs/team-work/README.md", "docs/PROJECT-POLICY.md"):
             approved[name] = hashlib.sha256(files[name]).hexdigest()
@@ -864,6 +889,7 @@ def init(root: Path, extra: list[str]) -> None:
         print(f"Existing, skipped: {installed.MANIFEST}")
     elif approved:
         save(manifest, {"schema_version": 1, "files": approved, "shipped": approved})
+        print(f"Created: {installed.MANIFEST}")
     else:
         raise ValueError("Review the existing files and create team-manifest.json with approved hashes.")
     init_warnings(root)
@@ -959,6 +985,14 @@ def update(root: Path, preview: bool, merges: list[str] | None = None) -> None:
     before = hashlib.sha256(original).hexdigest()
     data = installed.read_manifest(root, manifest)
     approved = data["files"]
+    required = {f"{folder}/skills/{skill}/SKILL.md"
+                for skill in installed.ROLE_SKILLS for folder in (".agents", ".claude")}
+    unlisted = sorted(required - approved.keys())
+    if unlisted:
+        raise ValueError(f"Required skill files missing from {installed.MANIFEST}: {', '.join(unlisted)}. "
+                         f'With owner approval, run python -B scripts/job.py init --root "{root}" '
+                         "from the Blueprint folder. Review the copies, add their approved SHA-256 hashes "
+                         f"to files in {installed.MANIFEST}, then rerun update --preview. See docs/ADOPTION.md.")
     shipped = data.setdefault("shipped", {})
     interrupted = "pending" in data
     if merges:

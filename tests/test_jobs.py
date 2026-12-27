@@ -221,8 +221,9 @@ class Jobs(unittest.TestCase):
             with self.subTest(name=name):
                 original = (self.root / name).read_bytes()
                 self.approve(name, original.replace(declaration, b""))
-                with self.subTest(check="installed"), self.assertRaisesRegex(ValueError, "living-documentation"):
+                with self.subTest(check="installed"), self.assertRaisesRegex(ValueError, "living-documentation") as exc:
                     job.installed.team(self.root, self.root / "team-manifest.json")
+                self.assertIn("Run job.py update from the Blueprint folder; see docs/ADOPTION.md", str(exc.exception))
                 for run in (False, True):
                     with self.subTest(run=run):
                         self.start(Path(name).stem, run=run, error="living-documentation")
@@ -330,7 +331,59 @@ class Jobs(unittest.TestCase):
         data = job.load(record)
         data["skills"] = ["engineering-quality", "team-governance"]
         self.write(record.relative_to(self.root), json.dumps(data))
-        self.finish(skills=data["skills"], error="missing required skills: ['living-documentation']")
+        output = self.finish(skills=data["skills"], error="missing required skills: ['living-documentation']")
+        self.assertIn("build", output)
+        self.assertIn("Start a new job or review", output)
+
+    def legacy_review(self, finished=True):
+        self.start("legacy", "verifier", "build")
+        if finished:
+            self.finish("legacy")
+        directory = job.folder(self.root, "T1", "legacy")
+        for name in ["job.json", "report.json"] + (["review.json"] if finished else []):
+            path = directory / name
+            data = job.load(path)
+            data["skills"].remove("living-documentation")
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_recorded_review_predating_required_skills_needs_replacement(self):
+        self.start()
+        self.legacy_review()
+        output = self.finish(error="legacy")
+        self.assertIn("predates", output)
+        self.assertIn("fresh review", output)
+        self.review("fresh")
+        self.finish()
+
+    def test_legacy_review_cannot_clear_blockers(self):
+        self.start()
+        self.start("failed", "verifier", "build")
+        self.finish("failed", blocking=["missing test"], error="blocking findings")
+        self.legacy_review()
+        self.assertIn("failed", self.finish(error="Open blocking findings"))
+        self.review("fresh")
+        self.finish()
+
+    def test_returned_review_predating_required_skills_needs_replacement(self):
+        self.start()
+        self.legacy_review(finished=False)
+        output = self.finish(error="legacy")
+        self.assertIn("fresh review", output)
+        self.review("fresh")
+        self.finish()
+
+    def test_failed_returned_legacy_review_still_needs_finish(self):
+        self.start()
+        good = self.report
+        self.report = good | {"verdict": "fail", "blocking": ["missing test"]}
+        self.legacy_review(finished=False)
+        self.report = good
+        self.review("other")
+        self.assertIn("legacy", self.finish(error="Finish every review"))
+        self.finish("legacy", error="blocking findings")
+        self.finish(error="Open blocking findings")
+        self.review("fresh")
+        self.finish()
 
     def test_missing_report_evidence(self):
         self.start()
@@ -977,7 +1030,7 @@ class Jobs(unittest.TestCase):
     def test_clean_init_and_adopted_checks(self):
         target = self.root / "fresh"
         target.mkdir()
-        self.invoke(["init", "--root", str(target)])
+        output = self.invoke(["init", "--root", str(target)])
         manifest = target / "team-manifest.json"
         self.assertEqual(len(job.installed.team(target, manifest)), 10)
         self.assertIn("docs/team-work/.jobs.lock", (target / ".gitignore").read_text())
@@ -985,6 +1038,7 @@ class Jobs(unittest.TestCase):
         self.assertFalse((target / "tests").exists())
         files = {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()}
         self.assertEqual(len(files), 37, sorted(files))
+        self.assertEqual(set(re.findall(r"^Created: (.+)$", output, re.M)), files)
         self.assertEqual({name for name in files if name.startswith("docs/")}, {
             "docs/PROJECT-STATUS.md", "docs/PROJECT-POLICY.md", "docs/EXECUTION-CHECKLIST.md",
             "docs/KNOWLEDGE-INDEX.md", "docs/MEMORY-POLICY.md", "docs/DECISIONS.md",
@@ -1086,6 +1140,58 @@ class Jobs(unittest.TestCase):
                 self.invoke(["update", "--root", str(target)], "shipped")
                 with self.assertRaisesRegex(ValueError, "shipped"):
                     job.installed.check(target, manifest)
+
+    def test_upgrade_guide_orders_review_job_update_and_checks(self):
+        guide = (ROOT / "docs/ADOPTION.md").read_text(encoding="utf-8").split("## Update an installed project")[1]
+        steps = ["Finish every review", "then finish the job it reviewed",
+                 'scripts/job.py update --root "C:\\Projects\\MyProject" --preview\n',
+                 'scripts/job.py update --root "C:\\Projects\\MyProject"\n',
+                 "scripts/check-installed.py --root . --manifest team-manifest.json",
+                 "scripts/check-memory.py", "commit"]
+        for step in steps:
+            self.assertIn(step, guide)
+            guide = guide.split(step, 1)[1]
+
+    def test_update_requires_owner_approval_for_unlisted_role_skills(self):
+        target = self.root / "older"
+        target.mkdir()
+        setup = ["init", "--root", str(target)]
+        self.invoke(setup)
+        manifest = target / "team-manifest.json"
+        data = job.load(manifest)
+        names = [f"{folder}/skills/living-documentation/SKILL.md" for folder in (".agents", ".claude")]
+        for name in names:
+            (target / name).unlink()
+            del data["files"][name], data["shipped"][name]
+        launcher = target / "scripts/job.py"
+        launcher.write_bytes(b"old launcher")
+        data["files"]["scripts/job.py"] = data["shipped"]["scripts/job.py"] = hashlib.sha256(b"old launcher").hexdigest()
+        manifest.write_text(json.dumps(data))
+        before = manifest.read_bytes()
+        update = ["update", "--root", str(target)]
+        for flags in (["--preview"], []):
+            output = self.invoke(update + flags, error="living-documentation")
+            self.assertIn(f'job.py init --root "{target}"', output)
+            self.assertIn("team-manifest.json", output)
+            self.assertEqual(manifest.read_bytes(), before)
+            self.assertEqual(launcher.read_bytes(), b"old launcher")
+            for name in names:
+                self.assertIn(name, output)
+                self.assertFalse((target / name).exists())
+        output = self.invoke(setup)
+        self.assertEqual(manifest.read_bytes(), before)
+        for name in names:
+            self.assertIn(f"Created: {name}", output)
+            data["files"][name] = hashlib.sha256((target / name).read_bytes()).hexdigest()
+        self.invoke(update, error="living-documentation")
+        manifest.write_text(json.dumps(data))
+        self.invoke(update + ["--preview"])
+        self.invoke(update)
+        self.assertEqual(launcher.read_bytes(), (ROOT / "scripts/job.py").read_bytes())
+        for name in names:
+            self.assertEqual(job.load(manifest)["shipped"][name], data["files"][name])
+        self.assertEqual(len(job.installed.team(target, manifest)), 10)
+        self.assertEqual(memory.check(target), [])
 
     def test_update_preview_merge_and_repeat(self):
         target = self.root / "fresh"

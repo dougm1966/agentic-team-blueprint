@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -29,6 +31,20 @@ class SyncTests(unittest.TestCase):
         p = self.root / "templates/claude/agents/team-manager.md"
         p.write_text("drift", encoding="utf-8")
         self.assertTrue(MOD.check(self.root, self.files))
+
+    def test_documented_check_and_preview_exit_codes_on_drift(self):
+        path = self.root / "templates/claude/agents/team-manager.md"
+        path.write_bytes(b"drift")
+        guide = (ROOT / "docs/SYNCHRONIZATION.md").read_text(encoding="utf-8")
+        for flag, code in (("--check", 1), ("--preview", 0), ("", 1)):
+            with self.subTest(flag=flag):
+                command = [sys.executable, "-B", str(ROOT / "scripts/sync-team.py"), "--root", str(self.root)]
+                result = subprocess.run(command + ([flag] if flag else []), capture_output=True)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertIn(b"team-manager.md", result.stdout + result.stderr)
+                self.assertEqual(path.read_bytes(), b"drift")
+                if flag:
+                    self.assertRegex(guide, rf"scripts/sync-team.py {flag}`.*exits {code} on drift")
 
     def test_missing(self):
         (self.root / "templates/codex/skills/team-governance/SKILL.md").unlink()
