@@ -5,7 +5,7 @@
 | AGENTS.md | Universal engineering contract |
 | CLAUDE.md | Thin Claude entry point |
 | canonical/roles.json | Five model-independent roles |
-| canonical/skills/ | Shared skill source. Codex gets full copies in .agents/skills; Claude gets pointers, except preloaded team-governance |
+| canonical/skills/ | Shared skill source. Codex gets full copies in .agents/skills. Claude preloads team-governance and living-documentation in full and gets pointers for the rest |
 | templates/claude/ and templates/codex/ | Generated platform adapters |
 | docs/team-work/README.md | Owner-approved routing |
 | Project memory | Shared current state and history |
@@ -14,7 +14,7 @@
 
 Edit canonical sources, never shared instructions in generated copies. From the Blueprint root with Python 3.11+:
 
-- `python scripts/sync-team.py` — read-only drift and format check.
+- `python scripts/sync-team.py --check` — read-only drift and format check (also the default).
 - `python scripts/sync-team.py --preview` — show drift without modifying files.
 - `python scripts/sync-team.py --write` — regenerate managed templates only when approved.
 - `python scripts/check-memory.py` — memory check.
@@ -32,4 +32,4 @@ Before completing a change to team instructions, roles, skills or adapters, revi
 
 Register a new format adapter in scripts/sync-team.py. Map the same roles and skills into the platform's documented schema. Check instruction precedence, supported models, tool permissions and credential handling; add fixtures and native smoke tests. No model or provider is mandatory. Generic conversational adoption remains available without a native adapter. This is not a cross-platform execution engine.
 
-The Blueprint keeps all seven skills. [Init](ADOPTION.md#what-init-copies) copies four by default and adds selected extras in pairs. Regeneration refuses unexpected templates and linked or escaping managed paths during preflight. Use trusted, quiet directories. See [platform compatibility](PLATFORM-COMPATIBILITY.md) for adapter-specific controls.
+The Blueprint keeps all seven skills. [Init](ADOPTION.md#what-init-copies) copies five by default and adds selected extras in pairs. Regeneration refuses unexpected templates and linked or escaping managed paths during preflight. Use trusted, quiet directories. See [platform compatibility](PLATFORM-COMPATIBILITY.md) for adapter-specific controls.

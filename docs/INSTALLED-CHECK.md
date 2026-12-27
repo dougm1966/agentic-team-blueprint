@@ -23,7 +23,7 @@ Include every adopted managed instruction, role, skill and relevant configuratio
 
 Keep the approved manifest in version control or another trusted owner-controlled location. A temporary `pending` map pairs each planned installed hash with its Blueprint hash. Installed checks and jobs stop until you rerun the interrupted update. Never approve a pending manifest, regenerate it to silence drift or include secrets.
 
-Include both sets of role files, both skill trees, scripts, routing and merged instructions. Use Claude block-style skills lists and a Codex developer_instructions line like `Required skills: team-governance, engineering-quality`. Declare extra job skills with repeated --skill flags.
+Include both sets of role files, both skill trees, scripts, routing and merged instructions. Every managed role, including each approved extra role, must declare both `team-governance` and `living-documentation`. Use a Claude block-style `skills` list and a Codex `developer_instructions` line such as `Required skills: team-governance, living-documentation`. Both skills need approved, nonempty copies under `.agents/skills/` and `.claude/skills/`. A missing declaration or copy stops the installed check, preview and start. Passing `--skill` cannot repair an incomplete role. See [upgrade steps](ADOPTION.md#update-an-installed-project).
 
 Run from the adopted project root using Python 3.11+:
 ```shell

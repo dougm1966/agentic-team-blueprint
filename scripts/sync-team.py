@@ -12,8 +12,8 @@ ROLES = {"manager", "architect", "builder", "security-reviewer", "verifier"}
 # Restricted Claude tool lists; unlisted roles inherit all tools. Skill lets a role load skills per job.
 CLAUDE_TOOLS = {"architect": "Read, Grep, Glob, Skill", "security-reviewer": "Read, Grep, Glob, Skill",
                 "verifier": "Read, Grep, Glob, Bash, Skill"}
-# Claude preloads this skill in full; its other skills are pointers to the shared copy in .agents/skills.
-PRELOADED = {"team-governance"}
+# Every role requires these skills. Claude preloads full copies in this order.
+PRELOADED = ("team-governance", "living-documentation")
 REQUIRED_SKILLS = {"engineering-quality", "existing-project-audit", "independent-verification", "living-documentation", "security-privacy-review", "team-governance", "ui-accessibility-review"}
 
 def safe_path(root, path):
@@ -30,8 +30,9 @@ def claude(role, item):
         raise ValueError("Invalid Claude description")
     body = "\n".join("- " + line for line in item["instructions"])
     tools = f"tools: {CLAUDE_TOOLS[role]}\n" if role in CLAUDE_TOOLS else ""
+    skills = "".join(f"  - {name}\n" for name in PRELOADED)
     return (f"---\nname: team-{role}\ndescription: {desc}\nmodel: MODEL_ID_REQUIRED\n{tools}"
-            f"skills:\n  - team-governance\n---\n\n{body}\n")
+            f"skills:\n{skills}---\n\n{body}\n")
 
 def pointer(name, data):
     text = data.decode("utf-8").replace("\r\n", "\n")
@@ -43,7 +44,7 @@ def pointer(name, data):
     return f"{header}\n{body}\n".encode("utf-8")
 
 def codex(role, item):
-    body = "Required skills: team-governance\n" + "\n".join(item["instructions"])
+    body = f"Required skills: {', '.join(PRELOADED)}\n" + "\n".join(item["instructions"])
     values = {"name": "team-" + role, "description": item["description"],
               "model": "MODEL_ID_REQUIRED", "developer_instructions": body}
     text = "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in values.items())
@@ -107,6 +108,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Check for template drift without writing (default).")
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--preview", action="store_true")
     args = parser.parse_args()

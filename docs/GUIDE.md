@@ -208,7 +208,7 @@ See [docs/PLATFORM-COMPATIBILITY.md](PLATFORM-COMPATIBILITY.md). That review com
 
 A **skill** is a short instruction file that a role loads when a job needs it.
 
-Init copies the first four skills below. Add others with `init --skill NAME` as described in [setup](ADOPTION.md#what-init-copies).
+Init copies the first five skills below. Add others with `init --skill NAME` as described in [setup](ADOPTION.md#what-init-copies).
 
 | Skill | What it covers |
 | :--- | :--- |
@@ -251,7 +251,7 @@ How generation works:
 
 - Claude agents are Markdown with a YAML header. Codex agents are TOML (a simple settings format).
 - Codex gets a full copy of every skill.
-- Claude gets a short **pointer** file that says to read `.agents/skills/<name>/SKILL.md`. The exception is `team-governance`, which is preloaded and therefore copied in full.
+- Claude preloads full copies of `team-governance` and `living-documentation` for every role. Other skills use a short **pointer** to `.agents/skills/<name>/SKILL.md`.
 
 What the check does:
 
@@ -297,7 +297,7 @@ Only the owner changes them. The launcher accepts `blended` and `single-app` rou
 
 ## Start and finish a job
 
-From the adopted project root, check [installation](ADOPTION.md), routing and usage. Use a unique job ID per task. Repeat `--skill` and `--own` as needed. Use relative paths with forward slashes. The lead classifies security once for the task. The example uses a Codex Builder for ordinary work. For a security build use `--role builder --tool claude --security yes`. The Security builder row must match the exact model in `.claude/agents/team-builder.md`. Both review rows must name Claude for security work. With `--security yes` the launcher refuses Codex for all five roles, whatever the route or fallback. A Codex lead can start the Claude builder, reviewer and verifier jobs. An architect job needs Claude in the Architect row. A security manager job needs a Claude lead.
+From the adopted project root, check [installation](ADOPTION.md), routing and usage. Use a unique job ID per task. Provide at least one `--skill` and one `--own`. Repeat as needed. Preview and start automatically include `team-governance` and `living-documentation` from the role. Finish requires both names and all other job skills in the report. Use relative paths with forward slashes. The lead classifies security once for the task. The example uses a Codex Builder for ordinary work. For a security build use `--role builder --tool claude --security yes`. The Security builder row must match the exact model in `.claude/agents/team-builder.md`. Both review rows must name Claude for security work. With `--security yes` the launcher refuses Codex for all five roles, whatever the route or fallback. A Codex lead can start the Claude builder, reviewer and verifier jobs. An architect job needs Claude in the Architect row. A security manager job needs a Claude lead.
 
 ```shell
 python scripts/job.py start --task T1 --job build --role builder --tool codex --skill engineering-quality --own src/item.py --brief docs/team-work/T1/BRIEF.md --security no
@@ -349,7 +349,7 @@ python scripts/job.py finish --task T1 --job build
 The launcher saves the reply as `report.json` in the job folder. It removes a single surrounding JSON code fence on success. A verifier might return this object.
 
 ```json
-{"task":"T1","job":"check","skills":["team-governance","independent-verification"],"tests":[{"command":"python -m unittest","exit":0}],"verdict":"pass","blocking":[]}
+{"task":"T1","job":"check","skills":["team-governance","living-documentation","independent-verification"],"tests":[{"command":"python -m unittest","exit":0}],"verdict":"pass","blocking":[]}
 ```
 
 For a formatting or reporting correction, keep the original and save the corrected JSON object in the project. Use a project-relative path. The report must hold the same `task` and `job` IDs as the job, so a report from another job is refused. A correction cannot turn a saved failure into a pass. A failing verdict, an open blocking finding or a failed test needs a new job.

@@ -10,6 +10,7 @@ import sys
 import tomllib
 
 ROLES = ("manager", "architect", "builder", "security-reviewer", "verifier")
+ROLE_SKILLS = {"team-governance", "living-documentation"}
 TEAM = "docs/team-work"
 MANIFEST = "team-manifest.json"
 TEAM_RULES = (
@@ -276,6 +277,9 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
             if not path.is_file() or rel not in approved:
                 raise ValueError(f"Install and approve the {tool} role: {rel}")
             model, required = role_info(path, tool)
+            missing = ROLE_SKILLS - required
+            if missing:
+                raise ValueError(f"Missing required skills in {rel}: {sorted(missing)}")
             roles[tool, name] = (path, model, required)
             skills.update(required)
     for tool, name in roles:

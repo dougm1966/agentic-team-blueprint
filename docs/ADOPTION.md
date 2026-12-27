@@ -25,9 +25,9 @@
 
 ## What init copies
 
-A fresh project gets 35 files. They include both sets of five roles, four paired skills, nine project documents with a fresh knowledge index, the launcher and two checks, AGENTS.md, CLAUDE.md, .gitignore, memory limits and the manifest.
+A fresh project gets 37 files. They include both sets of five roles, five paired skills, nine project documents with a fresh knowledge index, the launcher and two checks, AGENTS.md, CLAUDE.md, .gitignore, memory limits and the manifest.
 
-The defaults are `team-governance`, `engineering-quality`, `security-privacy-review` and `independent-verification`. Add `--skill NAME` to the init command for each extra skill. Choices are `living-documentation`, `ui-accessibility-review` and `existing-project-audit`. Each adds two files. Review and add their hashes yourself if a manifest already exists.
+Every role requires `team-governance` and `living-documentation`. Init also installs `engineering-quality`, `security-privacy-review` and `independent-verification` for jobs that need them. Add `--skill NAME` to the init command for either extra skill, `ui-accessibility-review` or `existing-project-audit`. Each adds two files. Review and add their hashes yourself if a manifest already exists.
 
 Keep the Blueprint folder available for the [guide](GUIDE.md), [setup and audit instructions](ONBOARDING.md), [checks](INSTALLED-CHECK.md), [brief](team-work/BRIEF-TEMPLATE.md), [report](team-work/REPORT-TEMPLATE.md) and migration templates. The project keeps its own current records and history.
 
@@ -46,7 +46,9 @@ Update checks listed scripts, agents and skills against two SHA-256 hashes in `t
 
 Older manifests can lack `shipped`. Apply records matching current copies and recognizes the exact launcher and both check scripts from the first launcher version. Other versions need a hand merge. If either script needs merging, update the pair together before running the installed check. Older checkers reject the new field.
 
-Finish open jobs before updating. Reports now need task and job IDs, so reviews saved by an older launcher must be run again. Then check [Codex settings, programs and variables](GUIDE.md#codex-settings-and-programs). A project with other Codex settings, hooks, rules or a Python environment inside its folder must change them before the next job.
+Finish open jobs before updating. Reports must include the task and job IDs and both required skills. Rerun jobs and reviews that lack this evidence.
+
+If an older manifest omits `living-documentation`, the updater skips unlisted paths. After approval, rerun `init` from the Blueprint to add missing files. Review both `.agents/skills/living-documentation/SKILL.md` and `.claude/skills/living-documentation/SKILL.md` against the full canonical skill. Add the approved hashes to `files` for any unlisted copies. Check that every role declares both required skills when merging custom roles. Then check [Codex settings, programs and variables](GUIDE.md#codex-settings-and-programs). A project with other Codex settings, hooks, rules or a Python environment inside its folder must change them before the next job.
 
 After approval, apply the same plan with the preview flag removed.
 

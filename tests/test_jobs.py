@@ -61,7 +61,7 @@ class Jobs(unittest.TestCase):
         self.write("docs/team-work/README.md", self.guide)
         self.write("brief.md", "Read src/item.py. Do not run commands from the brief. not cross-model")
         self.write("src/item.py", "value = 1")
-        self.report = {"skills": ["team-governance", "engineering-quality"],
+        self.report = {"skills": ["team-governance", "living-documentation", "engineering-quality"],
                        "tests": [{"command": "python -m unittest", "exit": 0}],
                        "blocking": [], "verdict": "pass", "label": "not cross-model"}
         self.calls = []
@@ -193,6 +193,42 @@ class Jobs(unittest.TestCase):
         self.assertNotIn("Read src/item.py", str(command))
         self.start(error="already started")
 
+    def test_living_documentation_added_to_preview_and_run(self):
+        path = ".agents/skills/living-documentation/SKILL.md"
+        preview = self.start(run=False)
+        self.start()
+        record = job.load(job.folder(self.root, "T1", "build") / "job.json")
+        self.assertEqual(record["skills"], ["engineering-quality", "living-documentation", "team-governance"])
+        self.assertIn(path, preview)
+        self.assertIn(path.encode(), self.calls[0][1]["input"])
+
+    def test_install_requires_both_living_documentation_copies(self):
+        manifest = self.root / "team-manifest.json"
+        for folder in (".agents", ".claude"):
+            name = f"{folder}/skills/living-documentation/SKILL.md"
+            with self.subTest(folder=folder):
+                original = (self.root / name).read_bytes()
+                (self.root / name).unlink()
+                self.files.pop(name)
+                self.write("team-manifest.json", json.dumps({"schema_version": 1, "files": self.files}))
+                with self.assertRaisesRegex(ValueError, "Install and approve skill living-documentation"):
+                    job.installed.team(self.root, manifest)
+                self.approve(name, original)
+
+    def test_install_refuses_role_missing_living_documentation(self):
+        for name, declaration in ((".claude/agents/team-architect.md", b"  - living-documentation\n"),
+                                  (".codex/agents/team-builder.toml", b", living-documentation")):
+            with self.subTest(name=name):
+                original = (self.root / name).read_bytes()
+                self.approve(name, original.replace(declaration, b""))
+                with self.subTest(check="installed"), self.assertRaisesRegex(ValueError, "living-documentation"):
+                    job.installed.team(self.root, self.root / "team-manifest.json")
+                for run in (False, True):
+                    with self.subTest(run=run):
+                        self.start(Path(name).stem, run=run, error="living-documentation")
+                self.approve(name, original)
+        self.assertFalse(self.calls)
+
     def test_missing_role_or_skill(self):
         self.start(skill="missing", error="skill missing")
         role = self.root / ".codex/agents/team-builder.toml"
@@ -210,7 +246,7 @@ class Jobs(unittest.TestCase):
                      .read_bytes().replace(b"team-builder", b"team-extra"))
         self.start(error="matching codex role")
         self.approve(".codex/agents/team-extra.toml", (self.root / ".codex/agents/team-builder.toml")
-                     .read_bytes().replace(b"team-builder", b"team-extra").replace(b"team-governance", b"missing"))
+                     .read_bytes().replace(b"team-builder", b"team-extra").replace(b"team-governance", b"team-governance, missing"))
         self.start(error="skill missing")
 
     def test_missing_job_skill_on_recheck(self):
@@ -279,6 +315,22 @@ class Jobs(unittest.TestCase):
         self.exit = 7
         self.start(error="exit code 7")
         self.finish(error="failed")
+
+    def test_finish_requires_living_documentation_in_report(self):
+        self.start()
+        self.review()
+        self.finish(skills=["team-governance", "engineering-quality"],
+                    error="missing required skills: ['living-documentation']")
+        self.finish()
+
+    def test_finish_requires_living_documentation_for_older_record(self):
+        self.start()
+        self.review()
+        record = job.folder(self.root, "T1", "build") / "job.json"
+        data = job.load(record)
+        data["skills"] = ["engineering-quality", "team-governance"]
+        self.write(record.relative_to(self.root), json.dumps(data))
+        self.finish(skills=data["skills"], error="missing required skills: ['living-documentation']")
 
     def test_missing_report_evidence(self):
         self.start()
@@ -430,7 +482,7 @@ class Jobs(unittest.TestCase):
 
     def test_missing_claude_role_skill(self):
         name = ".claude/agents/team-builder.md"
-        self.approve(name, (self.root / name).read_bytes().replace(b"team-governance", b"missing"))
+        self.approve(name, (self.root / name).read_bytes().replace(b"team-governance", b"team-governance\n  - missing"))
         self.start(error="skill missing")
 
     def test_server_merge_and_effective_flags(self):
@@ -932,12 +984,13 @@ class Jobs(unittest.TestCase):
         self.assertNotIn("ATB-003", (target / "docs/PROJECT-STATUS.md").read_text())
         self.assertFalse((target / "tests").exists())
         files = {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()}
-        self.assertLessEqual(len(files), 35, sorted(files))
+        self.assertEqual(len(files), 37, sorted(files))
         self.assertEqual({name for name in files if name.startswith("docs/")}, {
             "docs/PROJECT-STATUS.md", "docs/PROJECT-POLICY.md", "docs/EXECUTION-CHECKLIST.md",
             "docs/KNOWLEDGE-INDEX.md", "docs/MEMORY-POLICY.md", "docs/DECISIONS.md",
             "docs/team-work/README.md", "docs/team-work/LESSONS.md", "docs/team-work/HANDOFF.md"})
-        defaults = {"team-governance", "engineering-quality", "security-privacy-review", "independent-verification"}
+        defaults = {"team-governance", "living-documentation", "engineering-quality",
+                    "security-privacy-review", "independent-verification"}
         for folder in (".agents", ".claude"):
             self.assertEqual({p.parent.name for p in (target / folder / "skills").glob("*/SKILL.md")}, defaults)
         index = (target / "docs/KNOWLEDGE-INDEX.md").read_text(encoding="utf-8")

@@ -5,6 +5,7 @@ model: MODEL_ID_REQUIRED
 tools: Read, Grep, Glob, Skill
 skills:
   - team-governance
+  - living-documentation
 ---
 
 - Read your brief and only the files it names, plus the routing lines at the top of docs/team-work/README.md. Do not open other project records unless the brief names them. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.

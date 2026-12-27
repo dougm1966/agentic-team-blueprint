@@ -31,7 +31,7 @@ FEATURES = ("plugins", "apps", "browser_use", "computer_use", "remote_plugin", "
 # Project settings that only shape the answer. Everything else can add access or run commands.
 CODEX_SETTINGS = {"model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity"}
 LABEL = "not cross-model"
-DEFAULT_SKILLS = {"team-governance", "engineering-quality", "security-privacy-review", "independent-verification"}
+DEFAULT_SKILLS = installed.ROLE_SKILLS | {"engineering-quality", "security-privacy-review", "independent-verification"}
 DEPENDENCIES = {".venv", "venv", "node_modules", "vendor"}
 # Python tools rewrite these during a review. Tracked copies are still compared.
 CACHE_FILE = re.compile(r"/(?:__pycache__/[^/]+\.pyc|\.(?:pytest|mypy|ruff)_cache/.+)$")
@@ -681,7 +681,8 @@ def validate_report(job: dict, report: dict) -> None:
     used = report.get("skills")
     if not isinstance(used, list) or not all(isinstance(name, str) for name in used):
         raise ValueError("List skills used in the report.")
-    missing = set(job["skills"]) - set(used)
+    # Older job records may predate a skill required of every role.
+    missing = (installed.ROLE_SKILLS | set(job["skills"])) - set(used)
     if missing:
         raise ValueError(f"Report missing required skills: {sorted(missing)}")
     tests = report.get("tests")

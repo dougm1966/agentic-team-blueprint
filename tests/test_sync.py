@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import shutil
 import tempfile
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,11 +68,22 @@ class SyncTests(unittest.TestCase):
                 self.assertIn(b"never reword or resend it", self.files[f"templates/{tool}/agents/team-{role}{suffix}"])
             self.assertIn(b"Security builder", self.files[f"templates/{tool}/skills/team-governance/SKILL.md"])
 
+    def test_every_role_requires_living_documentation_and_governance(self):
+        for role in MOD.ROLES:
+            with self.subTest(role=role):
+                header = self.files[f"templates/claude/agents/team-{role}.md"].split(b"\n---\n")[0]
+                self.assertIn(b"skills:\n  - team-governance\n  - living-documentation", header)
+                agent = tomllib.loads(self.files[f"templates/codex/agents/team-{role}.toml"].decode())
+                self.assertEqual(agent["developer_instructions"].splitlines()[0],
+                                 "Required skills: team-governance, living-documentation")
+
     def test_claude_skill_pointers(self):
-        pointer = self.files["templates/claude/skills/living-documentation/SKILL.md"]
-        self.assertIn(b".agents/skills/living-documentation/SKILL.md", pointer)
+        pointer = self.files["templates/claude/skills/engineering-quality/SKILL.md"]
+        self.assertIn(b".agents/skills/engineering-quality/SKILL.md", pointer)
         self.assertTrue(pointer.startswith(b"---"))
-        self.assertNotIn(b".agents/skills/", self.files["templates/claude/skills/team-governance/SKILL.md"])
+        for skill in ("team-governance", "living-documentation"):
+            self.assertEqual(self.files[f"templates/claude/skills/{skill}/SKILL.md"],
+                             (self.root / "canonical/skills" / skill / "SKILL.md").read_bytes())
 
 if __name__ == "__main__":
     unittest.main()
