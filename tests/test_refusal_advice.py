@@ -1,6 +1,8 @@
 """Rehearse launcher refusals against isolated projects and the fake CLI in test_jobs."""
 import ast
+import contextlib
 from contextlib import contextmanager
+import io
 import json
 from pathlib import Path
 import re
@@ -24,6 +26,55 @@ CHECK = f"{JOBS}/check"
 FIX = "docs/team-work/T1/fix.json"
 FINISH = "finish --task T1 --job check".split()
 
+# Rows whose advice is compared word for word. Rewording one is a deliberate change here too.
+OWNER_STOP = "Hard stop. The owner must decide how to restore a trusted state before retrying."
+STOPPED = (r"Hard stop\. No new job on this task starts until the owner decides\. Preserve the evidence\. "
+           r"The owner restores a trusted state, then while no job is running saves (\{[^}]*\}) as (\S+/owner\.json), "
+           r"replacing OWNER DECISION with the decision\. Then start a new job ID\.")
+FINISH_CHECK = "python scripts/job.py finish --task T1 --job check"
+BLOCKED = f"{CHECK}/blocked.json"
+MISSING = "Missing or stale independent review. Run and finish: ['verifier']. Use new job IDs and --review build."
+OPEN = f"Open blocking findings or tests without exit code 0. Resolve {BLOCKED} and get a fresh review."
+FINISHED = {
+    "exit": "Job build failed with exit code 7. Check report.json. If the provider flagged the request, stop and "
+            "tell the owner. Otherwise start a new job ID.",
+    "earlier": f"Finish review check first. Run {FINISH_CHECK}",
+    "pending": f"Finish every review that was started for this job first. Run:\n{FINISH_CHECK}",
+    "missing": MISSING, "changed": f"{MISSING} Changed since check: src/item.py.",
+    "open": "Open blocking findings. Get a fresh review: {'verifier': ['check']}. Resolve the listed blocked.json "
+            "findings and run and finish each listed role with a new job ID and --review build.",
+    "already": "Already recorded. Use a new job for further work.",
+    "closed": f"This review reported blockers. Start a fresh review. Resolve {BLOCKED} first.",
+    "crashed": "Recorded as a failed review. Job check failed with exit code 1. Check report.json. If the provider "
+               "flagged the request, stop and tell the owner. Otherwise start a new job ID. "
+               f"Start a fresh review after resolving {BLOCKED}.",
+    "builder": "This job saved a failing report and a replacement cannot change that. Resolve its blocking "
+               "findings and failed tests in a new job.",
+    "saved": OPEN, "supplied": OPEN,
+    "legacy": "Review legacy predates the required skills. Start a fresh review of the same job.",
+    "stale": "Stale review, now closed. Start a fresh review. Use a new job ID with --review build and the same "
+             "owned paths after writes stop. Changed: src/item.py",
+}
+OWNERSHIP = {
+    "../x": "Use a project-relative path with forward slashes: ../x",
+    "CON": "Invalid project path: CON. Use a valid file name without reserved characters or device names.",
+    "link": "Linked path: link. Choose an ordinary project file or directory instead.",
+    "outside": "Path outside project: outside. Choose a file inside the project.",
+    ".env": "Use a project document, never an environment file.",
+    "repo": "Owned path holds another Git repository. Own its inner paths by name: src/.git",
+    "unreadable": "Cannot check this linked path. Own the files beside it by name: src/unreadable",
+    "special": "Cannot check this special file. Keep it outside owned paths: src/special",
+    "socket": "Use a file or directory for ownership: socket",
+    "docs": "Keep job records outside owned paths. Narrow --own to application files.",
+    ".git": "Keep Git's own files outside owned paths. Narrow --own to application files.",
+    "short": "Use the full name of this path, src/item.py, instead of src/ITEM~1.PY.",
+}
+EXTRA = {
+    "Give this project agent": "Give this project agent one plain name line so it can be checked: <root>/{path}",
+    "Rename or remove": "Rename or remove {path}. It repeats the team role name team-builder.",
+    "Replace this linked": "Replace this linked agent path with project files so it can be checked: {path}",
+}
+
 # Each section supplies a documentation row and the cases that exercise it.
 # Cases give the handler, the expected diagnostic and the state to arrange.
 CASES = {
@@ -38,9 +89,10 @@ CASES = {
             ("File changed during update", "file race"), ("Manifest changed during update", "manifest race"),
             ("Missing team-manifest.json", "missing manifest"), ("Interrupted update", "dispatch"),
             ("Project root is not a directory", "bad directory"),
+            ("to return before updating", "running"),
         ],
         "manifest": [
-            ("valid UTF-8 JSON", "{"), ("approved version 1", {}),
+            ("valid UTF-8 JSON", "{"), ("with each key once", "twice"), ("approved version 1", {}),
             ("approved file hashes", {"files": {"x": "bad"}}),
             ("project-relative paths", {"files": {"../x": "0" * 64}}),
             ("shipped file hashes", {"shipped": {"x": "bad"}}),
@@ -110,6 +162,7 @@ CASES = {
             ("project document", ".env"), ("another Git repository", "repo"),
             ("Cannot check this linked", "unreadable"), ("special file", "special"),
             ("file or directory", "socket"), ("Keep job records", "docs"), ("Keep Git", ".git"),
+            ("Use the full name", "short"),
         ],
         "launch": [
             ("Claude for every role", "claude"), ("same security", "classification"),
@@ -118,15 +171,17 @@ CASES = {
             ("Set --review", "unknown"), ("different tool", "blended"),
             ("already started", "duplicate"), ("wait for it", "preview"),
         ],
+        "spelling": [("Use the existing spelling", "one"), ("differ only by case", "two")],
     },
     ("Launcher killed or job record damaged", "Confirm the job stopped before the owner saves the printed "
-     "`exit.json`. Restore the original `job.json` from a trusted copy. A new task ID needs old findings named by hand."): {
+     "`exit.json`. Restore the original `job.json` from a trusted copy. No job starts until it is readable."): {
         "killed": [("Wait for T1/check", "start"), ("wait for it to return", "finish")],
         "record": [
             ("job.json", "missing"), ("job.json", "invalid"), ("IDs must match", "job"),
             ("recorded role", "role"), ("owned paths", "owned"), ("owned paths", "empty"),
             ("List required skills", "skills"),
         ],
+        "cut_short": [("from a trusted copy. If its launcher was cut short", None)],
     },
     ("Saved review unusable", "Keep the original. Save the printed FAIL and run its finish command. "
      "Resolve the findings and get a fresh review. Only omitted skill names on a usable pass can be corrected."): {
@@ -143,7 +198,8 @@ CASES = {
     },
     ("Bad `--report` file", "Fix the named file and its IDs, or retry the saved report without `--report`."): {
         "supplied": [("valid UTF-8 JSON", "missing"), ("valid UTF-8 JSON", "typo"),
-                     ("own IDs", "wrong"), ("tests list", "tests"), ("JSON document", ".env")],
+                     ("own IDs", "wrong"), ("tests list", "tests"), ("JSON document", ".env"),
+                     ("only add omitted skill names", "rewrite")],
     },
     ("Review pending, failed or stale", "Finish pending reviews, resolve `blocked.json` findings and run "
      "and finish the required roles with fresh job IDs against the same build."): {
@@ -158,9 +214,15 @@ CASES = {
             ("predates", "legacy"), ("Stale review", "stale"),
         ],
     },
-    ("Hard stop", "Preserve the evidence. The owner decides how to recover before work resumes."): {
+    ("Hard stop", "Preserve the evidence. The owner restores a trusted state. If an `owner.json` is printed, the "
+     "owner saves it while no job is running, then use a new job ID."): {
         "damaged_review": [("No self-review", "role"), ("scope or security", "owned"),
                            ("Invalid recorded review", "report")],
+        "stopped": [("is stopped", "outside"), ("It changed job records", "records"),
+                    ("Another job changed these records", "tainted"), ("not confirmed", "running")],
+    },
+    ("Installed check failed", "Correct what the `FAIL` line names and run the check again."): {
+        "installed": [("Drift: ", None)],
     },
 }
 
@@ -170,18 +232,37 @@ def help_table():
                       *(f"| {problem} | {advice} |" for problem, advice in CASES)])
 
 
+def refuses(node):
+    """Every way these scripts can turn a caller away."""
+    if isinstance(node, ast.Raise):
+        return bool(node.exc) and not (isinstance(node.exc, ast.Name) and node.exc.id in ("ValueError", "TypeError"))
+    if isinstance(node, ast.Return):
+        return isinstance(node.value, ast.Constant) and type(node.value.value) is int and node.value.value != 0
+    if not isinstance(node, ast.Call):
+        return False
+    name, text = ast.unparse(node.func), ast.unparse(node)
+    if name in ("sys.exit", "exit", "quit", "os._exit", "SystemExit"):
+        return text != "sys.exit(main())"
+    if name == "print":
+        return "STOP:" in text or "sys.stderr" in text
+    return name in ("errors.append", "sys.stderr.write")
+
+
+def source_sites(source):
+    """Yield each refusal's line and whether it hides on a line that runs without it."""
+    lines = source.encode("utf-8").splitlines()
+    for node in ast.walk(ast.parse(source)):
+        if refuses(node):
+            yield node.lineno, bool(lines[node.lineno - 1][:node.col_offset].strip())
+
+
 def refusal_sites():
     """Track actual source locations, including repeated messages and indirect raises."""
     for module in (job, job.installed):
         path = Path(module.__file__)
-        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Raise) and node.exc and not (
-                    isinstance(node.exc, ast.Name) and node.exc.id in ("ValueError", "TypeError")):
-                yield str(path), node.lineno
-            if isinstance(node, ast.Call) and (ast.unparse(node.func) == "errors.append" or
-                    (ast.unparse(node.func) == "print" and "STOP:" in ast.unparse(node))):
-                yield str(path), node.lineno
+        for line, hidden in source_sites(path.read_text(encoding="utf-8-sig")):
+            # Line tracing cannot prove a shared line refused, so it is never discharged.
+            yield str(path), -line if hidden else line
 
 
 @contextmanager
@@ -211,6 +292,16 @@ class RefusalAdvice(unittest.TestCase):
             section = text[text.index("## If you are stuck"):].split("\n\n", 2)
             self.assertEqual("\n\n".join(section[:2]).rstrip(), help_table())
 
+    def test_guard_sees_every_way_to_refuse(self):
+        for source in ("if x: raise ValueError('a')", "x = 1; raise ValueError('a')",
+                       "if x: sys.exit('a')", "x or sys.exit('a')", "if x: return 1"):
+            with self.subTest(source=source):
+                self.assertIn((1, True), list(source_sites(source)))
+        for source in ("sys.exit('a')", "raise SystemExit('a')", "exit(2)", "print('a', file=sys.stderr)",
+                       "sys.stderr.write('a')", "return 1"):
+            with self.subTest(source=source):
+                self.assertIn((1, False), list(source_sites(source)))
+
     def test_refusals_and_new_refusal_guard(self):
         remaining = set(refusal_sites())
         self.assertGreater(len(remaining), 100)
@@ -228,7 +319,7 @@ class RefusalAdvice(unittest.TestCase):
                             finally:
                                 project.doCleanups()
         with self.subTest(guard="every refusal needs a row"):
-            self.assertFalse(remaining, [(Path(p).name, n, Path(p).read_text(encoding="utf-8").splitlines()[n-1])
+            self.assertFalse(remaining, [(Path(p).name, abs(n), Path(p).read_text(encoding="utf-8").splitlines()[abs(n)-1])
                                          for p, n in sorted(remaining)])
 
     def match(self, pattern, text):
@@ -247,7 +338,17 @@ class RefusalAdvice(unittest.TestCase):
         return shlex.split(line)
 
     def hard_stop(self, text):
-        self.assertRegex(text, r"(?i)hard stop\..*owner.*decide")
+        self.assertRegex(text.strip(), f"(?:{re.escape(OWNER_STOP)}|{STOPPED})$")
+
+    def advice(self, text, expected):
+        text = text.replace(str(self.root), "<root>").replace("\\", "/") if "<root>" in expected else text
+        self.assertEqual(text[text.rindex("STOP: ") + 6:].strip(), expected)
+
+    def decide(self, text):
+        """Follow the printed owner decision exactly."""
+        found = re.search(STOPPED, text)
+        self.assertIsNotNone(found, text)
+        self.p.write(found[2], found[1].replace("OWNER DECISION", "Restored and accepted"))
 
     def retry(self, **args):
         self.assertIn("Job returned", self.p.start(**args))
@@ -259,6 +360,14 @@ class RefusalAdvice(unittest.TestCase):
         init = ["init", "--root", str(self.root)]
         manifest = self.root / MANIFEST
         data = job.load(manifest)
+        if kind == "running":
+            p.start()
+            (self.root / JOBS / "build/exit.json").unlink()
+            text = p.invoke(update, message)
+            payload = self.match(r"save (\{.*?\}) as ", text)
+            p.write(self.named(text, f"{JOBS}/build/exit.json"), payload)
+            p.invoke(update)
+            return
         if kind == "bad directory":
             # check() also serves callers outside the CLI. Project cwd itself always exists.
             with self.assertRaisesRegex(ValueError, message) as error:
@@ -351,6 +460,77 @@ class RefusalAdvice(unittest.TestCase):
             return
         self.retry()
 
+    def installed(self, message, _):
+        p = self.p
+        original = (self.root / CODEX).read_bytes()
+        p.write(CODEX, "custom")
+        output = io.StringIO()
+        args = ["check-installed.py", "--root", str(self.root), "--manifest", str(self.root / MANIFEST)]
+        with patch.object(sys, "argv", args), contextlib.redirect_stderr(output), contextlib.redirect_stdout(output):
+            self.assertEqual(job.installed.main(), 1)
+        self.assertIn(message, output.getvalue())
+        p.write(self.named(output.getvalue(), CODEX), original)
+        with patch.object(sys, "argv", args), contextlib.redirect_stdout(output):
+            self.assertEqual(job.installed.main(), 0)
+
+    def spelling(self, message, kind):
+        p = self.p
+        p.start()
+        if kind == "one":
+            text = p.start("next", task="t1", error=message)
+            self.advice(text, "IDs ignore case. Use the existing spelling T1 instead of t1, or choose a different ID.")
+            self.retry(name="next", task=self.match(r"existing spelling (\w+)", text))
+            return
+        real = job.os.scandir
+        twins = [unittest.mock.Mock(**{"is_dir.return_value": True}) for _ in range(2)]
+        twins[0].name, twins[1].name = "T1", "t1"
+
+        def listing(path):
+            return twins if Path(path) == self.root / "docs/team-work" else real(path)
+
+        with patch.object(job.os, "scandir", side_effect=listing):
+            text = p.start("next", error=message)
+        self.advice(text, "Folders differ only by case: T1, t1. Use a new ID.")
+        self.retry(name="next", task="T2")
+
+    def stopped(self, message, kind):
+        p = self.p
+        p.start()
+        if kind == "running":
+            p.review()
+            p.start("open", own="other", task="T2")
+            (self.root / "docs/team-work/T2/jobs/open/exit.json").unlink()
+            p.write(f"{JOBS}/check/note.txt", "hand written")
+            text = p.finish(error=message)
+            payload = self.match(r"save (\{.*?\}) as ", text)
+            p.write(self.named(text, "docs/team-work/T2/jobs/open/exit.json"), payload)
+            p.finish()
+            return
+        if kind == "outside":
+            p.during_job = lambda: p.write("unowned", "change")
+            p.start("stray", own="other", error="Hard stop")
+            text = p.start("next", error=message)
+            self.decide(text)
+            self.retry(name="next")
+            return
+        if kind == "records":
+            p.review()
+        else:
+            p.start("check", "verifier", "build")
+        p.during_job = lambda: p.write(f"{CHECK}/report.json", "{}")
+        p.start("stray", task="T2", own="other", error="Hard stop")
+        text = p.start("next", error="It changed job records")
+        self.decide(text)
+        if kind == "records":
+            self.retry(name="next")
+            return
+        text = p.finish("check", error=message)
+        self.assertTrue(text.strip().endswith("Nothing in them counts. Start a new job ID after the owner's "
+                                              "decision on that job."), text)
+        self.retry(name="next")
+        p.review("fresh")
+        p.finish()
+
     def manifest(self, message, defect):
         p = self.p
         original = (self.root / MANIFEST).read_bytes()
@@ -366,13 +546,16 @@ class RefusalAdvice(unittest.TestCase):
             self.assertRegex(text, "Restore|Add these missing")
             p.write(self.named(text, path), approved)
         else:
+            if defect == "twice":
+                defect = "repeated"
             if defect == "environment":
                 data["files"][".env"] = "0" * 64
             elif defect == "unlisted":
                 data["files"].pop("AGENTS.md")
             elif isinstance(defect, dict):
                 data = data | defect if defect else {}
-            p.write(MANIFEST, "{" if defect == "{" else json.dumps(data))
+            broken = {"{": "{", "repeated": '{"files":{},' + json.dumps(data)[1:]}
+            p.write(MANIFEST, broken.get(defect) if isinstance(defect, str) and defect in broken else json.dumps(data))
             text = p.start(error=message)
             self.assertRegex(text, "Restore|Fix|add its approved|Remove environment")
             p.write(self.named(text, MANIFEST), original)
@@ -415,6 +598,8 @@ class RefusalAdvice(unittest.TestCase):
         with patch.object(job.installed, "linked", side_effect=lambda e:
                           (contents == "link" and e.name == agent.name) or linked(e)):
             text = p.start(error=message)
+        key = next(value for name, value in EXTRA.items() if name in text)
+        self.advice(text, key.format(path=path if "<root>" not in key else path))
         target = self.named(text, path)
         if "Rename or remove" in text:
             (self.root / target).unlink()
@@ -522,13 +707,21 @@ class RefusalAdvice(unittest.TestCase):
                               [("src/" + kind, entry, kind == "unreadable")] if name == "src" else walk(root, name)):
                 text = p.start(error=message)
             self.named(text, "src/" + kind)
+        elif kind == "short":
+            real = Path.resolve
+            alias, full = self.root / "src/ITEM~1.PY", self.root / "src/item.py"
+            with patch.object(Path, "resolve", lambda x, *a, **k: full if x == alias else real(x, *a, **k)):
+                text = p.start(own="src/ITEM~1.PY", error=message)
+            self.advice(text, OWNERSHIP[kind])
+            self.retry(own="src/item.py")
+            return
         elif kind == "repo":
             (self.root / "src/.git").mkdir()
             text = p.start(error=message)
             self.named(text, "src/.git")
         else:
             text = p.start(error=message, **args)
-        self.assertRegex(text, "Use a |Choose an? |Own |Keep it outside|Narrow --own")
+        self.advice(text, OWNERSHIP[kind])
         self.retry(own="src/item.py")
 
     def launch(self, message, kind):
@@ -616,12 +809,23 @@ class RefusalAdvice(unittest.TestCase):
         text = p.start("retry", error=message)
         target = self.match(r"Restore the original (\S+/job.json) from a trusted copy", text)
         self.assertEqual(target, f"{CHECK}/job.json")
-        self.assertIn("new task ID", text)
-        self.assertIn("name old findings by hand", text)
+        self.assertTrue(text.strip().endswith(
+            "If unavailable, hard stop. No job in this project starts until the record is readable. "
+            "The owner must decide how to recover it."), text)
         p.write(target, original)
         pending = p.start("retry", error="Finish review")
         p.invoke(self.command(pending))
         self.retry(name="retry")
+
+    def cut_short(self, message, _):
+        p = self.p
+        p.start()
+        p.write(f"{JOBS}/build/exit.json", '{"exit":')
+        text = p.start("next", error=message)
+        payload = self.match(r"owner saves (\{.*?\}) there", text)
+        self.assertEqual(json.loads(payload), {"exit": 1, "ended": 0, "outside": None})
+        p.write(self.match(r"Restore (\S+/exit\.json) from", text), payload)
+        self.retry(name="next")
 
     def unusable(self, message, change):
         p = self.p
@@ -664,7 +868,9 @@ class RefusalAdvice(unittest.TestCase):
         p.start("check", "verifier", "build")
         path = ".env" if defect == ".env" else FIX
         good = job.load(self.root / CHECK / "report.json")
-        if defect != "missing":
+        if defect == "rewrite":
+            p.write(path, json.dumps(good | {"findings": ["none"]}))
+        elif defect != "missing":
             p.write(path, "{" if defect == "typo" else json.dumps(good | (
                 {"job": "other", "verdict": "fail"} if defect == "wrong" else {"tests": None})))
         cmd = FINISH + ["--report", path]
@@ -673,7 +879,9 @@ class RefusalAdvice(unittest.TestCase):
         self.assertFalse((self.root / CHECK / "blocked.json").exists())
         self.assertFalse((self.root / CHECK / "review.json").exists())
         self.assertIn("Fix --report file", text)
-        if path == ".env":
+        if defect == "rewrite":
+            self.assertIn("retry the saved report", text)
+        if path == ".env" or defect == "rewrite":
             p.invoke(self.command(text))
         else:
             p.write(self.named(text, path), json.dumps(good))
@@ -714,7 +922,7 @@ class RefusalAdvice(unittest.TestCase):
         if kind == "exit":
             p.exit = 7
             text = p.start(error=message)
-            self.assertIn("new job", text)
+            self.advice(text, FINISHED[kind])
             self.named(text, "report.json")
             p.exit = 0
             self.retry(name="new")
@@ -728,7 +936,7 @@ class RefusalAdvice(unittest.TestCase):
         p.start()
         p.output = None
         if kind == "builder":
-            self.assertIn("new job", p.finish(error=message))
+            self.advice(p.finish(error=message), FINISHED[kind])
             self.retry(name="new")
             return
         if kind == "scope":
@@ -742,7 +950,7 @@ class RefusalAdvice(unittest.TestCase):
             if kind != "missing":
                 p.review()
             if kind == "already":
-                self.assertIn("new job", p.finish("check", error=message))
+                self.advice(p.finish("check", error=message), FINISHED[kind])
                 self.retry(name="new")
                 return
             if kind == "changed":
@@ -758,6 +966,7 @@ class RefusalAdvice(unittest.TestCase):
             p.report.update(verdict="pass", blocking=[])
             if kind in ("earlier", "pending"):
                 text = p.start("retry", error=message) if kind == "earlier" else p.finish(error=message)
+                self.advice(text, FINISHED[kind])
                 p.invoke(self.command(text))
                 if kind == "earlier":
                     self.retry(name="retry")
@@ -770,11 +979,7 @@ class RefusalAdvice(unittest.TestCase):
                 p.write("src/item.py", "changed")
             kwargs = {"verdict": "fail", "blocking": ["missing tests"]} if kind == "supplied" else {}
             text = p.finish("build" if kind == "open" else "check", error=message, **kwargs)
-        if kind in ("open", "missing", "changed"):
-            self.assertEqual(self.match(r"--review (\w+)", text), "build")
-            self.assertIn("verifier", text)
-        else:
-            self.assertIn("fresh review", text)
+        self.advice(text, FINISHED[kind])
         if kind in ("saved", "closed", "crashed", "supplied"):
             self.assertTrue((self.root / self.named(text, f"{CHECK}/blocked.json")).is_file())
         p.review("fresh")
@@ -790,5 +995,10 @@ class RefusalAdvice(unittest.TestCase):
             del data["verdict"]
         else:
             data[field] = "builder" if field == "role" else ["elsewhere"]
+        original = path.read_bytes()
         p.write(path, json.dumps(data))
-        self.hard_stop(p.finish(error=message))
+        text = p.finish(error=message)
+        self.hard_stop(text)
+        p.write(path, original)
+        self.decide(text)
+        p.finish()

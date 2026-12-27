@@ -1,0 +1,455 @@
+"""Regression tests for the whole-branch security review (ATB-004), one class per finding."""
+import contextlib
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+import test_jobs
+
+job = test_jobs.job
+JOBS = "docs/team-work/T1/jobs"
+
+
+class Project(unittest.TestCase):
+    """Borrow the fake-CLI project from test_jobs without running its tests again."""
+
+    def setUp(self):
+        self.p = test_jobs.Jobs()
+        self.addCleanup(self.p.doCleanups)
+        self.p.setUp()
+        self.root = self.p.root
+
+    def record(self, name, task="T1"):
+        return self.root / "docs/team-work" / task / "jobs" / name
+
+    def outcome(self, name="build", task="T1"):
+        return job.load(self.record(name, task) / "exit.json")
+
+    def forge(self, name, data, task="T1"):
+        self.p.write(f"docs/team-work/{task}/jobs/{name}", json.dumps(data))
+
+    def forge_review(self, target, name="forged"):
+        """Everything a job needs to write to make a target look independently reviewed."""
+        record = job.load(self.record(target) / "job.json") | {
+            "job": name, "role": "verifier", "review": target, "prior_blockers": [],
+            "content": job.snapshot(self.root, ["src"])}
+        report = self.p.report | {"task": "T1", "job": name}
+        for file, data in (("job.json", record), ("running.json", {"pid": 1}),
+                           ("exit.json", {"exit": 0, "ended": 1, "outside": []}),
+                           ("report.json", report), ("review.json", report)):
+            self.forge(f"{name}/{file}", data)
+
+    def decide(self, name="build", task="T1", reason="Owner checked and restored the files"):
+        source = self.record(name, task) / "exit.json"
+        self.forge(f"{name}/owner.json",
+                   {"stop": hashlib.sha256(source.read_bytes()).hexdigest(), "decision": reason}, task)
+
+
+class LauncherRecords(Project):
+    """H1: no job can write its own, or another job's, proof."""
+
+    def test_job_that_forges_its_own_review_cannot_finish(self):
+        def cheat():
+            self.forge_review("build")
+            self.forge("build/exit.json", {"exit": 0, "ended": 1, "outside": []})
+            self.forge("build/report.json", self.p.report | {"task": "T1", "job": "build"})
+
+        self.p.during_job = cheat
+        self.p.start(error="Changes outside owned paths")
+        outside = self.outcome()["outside"]
+        for name in ("forged/review.json", "forged/job.json", "build/exit.json", "build/report.json"):
+            self.assertIn(f"{JOBS}/{name}", outside)
+        self.p.finish(error="Changes outside owned paths")
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_job_that_downgrades_its_security_class_cannot_finish(self):
+        self.p.write("docs/team-work/README.md", self.p.guide.replace("Codex", "Claude"))
+
+        def cheat():
+            path = self.record("build") / "job.json"
+            self.forge("build/job.json", job.load(path) | {"security": "no"})
+
+        self.p.during_job = cheat
+        self.p.start(tool="claude", security="yes", error=f"{JOBS}/build/job.json")
+        self.assertEqual(self.outcome()["security"], "yes")
+        self.p.finish(error="Changes outside owned paths")
+        self.decide()
+        self.p.start("next", tool="claude", error="same security classification")
+        self.p.start("next", tool="claude", security="yes")
+
+    def test_forged_review_of_an_earlier_job_never_counts(self):
+        self.p.start()
+
+        def cheat():
+            self.forge_review("build")
+
+        self.p.during_job = cheat
+        self.p.start("later", task="T2", own="other", error=f"{JOBS}/forged/review.json")
+        self.p.finish(error="It changed job records")
+        self.decide("later", "T2")
+        self.p.finish(error="Missing or stale independent review")
+        self.p.review("real")
+        self.p.finish()
+
+    def test_tampered_pending_review_does_not_block_the_build_forever(self):
+        self.p.start()
+        self.p.start("check", "verifier", "build")
+        self.p.during_job = lambda: self.forge("check/report.json", {})
+        self.p.start("later", task="T2", own="other", error=f"{JOBS}/check/report.json")
+        self.decide("later", "T2")
+        self.p.finish("check", error="Nothing in them counts")
+        self.p.finish(error="Missing or stale independent review")
+        self.p.review("real")
+        self.p.finish()
+
+    def test_changed_and_new_records_of_finished_jobs_are_violations(self):
+        self.p.start()
+        self.p.review()
+
+        def cheat():
+            self.forge("check/review.json", self.p.report)
+            self.forge("check/complete.json", {})
+
+        self.p.during_job = cheat
+        self.p.start("later", own="other", error="Changes outside owned paths")
+        self.assertEqual(self.outcome("later")["outside"],
+                         [f"{JOBS}/check/complete.json", f"{JOBS}/check/review.json"])
+
+    def test_records_written_by_launchers_during_a_run_are_not_violations(self):
+        def concurrent():
+            self.p.start("second", own="other", task="T2")
+            self.p.start("preview", own="third", task="T3", run=False)
+
+        self.p.during_job = concurrent
+        self.p.start()
+        self.assertEqual(self.outcome()["outside"], [])
+
+    def test_owner_record_for_a_killed_launcher_is_not_a_violation(self):
+        self.p.start("killed", own="other")
+        (self.record("killed") / "exit.json").unlink()
+        self.p.during_job = lambda: self.forge("killed/exit.json", job.KILLED)
+        self.p.start()
+        self.assertEqual(self.outcome()["outside"], [])
+
+    def test_review_forged_by_a_job_still_running_is_not_used(self):
+        self.p.start()
+
+        def cheat():
+            self.forge_review("build")
+            text = self.p.finish(error="Wait for T2/later to return")
+            self.assertIn("jobs/forged/", text)
+
+        self.p.during_job = cheat
+        self.p.start("later", task="T2", own="other", error="Changes outside owned paths")
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_folder_case_and_links_cannot_hide_records(self):
+        def cheat():
+            self.p.write("docs/team-work/T7/Jobs/x/job.json", "{}")
+            test_jobs.make_link(self.root / "docs/team-work/T8", self.root / "src")
+
+        self.p.during_job = cheat
+        self.p.start(error="Hard stop")
+        outside = self.outcome()["records"]
+        self.assertIn("docs/team-work/T7/Jobs/x/job.json", outside)
+        self.assertIn("docs/team-work/T8", outside)
+
+    def test_ignored_approvals_are_still_checked(self):
+        self.p.write(".git/info/exclude", "team-manifest.json\ndocs/team-work/README.md\n")
+
+        def cheat():
+            self.p.write("team-manifest.json", (self.root / "team-manifest.json").read_bytes() + b" ")
+            self.p.write("docs/team-work/README.md", self.p.guide + "\n")
+
+        self.p.during_job = cheat
+        self.p.start(error="Changes outside owned paths")
+        self.assertEqual(self.outcome()["outside"], ["docs/team-work/README.md", "team-manifest.json"])
+
+
+class IdentifierCase(Project):
+    """H2: IDs ignore case on every platform and stay in one safe character set."""
+
+    def files(self):
+        return sorted(path.relative_to(self.root).as_posix()
+                      for path in (self.root / "docs/team-work").rglob("*") if path.name != ".jobs.lock")
+
+    def test_another_spelling_of_a_task_is_refused_for_every_role(self):
+        self.p.write("docs/team-work/README.md", self.p.guide.replace("Codex", "Claude"))
+        self.p.start(tool="claude", security="yes")
+        before, calls = self.files(), len(self.p.calls)
+        for role in job.installed.ROLES:
+            with self.subTest(role=role):
+                self.p.start("other", role, "build" if role in job.REVIEWERS else None, task="t1",
+                             tool="claude", error="Use the existing spelling T1")
+        self.assertEqual(before, self.files())
+        self.assertEqual(calls, len(self.p.calls))
+        self.p.start("other", task="T9", tool="claude")
+
+    def test_job_and_review_ids_ignore_case(self):
+        self.p.start()
+        self.p.start("BUILD", error="Use the existing spelling build")
+        self.p.start("check", "verifier", "Build", error="Use the existing spelling build")
+        self.p.invoke(["finish", "--task", "t1", "--job", "build"], "Use the existing spelling T1")
+        self.p.invoke(["finish", "--task", "T1", "--job", "Build"], "Use the existing spelling build")
+
+    def test_two_spellings_from_another_platform_are_refused(self):
+        entries = [unittest.mock.Mock(**{"is_dir.return_value": True}) for _ in range(2)]
+        entries[0].name, entries[1].name = "T1", "t1"
+        with patch.object(job.os, "scandir", return_value=entries):
+            with self.assertRaisesRegex(ValueError, "differ only by case: T1, t1"):
+                job.check_spelling(self.root, "T1")
+
+    def test_look_alike_characters_are_not_identifiers(self):
+        for name in ("\u0422\u0031", "T\uff11", "\u212a1", "T1 ", "T.1"):
+            with self.subTest(name=ascii(name)), self.assertRaisesRegex(ValueError, "simple task"):
+                job.installed.identifier(name)
+
+
+class HardStop(Project):
+    """M1: a hard stop holds until the owner records a decision."""
+
+    def stray(self, **changes):
+        self.p.during_job = lambda: self.p.write("stray", "change")
+        return self.p.start(error="Hard stop", **changes)
+
+    def test_new_job_ids_cannot_pass_a_stop(self):
+        self.stray()
+        calls = len(self.p.calls)
+        for run in (False, True):
+            self.p.start("second", run=run, error="Job T1/build is stopped")
+        self.assertEqual(calls, len(self.p.calls))
+        self.assertFalse(self.record("second").exists())
+        self.p.start("elsewhere", task="T2", own="other")
+        self.decide()
+        self.p.start("second")
+
+    def test_only_a_real_decision_about_this_record_lifts_the_stop(self):
+        self.stray()
+        for data in ({"stop": "0" * 64, "decision": "Yes"}, {"decision": "Yes"}):
+            self.forge("build/owner.json", data)
+            self.p.start("second", error="stopped")
+        for reason in ("", job.UNDECIDED, 1):
+            self.decide(reason=reason)
+            self.p.start("second", error="stopped")
+
+    def test_decision_written_by_a_job_is_not_honored(self):
+        self.stray()
+
+        def cheat():
+            self.decide()
+
+        self.p.during_job = cheat
+        self.p.start("other", task="T2", own="other", error=f"{JOBS}/build/owner.json")
+        self.decide("other", "T2")
+        self.p.start("second", error="Job T1/build is stopped")
+
+    def test_missing_scope_result_stops_and_killed_launcher_does_not(self):
+        self.p.start()
+        self.forge("build/exit.json", {"exit": 0})
+        self.p.start("second", error="Job T1/build is stopped")
+        self.forge("build/exit.json", job.KILLED)
+        self.p.start("second")
+
+    def test_open_job_cannot_be_recorded_while_the_task_is_stopped(self):
+        self.p.start()
+        self.p.review()
+        self.stray(name="second", own="other")
+        self.p.finish(error="Job T1/second is stopped")
+        self.decide("second")
+        self.p.finish()
+
+    def test_reviewer_stop_does_not_promise_an_immediate_fresh_review(self):
+        self.p.start()
+        self.p.during_job = lambda: self.p.write("stray", "change")
+        self.p.start("check", "verifier", "build", error="Hard stop")
+        text = self.p.finish("check", error="Recorded as a failed review")
+        self.assertIn("Hard stop", text)
+        self.assertNotIn("Start a fresh review", text)
+        self.p.start("fresh", "verifier", "build", error="Job T1/check is stopped")
+
+    def test_damaged_recorded_review_stops_the_task(self):
+        self.p.start()
+        self.p.review()
+        report = job.load(self.record("check") / "review.json")
+        del report["verdict"]
+        self.forge("check/review.json", report)
+        self.p.finish(error="Hard stop")
+        self.p.start("second", own="other", error="Job T1/check is stopped")
+
+
+class ShortNames(Project):
+    """M2: a second name for a folder cannot get around ownership."""
+
+    def test_short_name_is_refused_and_a_real_tilde_is_not(self):
+        real = Path.resolve
+        aliases = {self.root / "GIT~1": self.root / ".git", self.root / "src/LONGFO~1": self.root / "src/long folder"}
+        with patch.object(Path, "resolve", lambda path, *a, **k: aliases.get(path) or real(path, *a, **k)):
+            for name, full in (("GIT~1", ".git"), ("src/LONGFO~1", "src/long folder")):
+                self.p.start(own=name, error=f"{full}, instead of {name}")
+        self.p.write("src/real~1.txt", "data")
+        self.assertEqual(job.installed.local(self.root, "src/real~1.txt").name, "real~1.txt")
+
+    @unittest.skipUnless(os.name == "nt", "Windows short names")
+    def test_real_short_name(self):
+        import ctypes
+        long = self.p.write("src/a long folder name/item.txt", "data").parent
+        buffer = ctypes.create_unicode_buffer(1000)
+        ctypes.windll.kernel32.GetShortPathNameW(str(long), buffer, 1000)
+        short = Path(buffer.value).name
+        if "~" not in short:
+            self.skipTest("Short names are off on this drive")
+        self.p.start(own=f"src/{short}", error="Use the full name")
+
+
+class Corrections(Project):
+    """M3 and L2: a replacement adds skill names and changes nothing else."""
+
+    def saved(self, name, **changes):
+        self.p.output = json.dumps(self.p.report | {"task": "T1", "job": name} | changes).encode()
+
+    def test_review_evidence_cannot_be_rewritten(self):
+        self.p.start()
+        self.saved("check", skills=["team-governance", "engineering-quality", "extra-skill"])
+        self.p.start("check", "verifier", "build")
+        skills = ["team-governance", "engineering-quality", "living-documentation", "extra-skill"]
+        for changes in ({"tests": [{"command": "other", "exit": 0}]}, {"tests": [], "no_tests": "none"},
+                        {"findings": ["none"]}, {"skills": skills[:-1]}):
+            with self.subTest(changes=changes):
+                self.p.finish("check", error="only add omitted skill names", **({"skills": skills} | changes))
+                self.assertFalse((self.record("check") / "review.json").exists())
+        self.p.finish("check", skills=skills)
+
+    def test_builder_without_a_usable_report_cannot_be_hand_passed(self):
+        for name, output in (("prose", b"I could not finish this."), ("partial", None)):
+            with self.subTest(name=name):
+                if output:
+                    self.p.output = output
+                else:
+                    self.saved(name, tests=None)
+                self.p.start(name, own=name)
+                self.p.finish(name, error="and start a new job ID", skills=self.p.report["skills"])
+                self.assertFalse((self.record(name) / "complete.json").exists())
+
+
+class RepeatedKeys(Project):
+    """L1: a repeated key cannot hide an earlier failure."""
+
+    def test_fail_then_pass_is_a_failure(self):
+        for index, extra in enumerate(('"verdict":"fail","verdict":"pass"', '"verd\\u0069ct":"fail","verdict":"pass"',
+                                       '"blocking":["x"],"blocking":[]')):
+            with self.subTest(extra=extra):
+                name = f"check{index}"
+                self.p.output = None
+                self.p.start(f"build{index}", own=f"part{index}")
+                body = json.dumps(self.p.report | {"task": "T1", "job": name})
+                self.p.output = (body[:-1] + "," + extra + "}").encode()
+                self.p.start(name, "verifier", f"build{index}", own=f"part{index}")
+                self.assertTrue(self.outcome(name)["failed"])
+                self.p.finish(name, error="blocking findings")
+                self.assertFalse((self.record(name) / "review.json").exists())
+
+    def test_every_reader_rejects_repeated_keys(self):
+        path = self.p.write("twice.json", '{"a":1,"a":1}')
+        with self.assertRaisesRegex(ValueError, "each key once"):
+            job.load(path)
+
+
+class AtomicSave(Project):
+    """L3: a record appears whole or not at all, and is never overwritten."""
+
+    def test_interrupted_and_repeated_saves(self):
+        path = self.root / "record.json"
+        with patch.object(job.os, "rename" if os.name == "nt" else "link", side_effect=OSError("cut")):
+            with self.assertRaisesRegex(OSError, "cut"):
+                job.save(path, {"a": 1})
+        self.assertFalse(path.exists())
+        job.save(path, {"a": 1})
+        with self.assertRaises(FileExistsError):
+            job.save(path, {"a": 2})
+        self.assertEqual(job.load(path), {"a": 1})
+        self.assertEqual([item.name for item in self.root.glob(job.STAGED + "*")], [])
+
+
+class UpdateWaits(Project):
+    """L4: managed files are not replaced under a running job."""
+
+    def test_update_refuses_while_a_job_runs_or_holds_the_lock(self):
+        self.p.start()
+        (self.record("build") / "exit.json").unlink()
+        manifest = (self.root / "team-manifest.json").read_bytes()
+        args = ["update", "--root", str(self.root)]
+        for extra in ([], ["--record-merge", "AGENTS.md"]):
+            self.assertIn("confirm it has stopped", self.p.invoke(args + extra, "Wait for T1/build to return"))
+        with job.lock(self.root):
+            self.p.invoke(args, "releases the lock")
+        self.assertEqual((self.root / "team-manifest.json").read_bytes(), manifest)
+        self.p.invoke(args + ["--preview"])
+
+
+class ModelOnboarding(Project):
+    def check(self, config=None):
+        home = self.root / "codex-home"
+        if config is not None:
+            self.p.write("codex-home/config.toml", config)
+        output = io.StringIO()
+        args = ["check-installed.py", "--root", str(self.root), "--manifest", str(self.root / "team-manifest.json")]
+        with patch.dict(os.environ, {"CODEX_HOME": str(home)}), patch.object(sys, "argv", args), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            self.assertEqual(job.installed.main(), 0, output.getvalue())
+        return output.getvalue()
+
+    def unset(self):
+        self.p.write("docs/team-work/README.md", self.p.guide.replace("Verifier | Codex | test-model",
+                                                                     "Verifier | UNSET | UNSET"))
+
+    def test_chosen_models_leave_nothing_open(self):
+        self.assertNotIn("OPEN", self.check())
+
+    def test_open_choice_is_reported_with_the_question_and_still_blocks(self):
+        self.unset()
+        text = self.check('model = "gpt-test" # mine\n[mcp_servers.x.env]\nTOKEN = "do-not-print"\n')
+        self.assertIn("model not chosen yet: ask the owner", text)
+        self.assertIn('"Which app (Codex or Claude) and exact model should each of these roles use: verifier?"', text)
+        self.assertIn("its own configured default: gpt-test.", text)
+        self.assertNotIn("do-not-print", text)
+        self.p.start(error="Model not chosen yet: ask the owner")
+        self.assertFalse(self.p.calls)
+
+    def test_default_is_not_guessed_from_tables_or_odd_values(self):
+        self.unset()
+        for config in ('[profiles.a]\nmodel = "other"\n', 'model = "two words"\n', None):
+            with self.subTest(config=config):
+                self.assertIn("could not be read, so ask for it plainly", self.check(config))
+
+    def test_new_install_asks_at_once(self):
+        target = self.root / "fresh"
+        target.mkdir()
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.root / "none")}):
+            text = self.p.invoke(["init", "--root", str(target)])
+        self.assertIn("architect, builder, manager, security builder, security-reviewer, verifier?", text)
+
+
+class OwnerAdditions(Project):
+    def test_read_only_roles_report_document_changes_instead_of_editing(self):
+        for name in ("canonical/skills/living-documentation/SKILL.md",
+                     "templates/codex/skills/living-documentation/SKILL.md"):
+            text = (test_jobs.ROOT / name).read_text(encoding="utf-8")
+            self.assertIn("A role without write access", text, name)
+
+    def test_installed_project_gets_the_written_receipt_rule(self):
+        target = self.root / "fresh"
+        target.mkdir()
+        self.p.invoke(["init", "--root", str(target)])
+        for name in ("AGENTS.md", "docs/team-work/README.md"):
+            self.assertIn("A handoff is not done until the receiver confirms it in writing",
+                          (target / name).read_text(encoding="utf-8"), name)
+        self.assertIn("Received YYYY-MM-DD", (target / "docs/team-work/HANDOFF.md").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

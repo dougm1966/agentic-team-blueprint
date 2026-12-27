@@ -43,6 +43,12 @@ class Jobs(unittest.TestCase):
         run_local(["git", "init", "-q", "--template="], cwd=self.root, check=True)
         run_local(["git", "config", "--local", "core.excludesFile", ".git/info/exclude"], cwd=self.root, check=True)
         self.write(".gitignore", "*.pyc\n.pytest_cache/\n.mypy_cache/\ndist/\n")
+        ledger = tempfile.TemporaryDirectory(dir=ROOT)
+        self.addCleanup(ledger.cleanup)
+        # Keep the real user folder out of every test.
+        environment = patch.dict(os.environ, {"AGENTIC_TEAM_LEDGER": ledger.name, "CODEX_HOME": ledger.name})
+        environment.start()
+        self.addCleanup(environment.stop)
         self.files = {}
         self.approve("AGENTS.md", (ROOT / "AGENTS.md").read_bytes())
         for tool, dest in (("claude", ".claude"), ("codex", ".codex")):
@@ -569,7 +575,7 @@ class Jobs(unittest.TestCase):
         self.finish(tests=[{"command": "test", "exit": True}], error="integer exit")
         self.finish(blocking=["open"], error="blocking findings")
         self.finish(verdict="fail", error="blocking findings")
-        self.finish(tests=[], no_tests="Documentation only", error="independent review")
+        self.finish(tests=[], no_tests="Documentation only", error="only add omitted skill names")
 
     def test_review_required_and_self_review(self):
         self.start()
@@ -616,10 +622,11 @@ class Jobs(unittest.TestCase):
         self.start(error="not cross-model")
         self.write("brief.md", "not cross-model")
         self.start("checker", "verifier", error="Only reviewers")
+        self.report.update(tests=[], no_tests="Read-only inspection")
         self.start()
         self.start("checker", "verifier", "build")
-        self.finish("checker", tests=[], no_tests="Read-only inspection")
-        self.finish(tests=[], no_tests="No tests apply to this file")
+        self.finish("checker")
+        self.finish()
 
     def test_missing_skill_copy_and_drift(self):
         skill = self.root / ".agents/skills/engineering-quality/SKILL.md"
@@ -1406,6 +1413,7 @@ class Jobs(unittest.TestCase):
             data["files"][name] = hashlib.sha256(expected[name]).hexdigest()
             data["shipped"][name] = data["files"][name]
         expected["team-manifest.json"] = manifest.read_bytes()
+        expected["docs/team-work/.jobs.lock"] = b""
         self.assertEqual(files(), expected)
         self.assertEqual(job.load(manifest), data)
         self.invoke(args)

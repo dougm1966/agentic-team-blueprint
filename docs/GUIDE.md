@@ -332,7 +332,15 @@ The launcher finds `git`, `claude` and `codex` once and uses their full paths. I
 
 **Jobs inherit your environment variables.** The launcher removes names that look like secrets, such as `GITHUB_TOKEN` or `DATABASE_URL`, and prints the removed names. It keeps the variables of the tool it starts, such as `ANTHROPIC_API_KEY` for Claude. A secret under an ordinary name still reaches the job, so start jobs from a terminal without secrets. A test that needs a removed variable must get it another way.
 
-The launcher compares files at job start and return. Git supplies tracked files and untracked files it does not ignore. This project-wide check skips linked paths, dependency folders and launcher records. Changes outside the job's scope block it unless a concurrent writer owns those paths. A later edit cannot erase a recorded violation.
+The launcher compares files at job start and return. Git supplies tracked files and untracked files it does not ignore. This project-wide check skips linked paths and dependency folders. It always includes `team-manifest.json`, the files it lists and the team guide, even when Git ignores them. Changes outside the job's scope block it unless a concurrent writer owns those paths. A later edit cannot erase a recorded violation.
+
+**Job records are compared too.** When a job returns, the launcher hashes every file in every job folder and compares it with the start. A changed, removed or added record counts against the returning job unless a launcher wrote it. To tell, the launcher notes what it writes in `.agentic-team/records` in your user folder, outside the project. `AGENTIC_TEAM_LEDGER` can name another folder. While another job is still running, finish accepts only records noted there.
+
+**A hard stop holds until the owner decides.** A job that changed files outside its paths, has no scope result, or left a damaged review stops new jobs on its task. A job that changed job records stops every task. A new job ID does not get past it. The owner restores a trusted state, then while no job is running saves the printed object as `owner.json` in that job folder, with the decision in place of `OWNER DECISION`. The stopped job stays failed, and records another job changed never count. A launcher the owner recorded as killed does not stop the task.
+
+**IDs ignore case.** `T1` and `t1` are the same task on every system. Use the first spelling. Task and job IDs hold only English letters, digits, `-` and `_`. Owned paths must use full names, not Windows short names such as `FOLDER~1`.
+
+**What this does not catch.** A process a job leaves running after it returns can still edit records. So can a job that may run commands (`Check:` lines) and writes to your user folder. Records of a launcher that was killed are not compared. New files your Git ignore rules hide are not seen outside owned paths.
 
 Reviews are stricter. Everything inside the owned paths is hashed, including files Git ignores and `vendor`, `node_modules` or `venv` folders. Links are recorded by their target and not followed. Only untracked Python caches are left out: `.pyc` files in `__pycache__`, and `.pytest_cache`, `.mypy_cache` and `.ruff_cache`. Clear them before a release. Own source folders, not whole apps, if tests or builds write files beside the source. Otherwise each run makes the review stale. Owned paths cannot hold another Git repository or job records.
 
@@ -352,13 +360,15 @@ The launcher saves the reply as `report.json` in the job folder. It removes a si
 {"task":"T1","job":"check","skills":["team-governance","living-documentation","independent-verification"],"tests":[{"command":"python -m unittest","exit":0}],"verdict":"pass","blocking":[]}
 ```
 
-For a reporting correction, keep the original and save the corrected JSON object in the project. A reviewer must have returned a usable pass with matching IDs, test evidence and any required label. You can add a missing skill name only if the reviewer used it. An empty, prose, mismatched or incomplete review needs a recorded failure and a fresh review. Use a project-relative path. The report must hold the same `task` and `job` IDs as the job, so a report from another job is refused. A correction cannot turn a saved failure into a pass. A failing verdict, an open blocking finding or a failed test needs a new job.
+For a reporting correction, keep the original and save the corrected JSON object in the project. A builder or reviewer must have returned a usable pass with matching IDs, test evidence and any required label. A passing replacement may only add omitted skill names, and only if the job used them. Every other field must match `report.json`. A reviewer's skill omission can be corrected this way. A builder that omits a required skill needs a new job. Repeated keys in a report are refused. An empty, prose, mismatched or incomplete review needs a recorded failure and a fresh review. Use a project-relative path. The report must hold the same `task` and `job` IDs as the job, so a report from another job is refused. A correction cannot turn a saved failure into a pass. A failing verdict, an open blocking finding or a failed test needs a new job.
 
 ```shell
 python scripts/job.py finish --task T1 --job check --report docs/team-work/T1/corrected.json
 ```
 
 Use `"tests":[]` with a written `"no_tests"` reason when appropriate. Include `"label":"not cross-model"` for single-app and same-tool security reviews. Every test must exit 0. Preserve findings and evidence. Recorded blockers require a fresh review. Run finish for every review you start, including failed ones. The build cannot complete while a started review has no recorded finish. Finish records a crashed review as failed and closes a stale one. Both need a fresh review. If the launcher itself was killed, make sure the job has stopped. The owner then saves `{"exit":1,"ended":0,"outside":null}` as `exit.json` in that job folder and runs finish. Finish checks the saved scope result and rechecks only owned content for changes. Edits and deletions there require a fresh review. Finish the builder after the reviews pass, then follow the project closing rules.
+
+A handoff is not done until the receiver confirms it in writing: a dated line by the receiving role in the handoff record naming what it received. A receiver without write access states that line in its result, and the job that receives the result records it. The line reads `Received YYYY-MM-DD, <role>: <what was received>`. The launcher does not check it: it cannot tell which note in a free-text record is a handoff, who received it or whether the line is true, so a check would pass any dated line. The lead checks it.
 
 Fast lane is manual. The active lead skips the separate builder brief, security review and separate reports only for eligible small tasks. One fresh verifier still checks the work and documents. Security work always uses the full process.
 
@@ -369,11 +379,12 @@ Fast lane is manual. The active lead skips the separate builder brief, security 
 | Setup or update stopped | Use the named Blueprint command. Review skipped files and approve hashes in `team-manifest.json` before dispatch. |
 | Role, skill or routing error | Check the named file and `docs/team-work/README.md` with the owner. Verify approved hashes after edits. |
 | Start refused | Correct the named option, brief or settings file. Wait for active jobs. Use a new job ID for a changed preview. |
-| Launcher killed or job record damaged | Confirm the job stopped before the owner saves the printed `exit.json`. Restore the original `job.json` from a trusted copy. A new task ID needs old findings named by hand. |
+| Launcher killed or job record damaged | Confirm the job stopped before the owner saves the printed `exit.json`. Restore the original `job.json` from a trusted copy. No job starts until it is readable. |
 | Saved review unusable | Keep the original. Save the printed FAIL and run its finish command. Resolve the findings and get a fresh review. Only omitted skill names on a usable pass can be corrected. |
 | Bad `--report` file | Fix the named file and its IDs, or retry the saved report without `--report`. |
 | Review pending, failed or stale | Finish pending reviews, resolve `blocked.json` findings and run and finish the required roles with fresh job IDs against the same build. |
-| Hard stop | Preserve the evidence. The owner decides how to recover before work resumes. |
+| Hard stop | Preserve the evidence. The owner restores a trusted state. If an `owner.json` is printed, the owner saves it while no job is running, then use a new job ID. |
+| Installed check failed | Correct what the `FAIL` line names and run the check again. |
 
 ## Memory that stays small
 

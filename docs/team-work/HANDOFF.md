@@ -1,5 +1,7 @@
 # Current handoff
 
-ATB-003 is on the branch `job-start-and-finish-checks`. The builder's security fixes in `scripts/`, `tests/` and `docs/` are committed and passed the reviewer's recheck. See the [result](ATB-003/RESULT.md).
+From: builder. To: lead. Branch `job-start-and-finish-checks` at `4f7abc2` with uncommitted ATB-004 changes in `scripts/`, `tests/`, `docs/`, `canonical/`, `templates/` and `AGENTS.md`. See the [result](ATB-004/RESULT-FULL.md).
 
-Next, the owner makes the merge decision.
+Next: the lead starts a fresh Claude security reviewer and verifier. Both are read-only.
+
+Receipt: not yet received.

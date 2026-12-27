@@ -79,7 +79,7 @@ Do not equate approval to investigate with approval to migrate. Obtain explicit 
 - Put generic role and skill changes in canonical sources; regenerate platform adapters. Retain project-specific extensions with explicit ownership and references. Do not silently overwrite them with generated files.
 - Archive obsolete configurations only after validating their recoverability and ensuring they will not be loaded accidentally.
 - Migrate current-state memory without discarding decisions, evidence or unresolved work. Keep historical details outside startup snapshots.
-- Reconcile exact model availability and permissions; keep dispatch blocked until owner-approved routing and required verification.
+- Reconcile exact model availability and permissions; keep dispatch blocked until owner-approved routing and required verification. Ask the owner: "Which app (Codex or Claude) and exact model should each of these roles use: manager, architect, builder, security builder, security reviewer, verifier?" Follow step 3 of [onboarding](ONBOARDING.md) for the suggested answer and where to record it. Until answered, list `model not chosen yet: ask the owner` as an open onboarding item.
 - Run relevant synchronization, memory, [installed-file integrity and permission checks](INSTALLED-CHECK.md), compatibility and application checks. Use independent reviewers to verify the actual diff, preserved behavior, approved scope and recovery plan.
 
 ## 7. Acceptance gate

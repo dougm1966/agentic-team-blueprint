@@ -37,6 +37,19 @@ If the manifest is missing, repeat the same init command from the Blueprint fold
 
 Finish every review for a job, then finish the job it reviewed. Do this for all open jobs before upgrading. Stop other writers. Never copy scripts by hand. Use the current Blueprint and the approved project manifest.
 
+`update` refuses to replace files while a job is running or has no exit record.
+
+**What changes after this upgrade.**
+
+- A returned job with changes outside its paths, or with no scope result, now blocks new jobs on its task, including jobs recorded before the upgrade. The refusal prints the `owner.json` the owner saves to continue.
+- A task or job ID that differs from an existing one only by case is refused. So are Windows short names in `--own`.
+- A passing `--report` replacement may only add omitted skill names.
+- A report or record with a repeated JSON key is refused or counted as a failure.
+- The launcher writes small notes to `.agentic-team/records` in your user folder. Records made before the upgrade have no note, so finishing them waits until no other job is running.
+- `AGENTS.md`, the team guide and the handoff gain a written receipt rule. Merge those two lines by hand. The `living-documentation` skill now tells roles without write access to report document changes; unchanged copies update automatically.
+
+See [job checks](GUIDE.md#start-and-finish-a-job).
+
 Preview the update from the Blueprint folder.
 
 ```powershell
@@ -94,8 +107,9 @@ Once both pass, review the changes and, with owner approval, commit the updated 
 | Setup or update stopped | Use the named Blueprint command. Review skipped files and approve hashes in `team-manifest.json` before dispatch. |
 | Role, skill or routing error | Check the named file and `docs/team-work/README.md` with the owner. Verify approved hashes after edits. |
 | Start refused | Correct the named option, brief or settings file. Wait for active jobs. Use a new job ID for a changed preview. |
-| Launcher killed or job record damaged | Confirm the job stopped before the owner saves the printed `exit.json`. Restore the original `job.json` from a trusted copy. A new task ID needs old findings named by hand. |
+| Launcher killed or job record damaged | Confirm the job stopped before the owner saves the printed `exit.json`. Restore the original `job.json` from a trusted copy. No job starts until it is readable. |
 | Saved review unusable | Keep the original. Save the printed FAIL and run its finish command. Resolve the findings and get a fresh review. Only omitted skill names on a usable pass can be corrected. |
 | Bad `--report` file | Fix the named file and its IDs, or retry the saved report without `--report`. |
 | Review pending, failed or stale | Finish pending reviews, resolve `blocked.json` findings and run and finish the required roles with fresh job IDs against the same build. |
-| Hard stop | Preserve the evidence. The owner decides how to recover before work resumes. |
+| Hard stop | Preserve the evidence. The owner restores a trusted state. If an `owner.json` is printed, the owner saves it while no job is running, then use a new job ID. |
+| Installed check failed | Correct what the `FAIL` line names and run the check again. |

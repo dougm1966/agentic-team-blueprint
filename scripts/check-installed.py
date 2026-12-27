@@ -33,6 +33,63 @@ TEAM_RULES = (
 )
 
 
+GUIDE = f"{TEAM}/README.md"
+UNCHOSEN = ("UNSET", "MODEL_ID_REQUIRED")
+MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*")
+MODEL_QUESTION = "Which app (Codex or Claude) and exact model should each of these roles use"
+
+
+def routing_rows(guide: str) -> list[tuple[str, list[str]]]:
+    """Read the model table: each role name with its columns."""
+    required = {*ROLES, "security builder"}
+    rows = []
+    for line in guide.splitlines():
+        if line.startswith("|"):
+            columns = [value.strip() for value in line.strip("|").split("|")]
+            name = columns[0].lower().replace("security & privacy reviewer", "security-reviewer")
+            if name in required:
+                rows.append((name, columns))
+    return rows
+
+
+def codex_default() -> str | None:
+    """Read only the model line above the first table of Codex's own settings. Secrets sit elsewhere."""
+    path = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
+    try:
+        with path.open(encoding="utf-8-sig") as handle:
+            for line in handle:
+                if line.lstrip().startswith("["):
+                    break
+                found = re.match(r"""\s*model\s*=\s*(["'])(.*?)\1\s*(?:#.*)?$""", line)
+                if found:
+                    return found[2] if MODEL_ID.fullmatch(found[2]) else None
+    except (OSError, UnicodeDecodeError):
+        return None
+    return None
+
+
+def model_question(root: Path) -> str | None:
+    """Say what to ask the owner while any role has no chosen model."""
+    path = local(root, GUIDE)
+    guide = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
+    names = {name for name, columns in routing_rows(guide)
+             if any(value.upper() in UNCHOSEN for value in columns[1:3])}
+    for tool, suffix in (("claude", ".md"), ("codex", ".toml")):
+        for role in ROLES:
+            file = local(root, f".{tool}/agents/team-{role}{suffix}")
+            if file.is_file() and role_info(file, tool)[0] in UNCHOSEN:
+                names.add(role)
+    if not names:
+        return None
+    default = codex_default()
+    suggestion = (f"Suggested answer for Codex, its own configured default: {default}." if default
+                  else "Codex's default model could not be read, so ask for it plainly.")
+    return (f"OPEN: model not chosen yet: ask the owner. Ask: \"{MODEL_QUESTION}: {', '.join(sorted(names))}?\" "
+            f"{suggestion} For Claude, ask plainly. Its settings file can hold secrets and is not opened. "
+            f"Record each answer in the model table in {GUIDE} and the model line of each role file, then approve "
+            f"the new hashes in {MANIFEST}. Jobs stay blocked until then.")
+
+
 class LinkedPath(ValueError):
     """A link is never an acceptable managed path."""
 
@@ -61,6 +118,10 @@ def local(root: Path, name: str) -> Path:
             raise LinkedPath(f"Linked path: {name}. Choose an ordinary project file or directory instead.")
     if not path.resolve().is_relative_to(root):
         raise ValueError(f"Path outside project: {name}. Choose a file inside the project.")
+    # Windows short names (GIT~1) reach a folder under another name and get around ownership checks.
+    full = path.resolve().relative_to(root).as_posix()
+    if full.casefold() != name.casefold():
+        raise ValueError(f"Use the full name of this path, {full}, instead of {name}.")
     return path
 
 
@@ -99,16 +160,24 @@ def read_text(path: Path) -> str:
     return content
 
 
+def unique_keys(pairs: list) -> dict:
+    """A repeated key would let the last value silently replace an earlier one."""
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Repeated key")
+    return data
+
+
 def read_json(path: Path) -> dict:
     if environment_file(path.name):
         raise ValueError("Use a JSON document, never an environment file.")
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_keys)
         if not isinstance(data, dict):
             raise ValueError
         return data
     except (ValueError, OSError, RecursionError):
-        raise ValueError(f"Restore {path.name} as a valid UTF-8 JSON object and try again.") from None
+        raise ValueError(f"Restore {path.name} as a valid UTF-8 JSON object with each key once and try again.") from None
 
 
 def check_project_rules(root: Path) -> None:
@@ -270,8 +339,8 @@ def job_context(root: Path, directory: Path):
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         name = directory.relative_to(root).as_posix()
         raise ValueError(f"Check {name}: {exc} Restore the original {name}/job.json from a trusted copy. "
-                         "If unavailable, hard stop. The owner must decide how to recover the records. "
-                         "A replacement task needs a new task ID and must name old findings by hand.") from exc
+                         "If unavailable, hard stop. No job in this project starts until the record is readable. "
+                         "The owner must decide how to recover it.") from exc
 
 
 def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
@@ -345,6 +414,9 @@ def main():
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
     print("PASS: project team rules, approved files, paired roles and declared skills.")
+    question = model_question(args.root.resolve())
+    if question:
+        print(question)
     return 0
 
 if __name__ == "__main__":

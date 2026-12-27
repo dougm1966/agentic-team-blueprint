@@ -46,6 +46,7 @@ SINGLE-APP FALLBACK: ON
 - Do not claim invoked model identity if unavailable.
 
 - Handoff: stop or finish outstanding workers, record task, branch/revision, dirty paths, ownership, evidence, blockers, next action.
+- A handoff is not done until the receiver confirms it in writing: a dated line by the receiving role in the handoff record naming what it received. A receiver without write access states that line in its result, and the job that receives the result records it. Write it as `Received YYYY-MM-DD, <role>: <what was received>`.
 - Owner switches lead; incoming manager verifies baseline and records transfer before writing.
 - Outgoing lead may read only unless newly assigned.
 

@@ -36,7 +36,7 @@ DEPENDENCIES = {".venv", "venv", "node_modules", "vendor"}
 # Python tools rewrite these during a review. Tracked copies are still compared.
 CACHE_FILE = re.compile(r"/(?:__pycache__/[^/]+\.pyc|\.(?:pytest|mypy|ruff)_cache/.+)$")
 REVIEW_RECORDS = ("review.json", "blocked.json", "stale.json")
-GUIDE = f"{installed.TEAM}/README.md"
+GUIDE = installed.GUIDE
 OWNER_STOP = "Hard stop. The owner must decide how to restore a trusted state before retrying."
 # Names that usually hold secrets or lend out a sign-in. Dropped unless the job's own tool uses them.
 SECRET_NAME = re.compile(
@@ -47,9 +47,16 @@ SECRET_NAME = re.compile(
 TOOL_NAMES = {"claude": ("ANTHROPIC_", "CLAUDE_"), "codex": ("OPENAI_", "CODEX_", "AZURE_OPENAI_")}
 CLAUDE_CLOUDS = {"CLAUDE_CODE_USE_BEDROCK": "AWS_", "CLAUDE_CODE_USE_VERTEX": "GOOGLE_",
                  "CLAUDE_CODE_USE_FOUNDRY": "AZURE_"}
+HANDOFF_STUB = (b"# Current handoff\n\nNo jobs started.\n\n"
+                b"A handoff is not done until the receiver confirms it here with a dated line:\n"
+                b"`Received YYYY-MM-DD, <role>: <what was received>`.\n")
 JOB_RECORDS = "docs/team-work/*/jobs/"
+RECORD = re.compile(r"(?:^|/)docs/team-work/[^/]+/jobs/", re.I)
+STAGED = ".staged-"
+KILLED = {"exit": 1, "ended": 0, "outside": None}
+UNDECIDED = "OWNER DECISION"
 JOB_IGNORES = ("docs/team-work/.jobs.lock", JOB_RECORDS, "__pycache__/", "*.pyc")
-MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*")
+MODEL_ID = installed.MODEL_ID
 # Exact scripts from the first launcher version, whose init did not record shipped hashes.
 LEGACY_SHIPPED = {
     "scripts/job.py": "3329111284488c453d585280c1285ff2b75731c54ef6a14a7928adf23530403f",
@@ -137,19 +144,16 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
         raise ValueError("Set SINGLE-APP FALLBACK to ON or OFF.")
     required = {*installed.ROLES, "security builder"}
     rows = {}
-    for line in guide.splitlines():
-        if not line.startswith("|"):
-            continue
-        columns = [value.strip() for value in line.strip("|").split("|")]
-        name = columns[0].lower().replace("security & privacy reviewer", "security-reviewer")
-        if name in required:
-            if name in rows or len(columns) != 4:
-                raise ValueError(f"Fix the routing row for {name}.")
-            rows[name] = (columns[1].lower(), columns[2])
+    for name, columns in installed.routing_rows(guide):
+        if name in rows or len(columns) != 4:
+            raise ValueError(f"Fix the routing row for {name}.")
+        rows[name] = (columns[1].lower(), columns[2])
     if set(rows) != required or any(
             app not in ("codex", "claude") or not MODEL_ID.fullmatch(value)
             or value.upper() in ("UNSET", "MODEL_ID_REQUIRED") for app, value in rows.values()):
-        raise ValueError("Set the approved tool and exact model for every row, including Security builder, in the team guide.")
+        raise ValueError("Model not chosen yet: ask the owner. Set the approved tool and exact model for every row, "
+                         "including Security builder, in the team guide. For the question to ask, run "
+                         "python scripts/check-installed.py --root . --manifest team-manifest.json")
     if rows["security-reviewer"][0] != "claude":
         raise ValueError("Set the security reviewer to Claude in the team guide.")
     if rows["security builder"][0] != "claude":
@@ -375,16 +379,221 @@ def lock(root: Path):
         yield
 
 
-def save(path: Path, data: dict) -> None:
-    with path.open("x", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2, ensure_ascii=False)
+def ledger(path: Path, digest: str) -> Path | None:
+    """Name the note, kept outside the project, that says the launcher wrote these bytes."""
+    if not RECORD.search(path.as_posix()):
+        return None
+    base = Path(os.environ.get("AGENTIC_TEAM_LEDGER") or Path.home() / ".agentic-team" / "records")
+    key = f"{path.resolve().as_posix().casefold()}\0{digest}"
+    return base / hashlib.sha256(key.encode()).hexdigest()
+
+
+def publish(path: Path, content: bytes, replace: bool = False) -> None:
+    """Appear whole or not at all. Never overwrite unless the launcher is correcting its own record."""
+    note = ledger(path, hashlib.sha256(content).hexdigest())
+    if note:
+        try:
+            note.parent.mkdir(parents=True, exist_ok=True)
+            note.touch()
+        except OSError:
+            print(f"WARNING: Could not note {path.name} in {note.parent}. A job running now will report it.")
+    handle = tempfile.NamedTemporaryFile(dir=path.parent, prefix=STAGED, delete=False)
+    staged = Path(handle.name)
+    try:
+        with handle:
+            handle.write(content)
+        if replace:
+            staged.replace(path)
+        elif os.name == "nt":
+            staged.rename(path)
+        else:
+            os.link(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def save(path: Path, data: dict, replace: bool = False) -> None:
+    publish(path, json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8"), replace)
 
 
 load = installed.read_json
 
 
+def check_spelling(parent: Path, name: str) -> None:
+    """IDs ignore case everywhere, so a project behaves the same on Windows and Linux."""
+    if not parent.is_dir():
+        return
+    found = sorted(entry.name for entry in os.scandir(parent)
+                   if entry.is_dir() and entry.name.casefold() == name.casefold())
+    if len(found) > 1:
+        raise ValueError(f"Folders differ only by case: {', '.join(found)}. Use a new ID.")
+    if found and found[0] != name:
+        raise ValueError(f"IDs ignore case. Use the existing spelling {found[0]} instead of {name}, "
+                         "or choose a different ID.")
+
+
 def folder(root: Path, task: str, job: str) -> Path:
-    return local(root, f"{installed.TEAM}/{identifier(task)}/jobs/{identifier(job)}")
+    path = local(root, f"{installed.TEAM}/{identifier(task)}/jobs/{identifier(job)}")
+    check_spelling(path.parents[2], task)
+    check_spelling(path.parent, job)
+    return path
+
+
+def digest_of(path: Path) -> str | None:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def record_snapshot(root: Path) -> dict:
+    """Hash every file in every job folder of every task."""
+    files = {}
+    if not local(root, installed.TEAM).is_dir():
+        return files
+    for rel, entry, link in installed.walk(root, installed.TEAM):
+        # A linked folder anywhere here could stand in for job records.
+        if link:
+            files[rel] = "link"
+        elif not RECORD.search(rel) or entry.name.startswith(STAGED):
+            continue
+        elif entry.is_file(follow_symlinks=False):
+            files[rel] = digest_of(root / rel)
+    return files
+
+
+def record_changes(root: Path, job: dict, before: dict) -> dict:
+    """Return job records that changed without the launcher writing them, with their current hashes."""
+    after = record_snapshot(root)
+    changed = {}
+    for rel in before.keys() | after.keys():
+        now = after.get(rel)
+        if before.get(rel) == now:
+            continue
+        note = ledger(root / rel, now) if now else None
+        # The owner's record for a killed launcher can only fail a job.
+        if (note and note.is_file()) or (rel not in before and rel.endswith("/exit.json")
+                                         and killed_record(root / rel)):
+            continue
+        changed[rel] = now
+    # Nothing can have reviewed a job that has not returned.
+    for path in folder(root, job["task"], job["job"]).parent.glob("*/review.json"):
+        rel = path.relative_to(root).as_posix()
+        if reviews(path.parent, job["job"]):
+            changed[rel] = after.get(rel)
+    return changed
+
+
+def reviews(directory: Path, job: str) -> bool:
+    try:
+        return str(load(directory / "job.json").get("review")).casefold() == job.casefold()
+    except ValueError:
+        return False
+
+
+def killed_record(path: Path) -> bool:
+    try:
+        return load(path) == KILLED
+    except ValueError:
+        return False
+
+
+def outcome_of(path: Path) -> dict:
+    """Name the damaged exit record. It can block every task, so say how to get past it."""
+    try:
+        return load(path)
+    except ValueError as exc:
+        name = path.relative_to(path.parents[5]).as_posix()
+        raise ValueError(f"{exc} Restore {name} from a trusted copy. If its launcher was cut short, confirm the job "
+                         f"has stopped and the owner saves {json.dumps(KILLED, separators=(',', ':'))} there "
+                         "instead. Then retry.") from None
+
+
+def stopped_by(directory: Path) -> Path | None:
+    """Name the record that puts this job under a hard stop."""
+    end = directory / "exit.json"
+    if end.is_file():
+        outcome = outcome_of(end)
+        if outcome != KILLED and outcome.get("outside") != []:
+            return end
+    return directory / "stop.json" if (directory / "stop.json").is_file() else None
+
+
+def changed_records(root: Path) -> dict:
+    """Collect the job records that any returned job changed, with the bytes it left."""
+    changed = {}
+    for path in local(root, installed.TEAM).glob("*/jobs/*/exit.json"):
+        for rel, digest in (outcome_of(path).get("records") or {}).items():
+            changed.setdefault(rel, set()).add(digest)
+    return changed
+
+
+def tainted(root: Path, directory: Path, changed: dict) -> list[str]:
+    """A record still holding what another job left there proves nothing."""
+    prefix = directory.relative_to(root).as_posix().casefold() + "/"
+    return sorted(rel for rel, digests in changed.items()
+                  if rel.casefold().startswith(prefix) and digest_of(root / rel) in digests)
+
+
+def decided(root: Path, source: Path, changed: dict) -> bool:
+    """The owner's decision names the exact record it answers, so it cannot be written in advance."""
+    path = source.parent / "owner.json"
+    if not path.is_file() or digest_of(path) in changed.get(path.relative_to(root).as_posix(), ()):
+        return False
+    try:
+        data = load(path)
+    except ValueError:
+        return False
+    reason = data.get("decision")
+    return (data.get("stop") == digest_of(source) and isinstance(reason, str)
+            and reason.strip() not in ("", UNDECIDED))
+
+
+def stop_advice(source: Path) -> str:
+    root = source.parents[5]
+    payload = json.dumps({"stop": digest_of(source), "decision": UNDECIDED}, separators=(",", ":"))
+    target = (source.parent / "owner.json").relative_to(root).as_posix()
+    return (f"Hard stop. No new job on this task starts until the owner decides. Preserve the evidence. "
+            f"The owner restores a trusted state, then while no job is running saves {payload} as {target}, "
+            f"replacing {UNDECIDED} with the decision. Then start a new job ID.")
+
+
+def check_stops(root: Path, task: str) -> None:
+    """Changed job records stop every task. Other stray changes stop their own task."""
+    changed = changed_records(root)
+    for directory in sorted(local(root, installed.TEAM).glob("*/jobs/*")):
+        source = stopped_by(directory)
+        if not source or decided(root, source, changed):
+            continue
+        records = load(source).get("records") if source.name == "exit.json" else None
+        if records or directory.parents[1].name.casefold() == task.casefold():
+            what = f" It changed job records: {', '.join(sorted(records))}." if records else ""
+            raise ValueError(f"Job {directory.parents[1].name}/{directory.name} is stopped.{what} "
+                             f"{stop_advice(source)}")
+
+
+def confirm_records(root: Path, task: str) -> None:
+    """A job still running has not been checked, so trust only what the launcher noted meanwhile."""
+    running = [path.parent for path in local(root, installed.TEAM).glob("*/jobs/*/running.json")
+               if not (path.parent / "exit.json").exists()]
+    if not running:
+        return
+    prefix = f"{installed.TEAM}/{task}/jobs/".casefold()
+    skipped = tuple(f"{path.relative_to(root).as_posix()}/".casefold() for path in running)
+    for rel, digest in sorted(record_snapshot(root).items()):
+        name = rel.casefold()
+        if not name.startswith(prefix) or name.startswith(skipped):
+            continue
+        note = ledger(root / rel, digest)
+        if not (note and note.is_file()):
+            record = {"task": running[0].parents[1].name, "job": running[0].name}
+            raise ValueError(f"Wait for {record['task']}/{record['job']} to return, then retry. It could have "
+                             f"written {rel}, which is not confirmed as the launcher's. {killed_hint(record)}")
+
+
+def damaged(root: Path, directory: Path, reason: str) -> ValueError:
+    """Record a damaged review so the stop holds for later jobs too."""
+    source = directory / "stop.json"
+    if not source.exists():
+        save(source, {"reason": reason})
+    return ValueError(f"{reason} {stop_advice(source)}")
 
 
 def protected_setting(name: str) -> bool:
@@ -456,16 +665,23 @@ def owned_snapshot(root: Path, paths: list[str]) -> dict:
     return files
 
 
+def team_files(root: Path) -> set[str]:
+    """Check the approvals even when the project's Git rules ignore them."""
+    manifest = local(root, installed.MANIFEST)
+    listed = load(manifest).get("files") if manifest.is_file() else None
+    return {installed.MANIFEST, GUIDE, *(listed if isinstance(listed, dict) else ())}
+
+
 def snapshot(root: Path, paths: list[str] | None = None) -> dict:
     """Compare all owned content during review, or Git's working files across the project."""
     if paths is not None:
         return owned_snapshot(root, paths)
     files = {}
-    for rel in snapshot_names(root):
+    for rel in snapshot_names(root) | team_files(root):
         if not rel or rel.endswith("/") or DEPENDENCIES.intersection(rel.split("/")[:-1]):
             continue
-        if rel == f"{installed.TEAM}/.jobs.lock" or re.fullmatch(
-                rf"{installed.TEAM}/[^/]+/jobs/[^/]+/(job|running|exit|report|blocked|review|stale|complete)\.json", rel):
+        # Job records are compared separately, against what the launcher wrote.
+        if rel == f"{installed.TEAM}/.jobs.lock" or RECORD.match(rel):
             continue
         try:
             item = local(root, rel)
@@ -511,6 +727,13 @@ def overlaps(first: str, second: str) -> bool:
     return left[:length] == right[:length]
 
 
+def refuse_running(root: Path) -> None:
+    for path in local(root, installed.TEAM).glob("*/jobs/*/running.json"):
+        if not (path.parent / "exit.json").exists():
+            record = {"task": path.parents[2].name, "job": path.parent.name}
+            raise ValueError(f"Wait for {record['task']}/{record['job']} to return before updating. {killed_hint(record)}")
+
+
 def killed_hint(record: dict) -> str:
     task, name = record["task"], record["job"]
     return ('If it was killed, first confirm it has stopped. The owner can then save '
@@ -527,7 +750,10 @@ def check_ownership(root: Path, job: dict) -> None:
             continue
         with installed.job_context(root, path.parent):
             other = recorded(local(root, path.relative_to(root).as_posix()).parent)
-        if other["task"] == job["task"] and other["security"] != job["security"]:
+        end = path.parent / "exit.json"
+        # The launcher's own copy survives a job that edits its job.json.
+        security = (load(end).get("security") if end.is_file() else None) or other["security"]
+        if other["task"].casefold() == job["task"].casefold() and security != job["security"]:
             raise ValueError(f"Use the same security classification for the whole task. "
                              f"Check --security against {path.relative_to(root).as_posix()}.")
         if not (path.parent / "running.json").exists() or (path.parent / "exit.json").exists():
@@ -538,7 +764,8 @@ def check_ownership(root: Path, job: dict) -> None:
 
 def recorded(directory: Path) -> dict:
     record = load(directory / "job.json")
-    if record["job"] != directory.name or record["task"] != directory.parent.parent.name:
+    if (str(record["job"]).casefold() != directory.name.casefold()
+            or str(record["task"]).casefold() != directory.parent.parent.name.casefold()):
         raise ValueError("Job and task IDs must match the recorded directory.")
     if record.get("role") not in installed.ROLES or record.get("security") not in ("yes", "no"):
         raise ValueError("Fix the recorded role and security classification.")
@@ -561,9 +788,10 @@ def returned(directory: Path) -> dict:
         raise JobFailed(f"Job {record['job']} failed with exit code {code}. Check report.json. "
                         "If the provider flagged the request, stop and tell the owner. Otherwise start a new job ID.")
     if outcome.get("outside") is None:
-        raise JobFailed(f"Missing job exit scope check in exit.json. {OWNER_STOP}")
+        raise JobFailed(f"Missing job exit scope check in exit.json. {stop_advice(directory / 'exit.json')}")
     if outcome["outside"] != []:
-        raise JobFailed("Changes outside owned paths during the job: " + ", ".join(outcome["outside"]) + ". " + OWNER_STOP)
+        raise JobFailed("Changes outside owned paths during the job: " + ", ".join(outcome["outside"]) + ". "
+                        + stop_advice(directory / "exit.json"))
     return record
 
 
@@ -600,7 +828,7 @@ def blockers(root: Path, task: str, target: str, role: str) -> set[str]:
     blocked = set()
     for path in jobs.glob("*/blocked.json"):
         record = recorded(path.parent)
-        if record["review"] == target and record["role"] == role:
+        if str(record["review"]).casefold() == target.casefold() and record["role"] == role:
             blocked.add(record["job"])
     return blocked
 
@@ -612,8 +840,10 @@ def finish_command(task: str, job: str) -> str:
 def earlier_blockers(root: Path, job: dict) -> set[str]:
     """Share overlapping findings without granting a new job credit for another job's reviews."""
     jobs = folder(root, job["task"], job["job"]).parent
+    changed = changed_records(root)
     for path in jobs.glob("*/exit.json"):
-        if any((path.parent / name).exists() for name in REVIEW_RECORDS):
+        # A review another job tampered with can never be finished, so nothing waits for it.
+        if tainted(root, path.parent, changed) or any((path.parent / name).exists() for name in REVIEW_RECORDS):
             continue
         with installed.job_context(root, path.parent):
             review = recorded(local(root, path.relative_to(root).as_posix()).parent)
@@ -674,6 +904,7 @@ def prepare(root: Path, args: argparse.Namespace) -> dict:
     job = dict(task=args.task, job=args.job, role=args.role, tool=args.tool, model=model,
                skills=skills, owned=owned, brief=args.brief,
                security=args.security, review=args.review)
+    check_stops(root, args.task)
     check_ownership(root, job)
     job["route"] = routing(root, args.role, args.tool, model, args.security)
     if job["route"]["ACTIVE ROUTE"] == "single-app":
@@ -726,23 +957,36 @@ def start(root: Path, args: argparse.Namespace) -> None:
         started = time.time_ns()
         before = snapshot(root)
         save(directory / "running.json", {"pid": os.getpid(), "started": started})
+        records_before = record_snapshot(root)
     code = None
     outside = None
     failed = None
+    records = {}
     try:
-        result = subprocess.run(job["command"], input=job["prompt"].encode("utf-8"),
-                                cwd=root, env=job_environment(job["tool"], report=True), stdout=subprocess.PIPE)
+        try:
+            result = subprocess.run(job["command"], input=job["prompt"].encode("utf-8"),
+                                    cwd=root, env=job_environment(job["tool"], report=True), stdout=subprocess.PIPE)
+        except OSError:
+            # The program may never have started. Compare anyway rather than assume.
+            records = record_changes(root, job, records_before)
+            outside = sorted({*check_scope(root, job, before, started), *records})
+            raise
         code = result.returncode
-        with local(root, (directory / "report.json").relative_to(root).as_posix()).open("xb") as report:
-            fenced = re.fullmatch(rb"\s*```json\s+(.*?)\s*```\s*", result.stdout, re.S | re.I)
-            saved = fenced[1] if fenced and code == 0 else result.stdout
-            report.write(saved)
+        # Check the records before writing or trusting any of this job's own.
+        records = record_changes(root, job, records_before)
+        report = local(root, (directory / "report.json").relative_to(root).as_posix())
+        fenced = re.fullmatch(rb"\s*```json\s+(.*?)\s*```\s*", result.stdout, re.S | re.I)
+        saved = fenced[1] if fenced and code == 0 else result.stdout
+        publish(report, saved, replace=report.relative_to(root).as_posix() in records)
         failed = output_failed(saved)
-        outside = check_scope(root, job, before, started)
+        outside = sorted({*check_scope(root, job, before, started), *records})
     finally:
         # This job is the only writer of its exit record, even if another job holds the lock.
+        # Anything already there was not written by this launcher, so it is replaced.
+        directory.mkdir(parents=True, exist_ok=True)
         save(directory / "exit.json", {"exit": code, "ended": time.time_ns(), "outside": outside,
-                                       "failed": failed})
+                                       "failed": failed, "security": job["security"], "records": records},
+             replace=True)
     returned(directory)
     print(f"Job returned. To check the saved report, run {finish_command(job['task'], job['job'])}")
 
@@ -758,10 +1002,17 @@ def report_failed(report: dict) -> bool:
 def output_failed(output: bytes) -> bool:
     """Read a failure even when the reply was not a clean JSON object."""
     text = output.decode("utf-8-sig", errors="replace")
+    conflicts = []
+
+    def pairs(items: list) -> dict:
+        data = dict(items)
+        conflicts.extend(key for key, value in items if data[key] != value)
+        return data
+
     try:
-        report = json.loads(text)
+        report = json.loads(text, object_pairs_hook=pairs)
         if isinstance(report, dict):
-            return report_failed(report)
+            return bool(conflicts) or report_failed(report)
     except (ValueError, RecursionError):
         pass
     verdicts = re.findall(r"""\bverdict\b["'*_\s]*(?:[:=]|\bis\b)["'*_\s]*(\w+)""", text, re.I)
@@ -801,7 +1052,8 @@ def check_recorded_review(root: Path, path: Path) -> None:
     try:
         validate_report(returned(path.parent), load(path))
     except ValueError as exc:
-        raise ValueError(f"Invalid recorded review in {path.relative_to(root).as_posix()}. {exc} {OWNER_STOP}") from None
+        reason = f"Invalid recorded review in {path.relative_to(root).as_posix()}. {exc}"
+        raise damaged(root, path.parent, reason) from None
 
 
 def legacy_report_passed(saved: Path) -> bool:
@@ -832,7 +1084,10 @@ def check_reviews(root: Path, job: dict) -> None:
     unfinished = []
     legacy = []
     stale = []
+    changed = changed_records(root)
     for path in jobs.glob("*/job.json"):
+        if tainted(root, path.parent, changed):
+            continue
         review = load(local(root, path.relative_to(root).as_posix()))
         if (review.get("review") != job["job"] or not (path.parent / "running.json").exists()
                 or any((path.parent / name).exists() for name in REVIEW_RECORDS)):
@@ -847,15 +1102,17 @@ def check_reviews(root: Path, job: dict) -> None:
     current = snapshot(root, job["owned"])
     open_findings = {role: blockers(root, job["task"], job["job"], role) for role in REVIEWERS}
     for path in jobs.glob("*/review.json"):
+        if tainted(root, path.parent, changed):
+            continue
         review = returned(path.parent)
-        if review["review"] != job["job"]:
+        if review["review"].casefold() != job["job"].casefold():
             continue
         if review["job"].casefold() == job["job"].casefold() or review["role"] not in REVIEWERS:
-            raise ValueError(f"Require a different reviewer or verifier job. No self-review. "
-                             f"Check {path.relative_to(root).as_posix()}. {OWNER_STOP}")
+            raise damaged(root, path.parent, f"Require a different reviewer or verifier job. No self-review. "
+                                             f"Check {path.relative_to(root).as_posix()}.")
         if review["owned"] != job["owned"] or review["security"] != job["security"]:
-            raise ValueError(f"Review scope or security classification differs from the job. "
-                             f"Check {path.relative_to(root).as_posix()}. {OWNER_STOP}")
+            raise damaged(root, path.parent, f"Review scope or security classification differs from the job. "
+                                             f"Check {path.relative_to(root).as_posix()}.")
         review_route(review, job)
         if review["content"] != current:
             stale.append(f"Changed since {review['job']}: {changed_names(review['content'], current)}.")
@@ -907,8 +1164,6 @@ def read_report(root: Path, job: dict, saved: Path, supplied: str | None) -> dic
             action = " Start a new job with the required skills if the original lacks them." if (
                 isinstance(exc, MissingSkills) and not reviewer) else ""
             raise ValueError(f"{exc}{action} Fix --report file {supplied} or retry the saved report with {command}") from None
-        if not reviewer:
-            return report
     try:
         try:
             original = load(saved)
@@ -930,7 +1185,21 @@ def read_report(root: Path, job: dict, saved: Path, supplied: str | None) -> dic
             raise ValueError(f"Only a FAIL can replace an unusable saved review. A pass needs a fresh review. "
                              f"For recovery run {command}") from None
         raise ValueError(f"{exc} {unusable_review(job)}") from None
-    return original if supplied is None else report
+    if supplied is None:
+        return original
+    if reviewer and report_failed(report):
+        return report
+    if not adds_only_skills(original, report):
+        raise ValueError("A replacement may only add omitted skill names. Every other field must match "
+                         f"report.json. Fix --report file {supplied} or retry the saved report with {command}")
+    return report
+
+
+def adds_only_skills(original: dict, report: dict) -> bool:
+    def rest(data: dict) -> str:
+        return json.dumps({key: value for key, value in data.items() if key != "skills"}, sort_keys=True)
+
+    return rest(original) == rest(report) and set(original.get("skills") or []) <= set(report["skills"])
 
 
 def finish(root: Path, args: argparse.Namespace) -> None:
@@ -939,6 +1208,7 @@ def finish(root: Path, args: argparse.Namespace) -> None:
         installed.team(root, local(root, installed.MANIFEST))
         with installed.job_context(root, directory):
             reviewer = recorded(directory)["role"] in REVIEWERS
+        changed = tainted(root, directory, changed_records(root))
         if any((directory / name).exists() for name in ("complete.json", "review.json", "stale.json")):
             raise ValueError("Already recorded. Use a new job for further work.")
         if (directory / "blocked.json").exists():
@@ -950,9 +1220,14 @@ def finish(root: Path, args: argparse.Namespace) -> None:
             if not reviewer:
                 raise
             save(directory / "blocked.json", {"verdict": "fail", "blocking": [f"{exc} See report.json if present."]})
-            raise ValueError(f"{exc} Recorded as a failed review. Start a fresh review after resolving "
-                             f"{directory.relative_to(root).as_posix()}/blocked.json.") from None
+            blocked = f"{directory.relative_to(root).as_posix()}/blocked.json"
+            follow = (f"A later review must also resolve {blocked}." if stopped_by(directory)
+                      else f"Start a fresh review after resolving {blocked}.")
+            raise ValueError(f"Recorded as a failed review. {exc} {follow}") from None
         check_ownership(root, job)
+        if changed:
+            raise ValueError(f"Another job changed these records: {', '.join(changed)}. Nothing in them counts. "
+                             "Start a new job ID after the owner's decision on that job.")
         saved = local(root, (directory / "report.json").relative_to(root).as_posix())
         blocked = (f"Open blocking findings or tests without exit code 0. Resolve "
                    f"{directory.relative_to(root).as_posix()}/blocked.json and get a fresh review.")
@@ -973,6 +1248,10 @@ def finish(root: Path, args: argparse.Namespace) -> None:
         if legacy:
             raise ValueError(f"Review {job['job']} predates the required skills. Start a fresh review of the same job.")
         report = read_report(root, job, saved, args.report)
+        if not (reviewer and report_failed(report)):
+            # Recording a failure is always safe. Nothing else passes a hard stop.
+            check_stops(root, job["task"])
+            confirm_records(root, job["task"])
         if reviewer:
             if report_failed(report):
                 save(directory / "blocked.json", report)
@@ -1043,7 +1322,7 @@ def init(root: Path, extra: list[str]) -> None:
         "docs/PROJECT-STATUS.md": b"# Project status\n\nSet project policy, models and routing before dispatch.\n",
         "docs/EXECUTION-CHECKLIST.md": b"# Active work\n",
         "docs/DECISIONS.md": b"# Project decisions\n",
-        "docs/team-work/HANDOFF.md": b"# Current handoff\n\nNo jobs started.\n",
+        "docs/team-work/HANDOFF.md": HANDOFF_STUB,
         "docs/team-work/LESSONS.md": b"# Lessons\n\n## Queue\n",
     }
     files.update({name: source.read_bytes() for name, source in paths.items()})
@@ -1076,6 +1355,9 @@ def init(root: Path, extra: list[str]) -> None:
     else:
         raise ValueError("Review the existing files and create team-manifest.json with approved hashes.")
     init_warnings(root)
+    question = installed.model_question(root)
+    if question:
+        print(question)
     print("Review skipped files, set models and routing, and approve the final manifest before dispatch.")
 
 
@@ -1164,6 +1446,16 @@ def record_merges(root: Path, data: dict, sources: dict[str, Path], names: list[
 
 
 def update(root: Path, preview: bool, merges: list[str] | None = None) -> None:
+    """Never replace files under a running job. A preview writes nothing, so it needs no lock."""
+    if preview or not local(root, installed.TEAM).is_dir():
+        apply_update(root, preview, merges)
+        return
+    with lock(root):
+        refuse_running(root)
+        apply_update(root, preview, merges)
+
+
+def apply_update(root: Path, preview: bool, merges: list[str] | None) -> None:
     sources = blueprint_files(root, "update")
     manifest = local(root, installed.MANIFEST)
     original = manifest.read_bytes() if manifest.is_file() else b""

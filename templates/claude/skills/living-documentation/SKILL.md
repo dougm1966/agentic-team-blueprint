@@ -6,6 +6,7 @@ description: Reusable living-documentation guidance for an authorized task.
 - Maintain canonical policy, architecture, decisions, checklist and evidence; avoid redundant documents.
 - Preserve dated historical evidence.
 - Record revision, truth label, handoff and next action.
+- A role without write access (reviewers, verifiers and any read-only job) does not edit documents. It reports in its result exactly which documents need updating and what each should say, and the job that receives the report makes the edits.
 
 Canonical authority: AGENTS.md and docs/team-work/README.md in the adopted project.
 
