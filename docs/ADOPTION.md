@@ -48,7 +48,9 @@ Update checks listed scripts, agents and skills against two SHA-256 hashes in `t
 
 Older manifests can lack `shipped`. Apply records matching current copies and recognizes the exact launcher and both check scripts from the first launcher version. Other versions need a hand merge. If either script needs merging, update the pair together before running the installed check. Older checkers reject the new field.
 
-If the project was already upgraded with open jobs, reports need the task and job IDs and both required skills. Start a new job if its report lacks the required skills. Replace a review that predates those skills with a fresh review of the same job. Finish failed reviews first so the new reviewer sees the findings.
+If the project was already upgraded with open jobs, reports need the task and job IDs and both required skills. If a current review report omits a required skill, finish that same review again with `--report` and a corrected report. Start a new build job if the build report lacks the required skills.
+
+Finish failed or unclear reviews before starting a replacement build or review. For a review that predates the required skills, only a successful return with a JSON report showing `"verdict":"pass"`, `"blocking":[]` and no failed tests can skip this step. It still needs a fresh review. When a new build owns overlapping paths on the same task, the launcher names each unresolved `blocked.json` in both the build and review prompts. The new review does not close the old job.
 
 If either copy of a required skill is missing from the manifest, preview and apply stop before writing. With owner approval, run the `init` command shown in the refusal from the Blueprint folder. It lists each file it creates, skips existing files and leaves the existing manifest unchanged. Review each listed path against its Blueprint template. For `living-documentation`, check both `.agents/skills/living-documentation/SKILL.md` and `.claude/skills/living-documentation/SKILL.md` against the full canonical skill. Add each approved SHA-256 hash to `files` as in step 5 and repeat the preview.
 

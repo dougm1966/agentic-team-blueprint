@@ -563,6 +563,32 @@ def blockers(root: Path, task: str, target: str, role: str) -> set[str]:
     return blocked
 
 
+def earlier_blockers(root: Path, job: dict) -> set[str]:
+    """Share overlapping findings without granting a new job credit for another job's reviews."""
+    jobs = folder(root, job["task"], job["job"]).parent
+    pending = {}
+    for path in jobs.glob("*/blocked.json"):
+        review = recorded(local(root, path.relative_to(root).as_posix()).parent)
+        target = review["review"]
+        if target == job["review"] or (folder(root, job["task"], target) / "complete.json").is_file():
+            continue
+        if any(overlaps(a, b) for a in job["owned"] for b in review["owned"]):
+            pending[review["job"]] = (target, review["role"])
+    if not pending:
+        return set()
+    for path in jobs.glob("*/review.json"):
+        review = recorded(local(root, path.relative_to(root).as_posix()).parent)
+        if not installed.ROLE_SKILLS.issubset(review["skills"]):
+            continue
+        cleared = {name for name in review["prior_blockers"]
+                   if pending.get(name) == (review["review"], review["role"])}
+        if cleared and review["content"] == snapshot(root, review["owned"]):
+            validate_report(returned(path.parent), load(path))
+            for name in cleared:
+                del pending[name]
+    return set(pending)
+
+
 def prepare(root: Path, args: argparse.Namespace) -> dict:
     program("git", root)
     roles = installed.team(root, local(root, installed.MANIFEST), args.skill)
@@ -606,7 +632,10 @@ def prepare(root: Path, args: argparse.Namespace) -> dict:
               "Stop at the brief boundary.")
     if job.get("label"):
         prompt += ' Include "label":"not cross-model".'
-    for prior in job.get("prior_blockers", []):
+    findings = set(job.get("prior_blockers", []))
+    if job["role"] == "builder" or job["role"] in REVIEWERS:
+        findings.update(earlier_blockers(root, job))
+    for prior in sorted(findings):
         prompt += f"\nCheck and resolve findings in {installed.TEAM}/{job['task']}/jobs/{prior}/blocked.json."
     job["prompt"] = prompt
     job["command"] = command(args.tool, args.role, model, brief, root=root)
@@ -684,8 +713,12 @@ def validate_report(job: dict, report: dict) -> None:
     # Older job records may predate a skill required of every role.
     missing = (installed.ROLE_SKILLS | set(job["skills"])) - set(used)
     if missing:
-        raise ValueError(f"Job {job['job']}: Report missing required skills: {sorted(missing)}. "
-                         "Start a new job or review with the required skills.")
+        action = "Start a new job with the required skills."
+        if job["role"] in REVIEWERS:
+            action = ("Finish this review again with a corrected report. Run "
+                      f"finish --task {job['task']} --job {job['job']} --report "
+                      f"{installed.TEAM}/{job['task']}/corrected-{job['job']}.json")
+        raise ValueError(f"Job {job['job']}: Report missing required skills: {sorted(missing)}. {action}")
     tests = report.get("tests")
     if not isinstance(tests, list):
         raise ValueError("Give a tests list with commands and exit codes.")
@@ -703,6 +736,14 @@ def validate_report(job: dict, report: dict) -> None:
         raise ValueError("Resolve blocking findings and require verdict pass with blocking [].")
 
 
+def legacy_report_passed(saved: Path) -> bool:
+    try:
+        report = load(saved)
+    except ValueError:
+        return False
+    return report.get("verdict") == "pass" and report.get("blocking") == [] and not report_failed(report)
+
+
 def returned_without_failure(root: Path, directory: Path) -> bool:
     """A failed or still-running legacy review must go through finish to account for blockers."""
     if not (directory / "exit.json").is_file():
@@ -712,8 +753,7 @@ def returned_without_failure(root: Path, directory: Path) -> bool:
     except JobFailed:
         return False
     saved = local(root, (directory / "report.json").relative_to(root).as_posix())
-    return (not load(directory / "exit.json").get("failed") and saved.is_file()
-            and not output_failed(saved.read_bytes()))
+    return not load(directory / "exit.json").get("failed") and legacy_report_passed(saved)
 
 
 def check_reviews(root: Path, job: dict) -> None:
@@ -781,13 +821,17 @@ def finish(root: Path, args: argparse.Namespace) -> None:
         check_ownership(root, job)
         saved = local(root, (directory / "report.json").relative_to(root).as_posix())
         blocked = "Open blocking findings or tests without exit code 0. Repair the work and get a fresh review."
-        if load(directory / "exit.json").get("failed") or output_failed(saved.read_bytes()):
+        legacy = reviewer and not installed.ROLE_SKILLS.issubset(job["skills"])
+        if (load(directory / "exit.json").get("failed") or (legacy and not legacy_report_passed(saved))
+                or output_failed(saved.read_bytes())):
             if not reviewer:
                 raise ValueError("This job saved a failing report and a replacement cannot change that. "
                                  "Resolve its blocking findings and failed tests in a new job.")
             try:
                 findings = load(saved)
             except ValueError:
+                findings = {}
+            if not findings or (legacy and not report_failed(findings)):
                 findings = {"verdict": "fail", "blocking": ["Read the findings in report.json."]}
             save(directory / "blocked.json", findings)
             raise ValueError(blocked)

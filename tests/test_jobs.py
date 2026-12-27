@@ -333,7 +333,20 @@ class Jobs(unittest.TestCase):
         self.write(record.relative_to(self.root), json.dumps(data))
         output = self.finish(skills=data["skills"], error="missing required skills: ['living-documentation']")
         self.assertIn("build", output)
-        self.assertIn("Start a new job or review", output)
+        self.assertIn("Start a new job with the required skills", output)
+
+    def test_missing_review_skill_refusal_finishes_same_review_with_corrected_report(self):
+        self.start()
+        self.output = json.dumps(self.report | {"task": "T1", "job": "check",
+                                               "skills": ["team-governance", "engineering-quality"]}).encode()
+        self.start("check", "verifier", "build")
+        output = self.finish("check", error="missing required skills: ['living-documentation']")
+        self.assertNotIn("Start a new job", output)
+        command = "finish --task T1 --job check --report docs/team-work/T1/corrected-check.json"
+        self.assertIn(command, output)
+        self.write("docs/team-work/T1/corrected-check.json", json.dumps(self.report | {"task": "T1", "job": "check"}))
+        self.invoke(command.split())
+        self.finish()
 
     def legacy_review(self, finished=True):
         self.start("legacy", "verifier", "build")
@@ -364,12 +377,54 @@ class Jobs(unittest.TestCase):
         self.review("fresh")
         self.finish()
 
+    def test_replacement_build_and_review_see_only_overlapping_open_findings_on_same_task(self):
+        self.start()
+        self.start("failed", "verifier", "build")
+        self.finish("failed", blocking=["missing test"], error="blocking findings")
+        finding = "docs/team-work/T1/jobs/failed/blocked.json"
+        self.assertNotIn(finding, self.start("other", task="T2", run=False))
+        self.assertNotIn(finding, self.start("separate", own="src2", run=False))
+        self.assertIn(finding, self.start("replacement", own="src/item.py"))
+        self.assertIn(finding, self.start("recheck", "verifier", "replacement", own="src/item.py"))
+        self.finish("recheck")
+        self.finish("replacement")
+        self.finish(error="Open blocking findings")
+        self.review("fresh")
+        self.assertNotIn(finding, self.start("later", run=False))
+        self.finish()
+
     def test_returned_review_predating_required_skills_needs_replacement(self):
         self.start()
         self.legacy_review(finished=False)
         output = self.finish(error="legacy")
+        self.assertIn("predates", output)
         self.assertIn("fresh review", output)
         self.review("fresh")
+        self.finish()
+
+    def test_unclear_legacy_review_must_record_blocker_before_fresh_review(self):
+        self.start()
+        self.review("other")
+        replies = [b"I found a data loss bug. Do not merge.", b'{"verdict":"pass"}', b'{"blocking":[]}']
+        for index, reply in enumerate(replies):
+            with self.subTest(reply=reply):
+                name = f"legacy{index}"
+                self.output = reply
+                self.start(name, "verifier", "build")
+                directory = job.folder(self.root, "T1", name)
+                record = job.load(directory / "job.json")
+                record["skills"].remove("living-documentation")
+                self.write(directory / "job.json", json.dumps(record))
+                self.assertIn(name, self.finish(error="Finish every review"))
+                correction = {"verdict": "pass"} if index else {}
+                self.finish(name, error="blocking findings", **correction)
+                self.assertIn("report.json", job.load(directory / "blocked.json")["blocking"][0])
+        self.output = None
+        self.finish(error="Open blocking findings")
+        prompt = self.start("fresh", "verifier", "build")
+        for index in range(len(replies)):
+            self.assertIn(f"T1/jobs/legacy{index}/blocked.json", prompt)
+        self.finish("fresh")
         self.finish()
 
     def test_failed_returned_legacy_review_still_needs_finish(self):
