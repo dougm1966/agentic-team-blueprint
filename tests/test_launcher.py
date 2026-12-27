@@ -38,13 +38,36 @@ class OutsideLauncher(test_job_records.Project):
             path = self.blueprint / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, path)
-        result = self.bootstrap(self.home)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.installed = self.bootstrap(self.home)
+        self.assertEqual(self.installed.returncode, 0, self.installed.stderr)
 
-    def bootstrap(self, home):
-        return test_jobs.run_local([sys.executable, *self.flags, "scripts/sync-team.py", "--install-launcher"],
+    def bootstrap(self, home, *, test_only_clean_git=True):
+        script = ["scripts/sync-team.py"]
+        if test_only_clean_git:
+            # A copied release has no Git history. Simulate only status and HEAD
+            # inside the disposable interpreter, never in the installer itself.
+            script = ["-c", """
+import runpy, subprocess, unittest.mock
+def clean_git(command, **kwargs):
+    assert command[1:3] == ["-c", "core.fsmonitor=false"]
+    output = {"status": b"", "rev-parse": b"0123456789abcdef" * 2 + b"01234567\\n"}
+    return subprocess.CompletedProcess(command, 0, output[command[3]])
+with unittest.mock.patch("subprocess.run", clean_git):
+    runpy.run_path("scripts/sync-team.py", run_name="__main__")
+"""]
+        return test_jobs.run_local([sys.executable, *self.flags, *script, "--install-launcher"],
                                    cwd=self.blueprint, env=dict(self.environment, AGENTIC_TEAM_HOME=str(home)),
                                    capture_output=True, text=True)
+
+    def test_l4_install_names_commit_and_refuses_dirty_blueprint_before_writing(self):
+        with self.subTest("installed revision"):
+            self.assertIn("0123456789abcdef0123456789abcdef01234567", self.installed.stdout)
+        test_jobs.run_local(["git", "init", "-q", "--template="], cwd=self.blueprint, check=True)
+        target = self.home / "second"
+        result = self.bootstrap(target, test_only_clean_git=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("uncommitted", result.stderr)
+        self.assertFalse(target.exists())
 
     def cli(self, *args):
         return test_jobs.run_local([sys.executable, *self.flags, str(self.entry), *args],

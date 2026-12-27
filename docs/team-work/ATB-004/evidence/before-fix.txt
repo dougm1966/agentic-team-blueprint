@@ -1,0 +1,31 @@
+ATB-004 final round, 2026-12-27. Windows, Python 3.12.8, local Git.
+Base 2cafaa41666dc2a48ac17b70e1d735e432c3801d. Each case ran before its own fix.
+From <repo> run python -B -m unittest discover -s tests -k FILTER -v.
+Selected output only. Project paths, prompts and environment details omitted.
+
+test_l1_git
+Job returned. To check the saved report, run [outside finish command]
+AssertionError: True is not false
+The test monitor wrote its marker. The job accepted all three Git edits.
+Ran 1 test in 1.074s
+FAILED (failures=1)
+
+test_l2_new
+Job returned. To check the saved report, run [outside finish command]
+The job missed new and changed .gitignore files that ignored themselves.
+Ran 1 test in 0.675s
+FAILED (failures=1)
+
+test_l3_confirm
+The confirmation command omitted docs/team-work/T1/jobs/v1/job.json.
+Both the missing review and a changed blocker with a matching note returned
+AssertionError: 0 != 1 : Confirmed the owner decision for T2/b. Retry the stopped operation.
+Ran 1 test in 5.176s
+FAILED (failures=3)
+
+test_l4_install
+The success message omitted 0123456789abcdef0123456789abcdef01234567.
+The installer accepted an uncommitted release in a temporary Git repository.
+AssertionError: 0 == 0
+Ran 1 test in 1.493s
+FAILED (failures=2)

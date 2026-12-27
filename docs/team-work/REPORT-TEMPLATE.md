@@ -10,6 +10,8 @@ Brief / exact revision and dirty tree / environment / capture date:
 
 Actual changed paths / exclusions:
 
+Before accepting work, record unexpected files found with `git status --ignored` and any hard stop. Preserve job records and outside notes together. Only the owner confirms a stop after restoring the named originals. See [recovery](../GUIDE.md#recover-an-open-run).
+
 | Acceptance ID or security rule | Finding / severity | Exact source or command/output | Truth label |
 |---|---|---|---|
 

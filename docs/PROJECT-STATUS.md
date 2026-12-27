@@ -1,5 +1,5 @@
 # Project status
 
-ATB-004 is awaiting independent Claude checks on `job-start-and-finish-checks`. The [third recheck](team-work/ATB-004/REVIEW-RECHECK-3.md) applies to the old project launcher. The [Builder changes](team-work/ATB-004/RESULT-RECHECK-3.md) are uncommitted on `b8734e1`. Do not use a project copy for jobs or upgrade a live project on this evidence.
+The owner chose to merge `job-start-and-finish-checks` after the [final Claude review](team-work/ATB-004/REVIEW-FINAL.md), with the [remaining limits](GUIDE.md#trust-model) documented. The [final Builder changes and test evidence](team-work/ATB-004/RESULT-FINAL.md) are local and uncommitted on `2cafaa4`. No further review round is planned.
 
-Claude leads the assignment. The lead must acknowledge the [handoff](team-work/HANDOFF.md), arrange separate fresh Claude review and verification, and record the results before the owner's ATB-003 merge decision. The routing template remains UNSET. See the [checklist](EXECUTION-CHECKLIST.md) and [knowledge index](KNOWLEDGE-INDEX.md).
+Claude leads. Next, acknowledge the [handoff](team-work/HANDOFF.md) and coordinate the merge under ATB-003. The routing template remains UNSET. No installed project has been upgraded. Install only from a clean, reviewed commit using the [upgrade steps](ADOPTION.md#update-an-installed-project). See the [checklist](EXECUTION-CHECKLIST.md) and [knowledge index](KNOWLEDGE-INDEX.md).

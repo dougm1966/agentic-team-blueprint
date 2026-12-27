@@ -1,7 +1,7 @@
 # Set up a project
 
 1. Use Python 3.11+ and a separate Blueprint copy. For existing or uncertain projects, complete the [read-only audit](EXISTING-PROJECT-AUDIT.md) and get the owner's approval for the migration first.
-2. Get approval for the per-user installation. Use a trusted, idle Blueprint outside the target project. Close launchers on **all** projects sharing this installation. In PowerShell, replace the two folder paths and run the following commands.
+2. Get approval for the per-user installation. Use a clean, reviewed Blueprint commit outside the target project. Close launchers on **all** projects sharing this installation. On Windows use PowerShell only. Replace the two folder paths below. Stop if a check fails or the installer prints a different commit than the owner approved.
 
    ```powershell
    Set-Location "C:\Projects\agentic-team-blueprint"
@@ -40,16 +40,21 @@ If the manifest is missing, repeat the same outside init command from the projec
 
 Finish every review for a job, then finish the job it reviewed. Use a trusted outside installation. For a legacy project with no trusted launcher, stop the jobs, preserve the original evidence and have the owner carry unresolved findings forward for fresh jobs. Never execute the old project scripts to recover work.
 
-1. Stop all launchers and leftover processes across projects sharing the user installation. Resolve open runs with the owner before upgrading. Back up the project, approved manifest, user launcher and matching outside notes together. Preserve the previous release for recovery. Do not combine versions.
-2. From a trusted, idle Blueprint, install the new user copy with owner approval. The Blueprint itself uses this same outside installation. Keep its source scripts intact. The project replacement steps below apply only to adopted projects. The next commands preview the project update from its root.
+1. Stop all launchers and leftover processes across projects sharing the user installation. Resolve [open runs](GUIDE.md#recover-an-open-run) and hard stops with the owner. Back up the project, approved manifest, user launcher and matching outside notes together. Preserve the previous release for recovery. Do not combine versions.
 
-```powershell
-Set-Location "C:\Projects\agentic-team-blueprint"
-python -I -S -B scripts/sync-team.py --check
-python -I -S -B scripts/sync-team.py --install-launcher
-Set-Location "C:\Projects\MyProject"
-python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\Projects\MyProject" --preview
-```
+   Projects from before this release have job records without launcher notes. With owner approval, move those `docs/team-work/*/jobs` folders to a backup outside the project before applying the update, and carry unresolved findings forward. Keep records with matching project notes in place. Never manufacture notes. If required originals were lost, follow the [owner-approved fresh start](GUIDE.md#owner-approved-fresh-start).
+
+2. With owner approval, install from a clean, reviewed, idle Blueprint. On Windows use PowerShell only. Replace the example paths. Stop on any failure. The installer refuses changes reported by Git. Check the printed commit against the approved revision before continuing to the project preview. The Blueprint uses the outside launcher too. Keep its source scripts intact. Only adopted projects use the replacement steps.
+
+   ```powershell
+   Set-Location "C:\Projects\agentic-team-blueprint"
+   python -I -S -B scripts/sync-team.py --check
+   python -I -S -B scripts/sync-team.py --install-launcher
+   Set-Location "C:\Projects\MyProject"
+   python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\Projects\MyProject" --preview
+   ```
+
+   If preview says `living-documentation` is missing, run the printed `init` command with owner approval, review the two new files, add their hashes to `team-manifest.json` and preview again. Compare `.agents/skills/living-documentation/SKILL.md` and `.claude/skills/living-documentation/SKILL.md` with the full canonical skill. Init skips existing files and leaves the manifest unchanged. Review skipped copies too. Put each approved lowercase SHA-256 hash under `files` using the method in setup step 5. The same rule applies to any missing required skill.
 
 3. Review the plan with the owner. The three old entry points under `scripts/` become copies of a small refusal notice. The updater preserves customized or unlisted files. Back those up, compare them with `scripts/project-stub.py` in the trusted release and replace legacy team entry points with that notice only after approval. Record listed hand merges as shown below. For missing roles, skills or launcher notices use outside init, inspect each file and add only approved hashes. Init no longer creates local checker scripts. With owner approval, archive obsolete checker notices and remove their entries from both `files` and `shipped` after update recovery is complete. Keep unrelated application scripts. Replace old launcher and checker commands in local instructions, saved commands and automation. Merge the outside memory command into `docs/MEMORY-POLICY.md` and `docs/team-work/README.md`.
 4. Apply the reviewed plan, finish any approved merges and run both outside checks as shown below. Do not dispatch until the checks pass. If installation was interrupted, repeat the installation from the same trusted source. If recovery requires rollback, restore the matching backups together while idle.
@@ -61,7 +66,7 @@ python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\Proje
 - A task or job ID that differs from an existing one only by case is refused. So are Windows short names in `--own`.
 - A passing `--report` replacement may only add omitted skill names.
 - A report or record with a repeated JSON key is refused or counted as a failure.
-- **Before upgrading**, finish open work and back up both the job records and the launcher notes. Start and finish now require matching notes even when idle. Old records without notes can block the whole project. Preserve them outside the active job folders with owner approval, carry forward unresolved findings and repeat any work that needs new evidence. Never create notes by hand. Moving the project changes the paths in the fingerprints.
+- Start and finish require matching notes even when idle. Old records without notes can block the whole project. Repeat any work that needs new evidence. Moving the project changes the paths in the fingerprints.
 - Keep only project-specific notes in use. Back up old shared notes and archive the corresponding legacy job folders with owner approval. Never copy shared notes into a project folder.
 - Use the same outside notes folder for every launcher. It defaults to `.agentic-team/records` in your user folder. If `AGENTIC_TEAM_LEDGER` points inside the project, select an outside location and restore only trusted notes. Per-job lock files stay there after return. Wait for the launcher to release its lock. If it was killed, stop leftover processes and follow the [killed-job instructions](GUIDE.md#start-and-finish-a-job).
 - Jobs with granted `Check:` commands must run alone. Ordinary jobs with separate paths can still overlap. Archive only when all jobs are idle and no open mark remains. The next dispatch then rebuilds the expected record list. Missing or changed records observed during a run still count if put back. Preserve any new notes renamed with `.untrusted-` in their names and review the affected completions with the owner. The launcher cannot stop processes left behind by a job.
@@ -77,8 +82,6 @@ Older manifests can lack `shipped`. Apply records matching current copies and re
 For open jobs that have matching launcher notes after an upgrade, reports need the task and job IDs and both required skills. If the review job received both skills but its otherwise complete passing report omits one that the reviewer used, finish that same review again with `--report` and a corrected report. If the review job itself predates the required skills, start a fresh review of the same job. Start a new build job if the build report lacks the required skills.
 
 Before starting a replacement build or reviewing it, finish every returned review with overlapping paths on the same task. The launcher names the unfinished review and prints the command to finish it. For a review that predates the required skills, only a successful return with a JSON report showing `"verdict":"pass"`, `"blocking":[]` and no failed tests can skip this step. It still needs a fresh review. When a new build owns overlapping paths on the same task, the launcher names each unresolved `blocked.json` in both the build and review prompts. The new review does not close the old job.
-
-If either copy of a required skill is missing from the manifest, preview and apply stop before writing. With owner approval, run the `init` command shown in the refusal from the project root. It lists each file it creates, skips existing files and leaves the existing manifest unchanged. Review each listed path against its Blueprint template. For `living-documentation`, check both `.agents/skills/living-documentation/SKILL.md` and `.claude/skills/living-documentation/SKILL.md` against the full canonical skill. Add each approved SHA-256 hash to `files` as in step 5 and repeat the preview.
 
 Check that every role declares both required skills when merging custom roles. Then check [Codex settings, programs and variables](GUIDE.md#codex-settings-and-programs). A project with other Codex settings, hooks, rules or a Python environment inside its folder must change them before the next job.
 

@@ -1069,6 +1069,42 @@ class Jobs(unittest.TestCase):
         self.start()
         self.assertEqual(job.load(job.folder(self.root, "T1", "build") / "report.json"), self.report)
 
+    def test_l1_git_monitor_is_disabled_and_git_changes_stop_the_job(self):
+        run_local(["git", "add", "--", "src/item.py"], cwd=self.root, check=True)
+        marker = self.root / ".git/monitor-ran"
+        monitor = self.write(".git/test-monitor", "#!/bin/sh\necho called > .git/monitor-ran\n")
+        monitor.chmod(0o755)
+
+        def during():
+            with (self.root / ".git/config").open("a", encoding="utf-8") as config:
+                config.write("\n[core]\n\tfsmonitor = .git/test-monitor\n")
+            self.write(".git/hooks/pre-commit", "fixture")
+            self.write(".git/info/exclude", "ignored.txt\n")
+
+        self.during_job = during
+        try:
+            self.start(error="Changes outside owned paths")
+        finally:
+            self.assertFalse(marker.exists())
+        self.assertEqual(job.load(self.root / "docs/team-work/T1/jobs/build/exit.json")["outside"],
+                         [".git/config", ".git/hooks", ".git/hooks/pre-commit", ".git/info/exclude"])
+        self.start("next", error="is stopped")
+        self.assertEqual(memory.tracked_document_errors(self.root), [])
+        self.assertFalse(marker.exists())
+
+    def test_l2_new_and_changed_self_ignoring_files_stop_the_job(self):
+        self.write("dist/.gitignore", "old\n")
+        def during():
+            self.write("hidden/.gitignore", "*\n")
+            self.write("hidden/output.txt", "ignored")
+            self.write("dist/.gitignore", "*\n")
+            self.write("vendor/package/.gitignore", "*\n")
+        self.during_job = during
+        self.start(error="Changes outside owned paths")
+        self.assertEqual(job.load(self.root / "docs/team-work/T1/jobs/build/exit.json")["outside"],
+                         ["dist/.gitignore", "hidden/.gitignore", "vendor/package/.gitignore"])
+        self.start("next", error="is stopped")
+
     def test_git_snapshot_and_ignored_build_output(self):
         self.write("dist/tracked.txt", "tracked")
         run_local(["git", "add", "-f", "--", "dist/tracked.txt"], cwd=self.root, check=True)
@@ -1327,7 +1363,11 @@ class Jobs(unittest.TestCase):
     def test_upgrade_guide_orders_review_job_update_and_checks(self):
         guide = (ROOT / "docs/ADOPTION.md").read_text(encoding="utf-8").split("## Update an installed project")[1]
         steps = ["Finish every review", "then finish the job it reviewed",
+                 "1. Stop all launchers", "move those `docs/team-work/*/jobs` folders", "carry unresolved findings forward",
+                 "2. With owner approval", "scripts/sync-team.py --install-launcher",
                  'python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\\Projects\\MyProject" --preview\n',
+                 "run the printed `init` command", "add their hashes to `team-manifest.json` and preview again",
+                 "3. Review the plan", "4. Apply the reviewed plan",
                  'python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\\Projects\\MyProject"\n',
                  'python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-installed --root . --manifest team-manifest.json',
                  'python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory', "commit"]

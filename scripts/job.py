@@ -783,6 +783,8 @@ def interrupted(root: Path, state: dict, current: dict, active: dict, args=None)
         raise ValueError(message + f"The owner saves {payload} as {prefix}/owner.json, replacing {UNDECIDED} "
                          "with the decision. Retry for the confirm-owner command.")
     if not args or (args.task, args.job, args.sha256) != (task, job, digest):
+        if source == end and (records := outcome_of(end).get("records")):
+            message += f"It changed job records: {', '.join(sorted(records))}. "
         raise ValueError(message + "After checking the decision, the owner runs "
                          f"{launcher_command()} confirm-owner --task {task} --job {job} --sha256 {digest}")
     if source != end:
@@ -816,6 +818,14 @@ def confirm_owner(root: Path, args: argparse.Namespace) -> None:
             source = stopped_by(directory)
             digest = decision_digest(root, source, changed_records(root)) if source else None
             confirmed = digest and digest == args.sha256 and ledger(source, digest_of(source)).is_file()
+            # Only originals have an expected hash. A job may also have added
+            # untrusted files that the owner has since set aside.
+            records = outcome_of(source).get("records") if confirmed and source.name == "exit.json" else {}
+            expected = state["paths"] if state else {}
+            missing = sorted(rel for rel in records or {}
+                             if rel in expected and digest_of(root / rel) != expected[rel][0])
+            if missing:
+                raise ValueError("Restore missing or changed records before confirming: " + ", ".join(missing))
         if not confirmed:
             raise ValueError(f"Check {args.task}/{args.job} owner.json against the original launcher stop. "
                              "Restore trusted records, retry the stopped command and check the new confirmation "
@@ -859,6 +869,7 @@ def check_stops(root: Path, task: str, active: dict) -> None:
         records = load(source).get("records") if source.name == "exit.json" else None
         if records or directory.parents[1].name.casefold() == task.casefold():
             name = f"{directory.parents[1].name}/{directory.name}"
+            what = f" It changed job records: {', '.join(sorted(records))}." if records else ""
             digest = decision_digest(root, source, changed)
             if digest:
                 if active:
@@ -866,11 +877,10 @@ def check_stops(root: Path, task: str, active: dict) -> None:
                                      f"owner decision for {name}.")
                 if ledger(directory / "owner.json", digest).is_file():
                     continue
-                raise ValueError(f"Job {name} is stopped.{completion_warning(root, records or {})} "
+                raise ValueError(f"Job {name} is stopped.{what}{completion_warning(root, records or {})} "
                                  f"After checking the stop and owner.json, the owner confirms it while idle. Run "
                                  f"{launcher_command()} confirm-owner --task {directory.parents[1].name} "
                                  f"--job {directory.name} --sha256 {digest}")
-            what = f" It changed job records: {', '.join(sorted(records))}." if records else ""
             raise ValueError(f"Job {directory.parents[1].name}/{directory.name} is stopped.{what} "
                              f"{stop_advice(source)}")
 
@@ -952,7 +962,7 @@ def protected_setting(name: str) -> bool:
 
 
 def git_files(root: Path, *options: str) -> set[str]:
-    result = subprocess.run([program("git", root), "ls-files", "-z", *options],
+    result = subprocess.run([program("git", root), "-c", "core.fsmonitor=false", "ls-files", "-z", *options],
                             cwd=root, stdout=subprocess.PIPE, check=True)
     return set(os.fsdecode(result.stdout).split("\0"))
 
@@ -961,7 +971,7 @@ def snapshot_names(root: Path) -> set[str]:
     excludes = [f"--exclude={name}/" for name in DEPENDENCIES]
     names = git_files(root, "--cached", "--others", "--exclude-standard", *excludes)
     # Include sensitive settings even when the whole parent is ignored. Git lists names only.
-    return names | git_files(root, "--others", *excludes, "--",
+    return names | git_files(root, "--others", "--", ":(glob,icase)**/.gitignore",
                              ":(glob,icase)**/.env", ":(glob,icase)**/.env.*",
                              ":(glob,icase)**/.claude/settings*.json", ":(glob,icase)**/.codex/config.toml",
                              ":(glob,icase)**/.codex/hooks.json", ":(glob,icase)**/.codex/rules/**")
@@ -1026,10 +1036,13 @@ def snapshot(root: Path, paths: list[str] | None = None) -> dict:
     if paths is not None:
         return owned_snapshot(root, paths)
     files = {}
-    # Git deliberately omits ignored files and nested repositories. The entire
-    # scripts tree is evidence, including bytecode, empty directories and links.
-    if local(root, "scripts").is_dir():
-        for rel, entry, link in installed.walk(root, "scripts"):
+    # Git omits its own files and ignored scripts. Compare both trees directly.
+    for tree in ("scripts", ".git/hooks"):
+        if not local(root, tree).is_dir():
+            continue
+        if tree == ".git/hooks":
+            files[tree] = "directory"
+        for rel, entry, link in installed.walk(root, tree):
             if link:
                 files[rel] = "link:" + os.readlink(entry.path)
             elif entry.is_dir(follow_symlinks=False):
@@ -1037,11 +1050,12 @@ def snapshot(root: Path, paths: list[str] | None = None) -> dict:
             elif entry.is_file(follow_symlinks=False):
                 files[rel] = fingerprint(root / rel)
             else:
-                raise ValueError(f"Cannot compare special file under scripts. Restore ordinary files: {rel}")
-    for rel in snapshot_names(root) | team_files(root):
+                raise ValueError(f"Cannot compare special file under {tree}. Restore ordinary files: {rel}")
+    for rel in snapshot_names(root) | team_files(root) | {".git/config", ".git/info/exclude"}:
         if rel in files:
             continue
-        if not rel or rel.endswith("/") or DEPENDENCIES.intersection(rel.split("/")[:-1]):
+        if not rel or rel.endswith("/") or (DEPENDENCIES.intersection(rel.split("/")[:-1])
+                                              and PurePosixPath(rel).name.casefold() != ".gitignore"):
             continue
         # Job records are compared separately, against what the launcher wrote.
         if rel == f"{installed.TEAM}/.jobs.lock" or RECORD.match(rel):

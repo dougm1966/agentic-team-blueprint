@@ -37,7 +37,7 @@ def tracked_document_errors(root):
     if not (root / ".git").exists():
         return []
     try:
-        names = subprocess.run([git_program(root), "ls-files", "-z", "--cached"], cwd=root,
+        names = subprocess.run([git_program(root), "-c", "core.fsmonitor=false", "ls-files", "-z", "--cached"], cwd=root,
                                capture_output=True, check=True).stdout
     except (OSError, subprocess.CalledProcessError):
         return ["Cannot list tracked documents. Check Git access and retry."]

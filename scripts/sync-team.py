@@ -7,6 +7,7 @@ import tempfile
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tomllib
 
@@ -117,6 +118,16 @@ def install_launcher(root, templates):
             or root.is_relative_to(target) or root != ROOT
             or any((folder / "team-manifest.json").exists() for folder in (target, *target.parents))):
         raise ValueError("Install from the trusted Blueprint into a separate, absolute, unlinked user folder.")
+    git = ["git", "-c", "core.fsmonitor=false"]
+    status = subprocess.run([*git, "status", "--porcelain", "--untracked-files=all"], cwd=root, capture_output=True)
+    if status.returncode:
+        raise ValueError("Cannot check Blueprint Git status. Use a reviewed Git checkout.")
+    if status.stdout:
+        raise ValueError("Blueprint has uncommitted changes. Install from a clean, reviewed commit.")
+    revision = subprocess.run([*git, "rev-parse", "--verify", "HEAD"], cwd=root, capture_output=True)
+    if revision.returncode:
+        raise ValueError("Cannot identify the Blueprint commit. Install from a reviewed Git checkout.")
+    print(f"Installing Blueprint commit {revision.stdout.decode().strip()}")
     names = ["AGENTS.md", "CLAUDE.md", "memory-limits.json", "docs/PROJECT-POLICY.md",
              "docs/MEMORY-POLICY.md", "docs/team-work/README.md", "canonical/roles.json",
              "scripts/job.py", "scripts/check-installed.py", "scripts/check-memory.py",

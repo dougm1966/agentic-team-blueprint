@@ -109,11 +109,15 @@ class LauncherRecords(Project):
     def test_tampered_pending_review_does_not_block_the_build_forever(self):
         self.p.start()
         self.p.start("check", "verifier", "build")
+        report = self.record("check") / "report.json"
+        original = report.read_bytes()
         self.p.during_job = lambda: self.forge("check/report.json", {})
         self.p.start("later", task="T2", own="other", error=f"{JOBS}/check/report.json")
         self.p.finish("check", error="not confirmed")
-        self.record("check").rename(self.root / "preserved")
+        report.rename(self.root / "tampered")
+        report.write_bytes(original)
         self.confirm("later", "T2")
+        self.record("check").rename(self.root / "preserved")
         self.p.finish(error="Missing or stale independent review")
         self.p.review("real")
         self.p.finish()
@@ -439,6 +443,30 @@ class ExpectedRecords(Project):
     def test_d3_missing_failed_review(self):
         self.conflicting_reviews()
         self.check_hidden("v1", self.refused_finish)
+
+    def test_l3_confirm_requires_original_records_and_repeats_the_list(self):
+        self.conflicting_reviews()
+        self.check_hidden("v1", self.refused_finish)
+        self.decide("b", "T2")
+        owner = self.record("b", "T2") / "owner.json"
+        args = ["confirm-owner", "--task", "T2", "--job", "b", "--sha256", job.digest_of(owner)]
+        expected = self.outcome("b", "T2")["records"]
+        message = self.p.start("new", run=False, error="confirm-owner")
+        with self.subTest("list beside command"):
+            for rel in expected:
+                self.assertIn(rel, message)
+        with self.subTest("missing"):
+            self.p.invoke(args, "v1/blocked.json")
+        (job.notes_folder(self.root) / "preserved").rename(self.record("v1"))
+        blocker = self.record("v1") / "blocked.json"
+        original = blocker.read_bytes()
+        blocker.write_bytes(b"{}")
+        job.ledger(blocker, job.digest_of(blocker)).touch()
+        with self.subTest("changed even with a matching note"):
+            self.p.invoke(args, "v1/blocked.json")
+        blocker.write_bytes(original)
+        self.p.invoke(args)
+        self.p.finish(error="Open blocking findings")
 
     def test_e3_failed_review_put_back(self):
         self.conflicting_reviews()

@@ -585,16 +585,24 @@ class RefusalAdvice(unittest.TestCase):
             p.review()
         else:
             p.start("check", "verifier", "build")
+        path = self.root / CHECK / "report.json"
+        original = path.read_bytes()
         p.during_job = lambda: p.write(f"{CHECK}/report.json", "{}")
         p.start("stray", task="T2", own="other", error="Hard stop")
         # Even a later note cannot clear a change recorded at return.
-        path = self.root / CHECK / "report.json"
         job.ledger(path, job.digest_of(path)).touch()
         text = p.start("next", error="It changed job records")
-        self.decide(text)
+        self.decide(text, confirm=False)
+        command = self.command(p.start("next", error="confirm-owner"), "confirm-owner")
+        self.assertIn(f"{CHECK}/report.json", p.invoke(command, "Restore missing or changed records"))
+        if kind == "tainted":
+            self.assertIn("Nothing in them counts.", p.finish("check", error=message))
+        path.write_bytes(original)
+        p.invoke(command)
         if kind == "records":
             self.retry(name="next")
             return
+        path.write_bytes(b"{}")
         text = p.finish("check", error=message)
         self.assertTrue(text.strip().endswith("Nothing in them counts. Start a new job ID after the owner's "
                                               "decision on that job."), text)

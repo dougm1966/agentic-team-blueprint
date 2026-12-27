@@ -1,7 +1,6 @@
 # Framework execution checklist
 
-- [ ] ATB-004 — Claude lead to acknowledge the [Builder handoff](team-work/HANDOFF.md) and obtain separate fresh Claude review and verification of [the outside launcher and open runs](team-work/ATB-004/RESULT-RECHECK-3.md) against [H1, H2, M1 and L1](team-work/ATB-004/REVIEW-RECHECK-3.md). Record results before closing or seeking the ATB-003 merge decision.
-- [ ] ATB-003 — Obtain the owner's merge decision for `job-start-and-finish-checks`. The [security fixes](team-work/ATB-003/RESULT.md) passed their recheck. Follow-ups: count any reviewer reply without a clear verdict as failed; cover more secret variable names; refuse unlisted Codex agents that change access; let a bug fix record its failing test from before the fix.
+- [ ] ATB-003 — Claude lead to acknowledge the [handoff](team-work/HANDOFF.md) and coordinate the owner-decided merge of `job-start-and-finish-checks` with [documented limits](team-work/ATB-004/REVIEW-FINAL.md). No further review round. Separate follow-ups from the [earlier fixes](team-work/ATB-003/RESULT.md) remain outside this merge task. Count unclear reviewer verdicts as failures, cover more secret variable names, refuse unlisted Codex agents that change access and allow a bug fix to record its earlier failing test.
 
 - [ ] Review specification.
 - [ ] Execute Python checks and regression fixtures; obtain independent review of hardening changes.
