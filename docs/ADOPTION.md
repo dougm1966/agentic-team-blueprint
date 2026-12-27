@@ -41,11 +41,14 @@ Finish every review for a job, then finish the job it reviewed. Do this for all 
 
 **What changes after this upgrade.**
 
-- A returned job with changes outside its paths, or with no scope result, now blocks new jobs on its task, including jobs recorded before the upgrade. The refusal prints the `owner.json` the owner saves to continue.
+- A returned job with changes outside its paths or no scope result blocks its task. Changes to job records block all tasks. While idle, the owner restores trusted files, saves the printed decision as `owner.json`, previews a new job on the stopped task and runs the printed `confirm-owner` command after checking the decision. A decision saved before upgrading also needs confirmation. See the [owner steps](GUIDE.md#codex-settings-and-programs).
 - A task or job ID that differs from an existing one only by case is refused. So are Windows short names in `--own`.
 - A passing `--report` replacement may only add omitted skill names.
 - A report or record with a repeated JSON key is refused or counted as a failure.
-- The launcher writes small notes to `.agentic-team/records` in your user folder. Records made before the upgrade have no note, so finishing them waits until no other job is running.
+- **Before upgrading**, finish open work and back up both the job records and the launcher notes. Start and finish now require matching notes even when idle. Old records without notes can block the whole project. Preserve them outside the active job folders with owner approval, carry forward unresolved findings and repeat any work that needs new evidence. Never create notes by hand. Moving the project changes the paths in the fingerprints.
+- Use the same outside notes folder for every launcher. It defaults to `.agentic-team/records` in your user folder. If `AGENTIC_TEAM_LEDGER` points inside the project, select an outside location and restore only trusted notes. Per-job lock files stay there after return. Wait for the launcher to release its lock. If it was killed, stop leftover processes and follow the [killed-job instructions](GUIDE.md#start-and-finish-a-job).
+- Jobs with granted `Check:` commands must run alone. Ordinary jobs with separate paths can still overlap. The launcher cannot stop processes left behind by a job.
+- Narrow `--own` to avoid team files and folders that contain them, including `scripts` and the manifest.
 - `AGENTS.md`, the team guide and the handoff gain a written receipt rule. Merge those two lines by hand. The `living-documentation` skill now tells roles without write access to report document changes; unchanged copies update automatically.
 
 See [job checks](GUIDE.md#start-and-finish-a-job).
@@ -61,7 +64,7 @@ Update checks listed scripts, agents and skills against two SHA-256 hashes in `t
 
 Older manifests can lack `shipped`. Apply records matching current copies and recognizes the exact launcher and both check scripts from the first launcher version. Other versions need a hand merge. If either script needs merging, update the pair together before running the installed check. Older checkers reject the new field.
 
-If the project was already upgraded with open jobs, reports need the task and job IDs and both required skills. If the review job received both skills but its otherwise complete passing report omits one that the reviewer used, finish that same review again with `--report` and a corrected report. If the review job itself predates the required skills, start a fresh review of the same job. Start a new build job if the build report lacks the required skills.
+For open jobs that have matching launcher notes after an upgrade, reports need the task and job IDs and both required skills. If the review job received both skills but its otherwise complete passing report omits one that the reviewer used, finish that same review again with `--report` and a corrected report. If the review job itself predates the required skills, start a fresh review of the same job. Start a new build job if the build report lacks the required skills.
 
 Before starting a replacement build or reviewing it, finish every returned review with overlapping paths on the same task. The launcher names the unfinished review and prints the command to finish it. For a review that predates the required skills, only a successful return with a JSON report showing `"verdict":"pass"`, `"blocking":[]` and no failed tests can skip this step. It still needs a fresh review. When a new build owns overlapping paths on the same task, the launcher names each unresolved `blocked.json` in both the build and review prompts. The new review does not close the old job.
 
@@ -111,5 +114,6 @@ Once both pass, review the changes and, with owner approval, commit the updated 
 | Saved review unusable | Keep the original. Save the printed FAIL and run its finish command. Resolve the findings and get a fresh review. Only omitted skill names on a usable pass can be corrected. |
 | Bad `--report` file | Fix the named file and its IDs, or retry the saved report without `--report`. |
 | Review pending, failed or stale | Finish pending reviews, resolve `blocked.json` findings and run and finish the required roles with fresh job IDs against the same build. |
-| Hard stop | Preserve the evidence. The owner restores a trusted state. If an `owner.json` is printed, the owner saves it while no job is running, then use a new job ID. |
+| Unconfirmed record or busy launcher | Wait for active jobs. Restore the named record and outside notes from a trusted backup. Run jobs with granted `Check:` commands alone. |
+| Hard stop | Preserve the evidence and restore trusted files. While idle, the owner saves the printed `owner.json`, retries, checks the decision and runs the printed `confirm-owner` command. |
 | Installed check failed | Correct what the `FAIL` line names and run the check again. |

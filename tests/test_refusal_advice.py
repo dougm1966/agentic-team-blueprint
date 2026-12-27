@@ -4,6 +4,7 @@ import contextlib
 from contextlib import contextmanager
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -30,7 +31,7 @@ FINISH = "finish --task T1 --job check".split()
 OWNER_STOP = "Hard stop. The owner must decide how to restore a trusted state before retrying."
 STOPPED = (r"Hard stop\. No new job on this task starts until the owner decides\. Preserve the evidence\. "
            r"The owner restores a trusted state, then while no job is running saves (\{[^}]*\}) as (\S+/owner\.json), "
-           r"replacing OWNER DECISION with the decision\. Then start a new job ID\.")
+           r"replacing OWNER DECISION with the decision\. Preview a new job on this task to get the confirm-owner command\.")
 FINISH_CHECK = "python scripts/job.py finish --task T1 --job check"
 BLOCKED = f"{CHECK}/blocked.json"
 MISSING = "Missing or stale independent review. Run and finish: ['verifier']. Use new job IDs and --review build."
@@ -68,6 +69,7 @@ OWNERSHIP = {
     "docs": "Keep job records outside owned paths. Narrow --own to application files.",
     ".git": "Keep Git's own files outside owned paths. Narrow --own to application files.",
     "short": "Use the full name of this path, src/item.py, instead of src/ITEM~1.PY.",
+    MANIFEST: "Keep team files outside owned paths. Narrow --own team-manifest.json to application files.",
 }
 EXTRA = {
     "Give this project agent": "Give this project agent one plain name line so it can be checked: <root>/{path}",
@@ -163,6 +165,7 @@ CASES = {
             ("Cannot check this linked", "unreadable"), ("special file", "special"),
             ("file or directory", "socket"), ("Keep job records", "docs"), ("Keep Git", ".git"),
             ("Use the full name", "short"),
+            ("Keep team files", MANIFEST),
         ],
         "launch": [
             ("Claude for every role", "claude"), ("same security", "classification"),
@@ -214,8 +217,16 @@ CASES = {
             ("predates", "legacy"), ("Stale review", "stale"),
         ],
     },
-    ("Hard stop", "Preserve the evidence. The owner restores a trusted state. If an `owner.json` is printed, the "
-     "owner saves it while no job is running, then use a new job ID."): {
+    ("Unconfirmed record or busy launcher", "Wait for active jobs. Restore the named record and outside notes "
+     "from a trusted backup. Run jobs with granted `Check:` commands alone."): {
+        "integrity": [("AGENTIC_TEAM_LEDGER", "ledger"), ("not confirmed", "idle"),
+                      ("Check:", "check"), ("Check:", "reverse"), ("before updating", "update"),
+                      ("Confirm owner decisions", "busy"), ("Retry when idle", "decided"),
+                      ("Check T1/build owner.json", "changed"), ("still holds the run lock", "live"),
+                      ("wrongly completed jobs", "completed")],
+    },
+    ("Hard stop", "Preserve the evidence and restore trusted files. While idle, the owner saves the printed "
+     "`owner.json`, retries, checks the decision and runs the printed `confirm-owner` command."): {
         "damaged_review": [("No self-review", "role"), ("scope or security", "owned"),
                            ("Invalid recorded review", "report")],
         "stopped": [("is stopped", "outside"), ("It changed job records", "records"),
@@ -344,11 +355,14 @@ class RefusalAdvice(unittest.TestCase):
         text = text.replace(str(self.root), "<root>").replace("\\", "/") if "<root>" in expected else text
         self.assertEqual(text[text.rindex("STOP: ") + 6:].strip(), expected)
 
-    def decide(self, text):
+    def decide(self, text, confirm=True):
         """Follow the printed owner decision exactly."""
         found = re.search(STOPPED, text)
         self.assertIsNotNone(found, text)
         self.p.write(found[2], found[1].replace("OWNER DECISION", "Restored and accepted"))
+        if confirm:
+            refusal = self.p.start("next", run=False, error="confirm-owner")
+            self.p.invoke(self.command(refusal, "confirm-owner"))
 
     def retry(self, **args):
         self.assertIn("Job returned", self.p.start(**args))
@@ -498,12 +512,13 @@ class RefusalAdvice(unittest.TestCase):
         p.start()
         if kind == "running":
             p.review()
+            def during():
+                path = p.write(f"{CHECK}/note.txt", "hand written")
+                text = p.finish(error=message)
+                self.assertIn("Wait for T2/open to return", text)
+                path.rename(self.root / "other")
+            p.during_job = during
             p.start("open", own="other", task="T2")
-            (self.root / "docs/team-work/T2/jobs/open/exit.json").unlink()
-            p.write(f"{JOBS}/check/note.txt", "hand written")
-            text = p.finish(error=message)
-            payload = self.match(r"save (\{.*?\}) as ", text)
-            p.write(self.named(text, "docs/team-work/T2/jobs/open/exit.json"), payload)
             p.finish()
             return
         if kind == "outside":
@@ -519,6 +534,9 @@ class RefusalAdvice(unittest.TestCase):
             p.start("check", "verifier", "build")
         p.during_job = lambda: p.write(f"{CHECK}/report.json", "{}")
         p.start("stray", task="T2", own="other", error="Hard stop")
+        # Even a later note cannot clear a change recorded at return.
+        path = self.root / CHECK / "report.json"
+        job.ledger(path, job.digest_of(path)).touch()
         text = p.start("next", error="It changed job records")
         self.decide(text)
         if kind == "records":
@@ -530,6 +548,90 @@ class RefusalAdvice(unittest.TestCase):
         self.retry(name="next")
         p.review("fresh")
         p.finish()
+
+    def integrity(self, message, kind):
+        p = self.p
+        if kind == "completed":
+            p.start()
+            p.review()
+            p.finish()
+            p.exit = 7
+            p.during_job = lambda: p.write(f"{CHECK}/review.json", "{}")
+            text = p.start("other", task="T2", own="other", error=message)
+            self.assertIn("Check for wrongly completed jobs before relying on them: T1/build.", text)
+            self.assertIn("stop and tell the owner", text)
+            return
+        if kind == "live":
+            def during():
+                path = self.root / JOBS / "build/running.json"
+                saved = path.read_bytes()
+                path.unlink()
+                text = p.start("next", own="other", error=message)
+                self.advice(text, "Wait for T1/build to return. Its launcher still holds the run lock. "
+                                  "Then check its job records and retry.")
+                path.write_bytes(saved)
+            p.during_job = during
+            p.start()
+            self.retry(name="next", own="other")
+            return
+        if kind == "ledger":
+            with patch.dict(os.environ, {"AGENTIC_TEAM_LEDGER": str(self.root)}):
+                text = p.start(error=message)
+                self.advice(text, "Set AGENTIC_TEAM_LEDGER to the same folder outside the project for every "
+                                  "launcher. Restore trusted notes there before retrying.")
+            self.retry()
+            return
+        if kind == "idle":
+            p.start()
+            p.review()
+            p.finish()
+            path = self.root / CHECK / "review.json"
+            original = path.read_bytes()
+            p.write(path, "{}")
+            text = p.start("next", error=message)
+            self.assertIn("wrongly completed jobs before relying on them: T1/build", text)
+            self.assertIn("Restore the original record and notes", text)
+            p.write(self.named(text, f"{CHECK}/review.json"), original)
+            self.retry(name="next")
+            return
+        if kind == "update":
+            args = ["update", "--root", str(self.root)]
+            p.during_job = lambda: self.advice(p.invoke(args, message),
+                "Wait for T1/build to return before updating. Retry the update when idle.")
+            p.start()
+            p.invoke(args)
+            return
+        if kind in ("check", "reverse"):
+            p.write(GUIDE, p.guide.replace("Codex", "Claude"))
+            p.write("test.md", "not cross-model\nCheck: git status")
+            first, other = ("test.md", "brief.md") if kind == "check" else ("brief.md", "test.md")
+            args = dict(name="other", task="T2", tool="claude", own="other", brief=other)
+            def during():
+                text = p.start(**args, error=message)
+                self.assertIn("Wait for T1/build to return", text)
+                if kind == "check":
+                    self.assertIn("must run alone", p.finish(error=message))
+            p.during_job = during
+            p.start(tool="claude", brief=first)
+            self.retry(**args)
+            return
+        p.during_job = lambda: p.write("stray", "x")
+        self.decide(p.start(error="Hard stop"), confirm=False)
+        command = self.command(p.start("next", error="confirm-owner"), "confirm-owner")
+        if kind == "changed":
+            command[-1] = "0" * 64
+            self.assertIn("retry the stopped command", p.invoke(command, message))
+            command = self.command(p.start("next", error="confirm-owner"), "confirm-owner")
+        else:
+            if kind == "decided":
+                p.invoke(command)
+            def during():
+                text = p.invoke(command, message) if kind == "busy" else p.start("next", error=message)
+                self.assertIn("Wait for T2/other to return", text)
+            p.during_job = during
+            p.start("other", task="T2", own="other")
+        p.invoke(command)
+        self.retry(name="next")
 
     def manifest(self, message, defect):
         p = self.p
@@ -796,7 +898,7 @@ class RefusalAdvice(unittest.TestCase):
         if kind == "missing":
             path.unlink()
         elif kind == "invalid":
-            p.write(path, "{")
+            job.publish(path, b"{", replace=True)
         else:
             data = job.load(path)
             if kind == "job":
@@ -805,7 +907,7 @@ class RefusalAdvice(unittest.TestCase):
                 data["owned"] = []
             else:
                 del data[kind]
-            p.write(path, json.dumps(data))
+            job.save(path, data, replace=True)
         text = p.start("retry", error=message)
         target = self.match(r"Restore the original (\S+/job.json) from a trusted copy", text)
         self.assertEqual(target, f"{CHECK}/job.json")
@@ -820,7 +922,7 @@ class RefusalAdvice(unittest.TestCase):
     def cut_short(self, message, _):
         p = self.p
         p.start()
-        p.write(f"{JOBS}/build/exit.json", '{"exit":')
+        job.publish(self.root / JOBS / "build/exit.json", b'{"exit":', replace=True)
         text = p.start("next", error=message)
         payload = self.match(r"owner saves (\{.*?\}) there", text)
         self.assertEqual(json.loads(payload), {"exit": 1, "ended": 0, "outside": None})
@@ -940,7 +1042,7 @@ class RefusalAdvice(unittest.TestCase):
             self.retry(name="new")
             return
         if kind == "scope":
-            p.write(f"{JOBS}/build/exit.json", '{"exit":0}')
+            job.save(self.root / JOBS / "build/exit.json", {"exit": 0}, replace=True)
             self.hard_stop(p.finish(error=message))
             return
         if kind == "legacy":
@@ -996,7 +1098,7 @@ class RefusalAdvice(unittest.TestCase):
         else:
             data[field] = "builder" if field == "role" else ["elsewhere"]
         original = path.read_bytes()
-        p.write(path, json.dumps(data))
+        job.save(path, data, replace=True)
         text = p.finish(error=message)
         self.hard_stop(text)
         p.write(path, original)

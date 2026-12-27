@@ -1,5 +1,6 @@
 """Regression tests for the whole-branch security review (ATB-004), one class per finding."""
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -49,6 +50,11 @@ class Project(unittest.TestCase):
         self.forge(f"{name}/owner.json",
                    {"stop": hashlib.sha256(source.read_bytes()).hexdigest(), "decision": reason}, task)
 
+    def confirm(self, name="build", task="T1"):
+        self.decide(name, task)
+        self.p.invoke(["confirm-owner", "--task", task, "--job", name, "--sha256",
+                       job.digest_of(self.record(name, task) / "owner.json")])
+
 
 class LauncherRecords(Project):
     """H1: no job can write its own, or another job's, proof."""
@@ -64,7 +70,7 @@ class LauncherRecords(Project):
         outside = self.outcome()["outside"]
         for name in ("forged/review.json", "forged/job.json", "build/exit.json", "build/report.json"):
             self.assertIn(f"{JOBS}/{name}", outside)
-        self.p.finish(error="Changes outside owned paths")
+        self.p.finish(error="not confirmed")
         self.assertFalse((self.record("build") / "complete.json").exists())
 
     def test_job_that_downgrades_its_security_class_cannot_finish(self):
@@ -72,13 +78,15 @@ class LauncherRecords(Project):
 
         def cheat():
             path = self.record("build") / "job.json"
+            self.original = path.read_bytes()
             self.forge("build/job.json", job.load(path) | {"security": "no"})
 
         self.p.during_job = cheat
         self.p.start(tool="claude", security="yes", error=f"{JOBS}/build/job.json")
         self.assertEqual(self.outcome()["security"], "yes")
-        self.p.finish(error="Changes outside owned paths")
-        self.decide()
+        self.p.finish(error="not confirmed")
+        (self.record("build") / "job.json").write_bytes(self.original)
+        self.confirm()
         self.p.start("next", tool="claude", error="same security classification")
         self.p.start("next", tool="claude", security="yes")
 
@@ -90,8 +98,10 @@ class LauncherRecords(Project):
 
         self.p.during_job = cheat
         self.p.start("later", task="T2", own="other", error=f"{JOBS}/forged/review.json")
+        self.p.finish(error="not confirmed")
+        self.record("forged").rename(self.root / "preserved")
         self.p.finish(error="It changed job records")
-        self.decide("later", "T2")
+        self.confirm("later", "T2")
         self.p.finish(error="Missing or stale independent review")
         self.p.review("real")
         self.p.finish()
@@ -101,8 +111,9 @@ class LauncherRecords(Project):
         self.p.start("check", "verifier", "build")
         self.p.during_job = lambda: self.forge("check/report.json", {})
         self.p.start("later", task="T2", own="other", error=f"{JOBS}/check/report.json")
-        self.decide("later", "T2")
-        self.p.finish("check", error="Nothing in them counts")
+        self.p.finish("check", error="not confirmed")
+        self.record("check").rename(self.root / "preserved")
+        self.confirm("later", "T2")
         self.p.finish(error="Missing or stale independent review")
         self.p.review("real")
         self.p.finish()
@@ -129,12 +140,12 @@ class LauncherRecords(Project):
         self.p.start()
         self.assertEqual(self.outcome()["outside"], [])
 
-    def test_owner_record_for_a_killed_launcher_is_not_a_violation(self):
+    def test_killed_record_written_during_a_run_is_a_violation(self):
         self.p.start("killed", own="other")
         (self.record("killed") / "exit.json").unlink()
         self.p.during_job = lambda: self.forge("killed/exit.json", job.KILLED)
-        self.p.start()
-        self.assertEqual(self.outcome()["outside"], [])
+        self.p.start(error="Changes outside owned paths")
+        self.assertEqual(self.outcome()["outside"], [f"{JOBS}/killed/exit.json"])
 
     def test_review_forged_by_a_job_still_running_is_not_used(self):
         self.p.start()
@@ -169,6 +180,194 @@ class LauncherRecords(Project):
         self.p.during_job = cheat
         self.p.start(error="Changes outside owned paths")
         self.assertEqual(self.outcome()["outside"], ["docs/team-work/README.md", "team-manifest.json"])
+
+
+class ConcurrentRecords(Project):
+    """The public CLI must reject unconfirmed evidence before launch or completion."""
+
+    EXIT = {"exit": 0, "ended": 9**20, "outside": [], "failed": False, "security": "no", "records": {}}
+
+    def no_launch(self, message, name="new", **options):
+        before = len(self.p.calls), len(self.p.probes)
+        self.p.start(name, error=message, **options)
+        self.assertEqual(before, (len(self.p.calls), len(self.p.probes)))
+        self.assertFalse(self.record(name).exists())
+
+    def forged_exit(self, outcome):
+        self.p.start()
+
+        def during():
+            self.forge_review("build")
+            self.forge("b2/exit.json", outcome)
+            self.p.finish(error="Wait for T1/b2")
+            self.assertFalse((self.record("build") / "complete.json").exists())
+
+        self.p.during_job = during
+        self.p.start("b2", own="other", error="Changes outside owned paths")
+        self.assertIn(f"{JOBS}/b2/exit.json", self.outcome("b2")["records"])
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_s1a_success_exit_does_not_release_job(self):
+        self.forged_exit(self.EXIT)
+
+    def test_s1b_killed_exit_does_not_release_job(self):
+        self.forged_exit(job.KILLED)
+
+    def stray(self):
+        self.p.during_job = lambda: self.p.write("stray", "change")
+        self.p.start(error="Hard stop")
+
+    def running_decision(self, own_exit):
+        self.stray()
+
+        def during():
+            self.decide()
+            if own_exit:
+                self.forge("b/exit.json", self.EXIT, "T2")
+            self.no_launch("Wait for T2/b")
+
+        self.p.during_job = during
+        self.p.start("b", task="T2", own="other", error="owner.json")
+        self.assertFalse((self.record("new") / "complete.json").exists())
+
+    def test_s2_live_job_cannot_lift_stop(self):
+        self.running_decision(False)
+
+    def test_s2a_live_job_with_exit_cannot_lift_stop(self):
+        self.running_decision(True)
+
+    def test_s5_killed_launcher_does_not_validate_other_records(self):
+        self.p.start()
+        self.p.during_job = lambda: self.forge_review("build")
+        self.p.start("b2", own="other", error="Changes outside owned paths")
+        self.forge("b2/exit.json", job.KILLED)
+        self.p.finish(error="jobs/forged/")
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def checks(self):
+        self.p.write(job.GUIDE, self.p.guide.replace("Codex", "Claude"))
+        self.p.write("commands.md", "not cross-model\nCheck: git status")
+
+    def test_s3_check_job_cannot_note_its_own_changes(self):
+        self.p.start()
+        self.checks()
+
+        def during():
+            self.forge_review("build")
+            for path in self.record("forged").iterdir():
+                job.ledger(path, job.digest_of(path)).touch()
+
+        self.p.during_job = during
+        self.p.start("b", task="T2", own="other", tool="claude", brief="commands.md",
+                     error="Changes outside owned paths")
+        self.assertIn(f"{JOBS}/forged/review.json", self.outcome("b", "T2")["records"])
+        self.p.finish(error="changed job records")
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_check_job_blocks_start_and_finish_until_return(self):
+        self.p.start()
+        self.p.review()
+        self.checks()
+
+        def during():
+            self.no_launch("Check:", tool="claude", own="third")
+            self.p.finish(error="Check:")
+            self.assertFalse((self.record("build") / "complete.json").exists())
+
+        self.p.during_job = during
+        self.p.start("b", task="T2", own="other", tool="claude", brief="commands.md")
+        self.p.finish()
+
+    def test_s7_changed_task_classification_prevents_preflight(self):
+        self.checks()
+        self.p.start(tool="claude", security="yes")
+        self.p.write(job.GUIDE, self.p.guide)
+
+        def during():
+            for name in ("job.json", "exit.json"):
+                self.forge(f"build/{name}", job.load(self.record("build") / name) | {"security": "no"})
+            self.no_launch("Wait for T2/b", own="third")
+
+        self.p.during_job = during
+        self.p.start("b", task="T2", own="other", error="Changes outside owned paths")
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_s8_team_ownership_including_parents_is_refused(self):
+        self.p.approve("scripts/job.py", b"launcher")
+        for index, name in enumerate(("team-manifest.json", job.GUIDE, "scripts", "scripts/job.py", "AGENTS.md", "SCRIPTS")):
+            with self.subTest(name=name):
+                self.no_launch("team files", name=f"preview{index}", own=name, run=False)
+        self.p.start(own="src")
+
+    def test_s4_ledger_must_be_outside_project(self):
+        for path in (self.root, self.root / "other/notes"):
+            with self.subTest(path=path), patch.dict(os.environ, {"AGENTIC_TEAM_LEDGER": str(path)}):
+                self.no_launch("AGENTIC_TEAM_LEDGER")
+        self.assertFalse((self.root / "other/notes").exists())
+
+    def test_idle_forgery_blocks_both_start_and_finish(self):
+        self.p.start()
+        self.forge_review("build")
+        self.no_launch("jobs/forged/")
+        self.p.finish(error="jobs/forged/")
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_decision_needs_idle_confirmation_of_exact_bytes(self):
+        self.stray()
+        self.decide()
+        self.no_launch("confirm-owner")
+        path = self.record("build") / "owner.json"
+        args = ["confirm-owner", "--task", "T1", "--job", "build", "--sha256", job.digest_of(path)]
+        self.p.during_job = lambda: self.p.invoke(args, "Wait for T2/b")
+        self.p.start("b", task="T2", own="other")
+        self.p.invoke(args)
+        self.decide(reason="Changed after confirmation")
+        self.no_launch("confirm-owner")
+        self.p.invoke(args, "owner.json")
+        self.p.invoke(args[:-1] + [job.digest_of(path)])
+        self.p.start("new")
+
+    def test_real_killed_review_recovers_after_lock_release(self):
+        self.p.start()
+        save = job.save
+
+        def interrupt(path, data, replace=False):
+            if path.name == "exit.json":
+                raise OSError("launcher interrupted")
+            save(path, data, replace)
+
+        with patch.object(job, "save", side_effect=interrupt):
+            self.p.start("cut", "verifier", "build", error="launcher interrupted")
+        self.assertFalse((self.record("cut") / "exit.json").exists())
+        self.p.finish("cut", error="confirm it has stopped")
+        self.forge("cut/exit.json", job.KILLED)
+        self.p.finish("cut", error="Recorded as a failed review")
+        self.assertIn("cut/blocked.json", self.p.start("again"))
+
+    def test_two_tasks_can_run_together_and_reserve_their_paths(self):
+        def both_running():
+            self.p.start("one", task="T3", own="src", error="Wait for T1/build")
+            self.p.start("two", task="T3", own="other", error="Wait for T2/b")
+
+        def during():
+            self.p.during_job = both_running
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pool.submit(self.p.start, "b", task="T2", own="other").result()
+
+        self.p.during_job = during
+        self.p.start()
+        self.assertEqual(len(self.p.calls), 2)
+        self.assertEqual(self.outcome()["outside"], [])
+        self.assertEqual(self.outcome("b", "T2")["outside"], [])
+
+    def test_stop_names_completed_job_whose_review_changed(self):
+        self.p.start()
+        self.p.review()
+        self.p.finish()
+        self.p.during_job = lambda: self.forge("check/review.json", {})
+        text = self.p.start("b", task="T2", own="other", error="Changes outside owned paths")
+        self.assertIn("T1/build", text.split("STOP:")[-1])
+        self.no_launch("T1/build")
 
 
 class IdentifierCase(Project):
@@ -225,7 +424,7 @@ class HardStop(Project):
         self.assertEqual(calls, len(self.p.calls))
         self.assertFalse(self.record("second").exists())
         self.p.start("elsewhere", task="T2", own="other")
-        self.decide()
+        self.confirm()
         self.p.start("second")
 
     def test_only_a_real_decision_about_this_record_lifts_the_stop(self):
@@ -245,12 +444,12 @@ class HardStop(Project):
 
         self.p.during_job = cheat
         self.p.start("other", task="T2", own="other", error=f"{JOBS}/build/owner.json")
-        self.decide("other", "T2")
+        self.confirm("other", "T2")
         self.p.start("second", error="Job T1/build is stopped")
 
     def test_missing_scope_result_stops_and_killed_launcher_does_not(self):
         self.p.start()
-        self.forge("build/exit.json", {"exit": 0})
+        job.save(self.record("build") / "exit.json", {"exit": 0}, replace=True)
         self.p.start("second", error="Job T1/build is stopped")
         self.forge("build/exit.json", job.KILLED)
         self.p.start("second")
@@ -260,7 +459,7 @@ class HardStop(Project):
         self.p.review()
         self.stray(name="second", own="other")
         self.p.finish(error="Job T1/second is stopped")
-        self.decide("second")
+        self.confirm("second")
         self.p.finish()
 
     def test_reviewer_stop_does_not_promise_an_immediate_fresh_review(self):
@@ -277,7 +476,7 @@ class HardStop(Project):
         self.p.review()
         report = job.load(self.record("check") / "review.json")
         del report["verdict"]
-        self.forge("check/review.json", report)
+        job.save(self.record("check") / "review.json", report, replace=True)
         self.p.finish(error="Hard stop")
         self.p.start("second", own="other", error="Job T1/check is stopped")
 

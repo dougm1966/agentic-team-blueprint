@@ -1,5 +1,5 @@
 # Project status
 
-The branch `job-start-and-finish-checks` holds [ATB-003](team-work/ATB-003/RESULT.md). A whole-branch security review asked for changes. The [ATB-004 fixes](team-work/ATB-004/RESULT-FULL.md) are built and uncommitted, with builder checks only.
+Branch `job-start-and-finish-checks` is at `1d25d6d`. The [ATB-004 recheck](team-work/ATB-004/REVIEW-RECHECK.md) found that concurrent jobs could change evidence. The [builder's R1–R6 changes](team-work/ATB-004/RESULT-RECHECK.md) are uncommitted. The launcher cannot stop processes that outlive a job.
 
-Next: a fresh Claude security review and verification, then the owner's merge decision. Lead, route and models remain UNSET. See the [checklist](EXECUTION-CHECKLIST.md) and [knowledge index](KNOWLEDGE-INDEX.md).
+Claude leads this assignment. Separate Claude reviewers still need to check the changes before the owner decides on the ATB-003 merge. The routing template remains UNSET. See the [checklist](EXECUTION-CHECKLIST.md) and [knowledge index](KNOWLEDGE-INDEX.md).

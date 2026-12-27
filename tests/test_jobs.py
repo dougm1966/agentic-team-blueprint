@@ -262,7 +262,7 @@ class Jobs(unittest.TestCase):
         record = job.folder(self.root, "T1", "build") / "job.json"
         data = job.load(record)
         data["skills"].append("missing")
-        self.write(record.relative_to(self.root), json.dumps(data))
+        job.save(record, data, replace=True)
         self.start("new", error="skill missing")
 
     def test_invalid_paths_and_brief(self):
@@ -355,7 +355,7 @@ class Jobs(unittest.TestCase):
         record = job.folder(self.root, "T1", "build") / "job.json"
         data = job.load(record)
         data["skills"] = ["engineering-quality", "team-governance"]
-        self.write(record.relative_to(self.root), json.dumps(data))
+        job.save(record, data, replace=True)
         output = self.finish(skills=data["skills"], error="missing required skills: ['living-documentation']")
         self.assertIn("build", output)
         self.assertIn("Start a new job with the required skills", output)
@@ -382,7 +382,7 @@ class Jobs(unittest.TestCase):
             path = directory / name
             data = job.load(path)
             data["skills"].remove("living-documentation")
-            path.write_text(json.dumps(data), encoding="utf-8")
+            job.save(path, data, replace=True)
 
     def test_legacy_review_finish_directs_fresh_review_even_with_corrected_report(self):
         self.start()
@@ -474,10 +474,10 @@ class Jobs(unittest.TestCase):
                         broken["job"] = "other"
                     else:
                         del broken[defect]
-                    self.write(path, json.dumps(broken))
+                    job.save(path, broken, replace=True)
                 refusal = self.start("retry", error=f"Check {directory}:")
                 named = refusal.split("Check ")[1].split(":")[0]
-                self.write(f"{named}/job.json", json.dumps(original))
+                job.save(self.root / named / "job.json", original, replace=True)
                 pending = self.start("retry", error="Finish review rev first")
         self.assertEqual(len(self.calls), 2)
         self.invoke(pending.split("Run python scripts/job.py ")[1].split())
@@ -538,7 +538,7 @@ class Jobs(unittest.TestCase):
                 directory = job.folder(self.root, "T1", name)
                 record = job.load(directory / "job.json")
                 record["skills"].remove("living-documentation")
-                self.write(directory / "job.json", json.dumps(record))
+                job.save(directory / "job.json", record, replace=True)
                 self.assertIn(name, self.finish(error="Finish every review"))
                 correction = {"verdict": "pass"} if index else {}
                 self.finish(name, error="blocking findings", **correction)
@@ -661,7 +661,7 @@ class Jobs(unittest.TestCase):
         record = job.folder(self.root, "T1", "build") / "job.json"
         data = job.load(record)
         data["tool"] = "codex"
-        self.write(record.relative_to(self.root), json.dumps(data))
+        job.save(record, data, replace=True)
         self.finish(error="Use Claude")
         self.assertFalse((record.parent / "complete.json").exists())
 
@@ -983,11 +983,11 @@ class Jobs(unittest.TestCase):
         self.start()
         self.review()
         for bad in ("{", "[]", "null"):
-            self.write("docs/team-work/T1/jobs/build/report.json", bad)
+            job.publish(self.root / "docs/team-work/T1/jobs/build/report.json", bad.encode(), replace=True)
             text = self.invoke(["finish", "--task", "T1", "--job", "build"], "report.json")
             self.assertEqual(len(text.splitlines()), 1)
-        self.write("docs/team-work/T1/jobs/build/report.json", "\ufeff" + json.dumps(
-            {"task": "T1", "job": "build"} | self.report))
+        job.publish(self.root / "docs/team-work/T1/jobs/build/report.json", json.dumps(
+            {"task": "T1", "job": "build"} | self.report).encode("utf-8-sig"), replace=True)
         self.invoke(["finish", "--task", "T1", "--job", "build"])
 
     def test_deleted_owned_file(self):
@@ -1611,7 +1611,7 @@ class Jobs(unittest.TestCase):
         record = job.folder(self.root, "T1", "check") / "job.json"
         data = job.load(record)
         data["tool"] = "codex"
-        self.write(record.relative_to(self.root), json.dumps(data))
+        job.save(record, data, replace=True)
         self.finish(error="Claude")
 
     def test_review_cannot_change_outside_files(self):
@@ -1659,7 +1659,7 @@ class Jobs(unittest.TestCase):
         self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
         self.start("lead", "manager", tool="claude", security="yes")
         record = job.folder(self.root, "T1", "lead") / "job.json"
-        self.write(record.relative_to(self.root), json.dumps(job.load(record) | {"tool": "codex"}))
+        job.save(record, job.load(record) | {"tool": "codex"}, replace=True)
         self.finish("lead", error="Use Claude for every role")
 
     def test_codex_project_settings_stop_launch(self):
@@ -1711,7 +1711,11 @@ class Jobs(unittest.TestCase):
         self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
         names = [".codex/config.toml", ".codex/hooks.json", ".codex/rules/deep/x.rules"]
         self.during_job = lambda: [self.write(name, "new") for name in names]
-        self.start(tool="claude", own=".codex", error="outside")
+        self.start(tool="claude", own=".codex", error="team files")
+        self.invoke(["start", "--task", "T1", "--job", "build", "--role", "builder",
+                     "--tool", "claude", "--skill", "engineering-quality", "--brief", "brief.md",
+                     "--security", "no", "--run", "--own", names[0], "--own", names[1],
+                     "--own", ".codex/rules"], "Changes outside owned paths")
         self.assertEqual(job.load(job.folder(self.root, "T1", "build") / "exit.json")["outside"], names)
 
     def test_ignored_and_dependency_files_in_owned_paths_go_stale(self):
@@ -1746,7 +1750,9 @@ class Jobs(unittest.TestCase):
         self.write("lib/inner/.git/config", "x")
         self.start(own="lib", error="another Git repository")
         self.start(own=".git/hooks", error="Git's own files")
-        self.write("docs/team-work/T2/jobs/a/note", "x")
+        note = self.root / "docs/team-work/T2/jobs/a/note"
+        note.parent.mkdir(parents=True)
+        job.publish(note, b"x")
         for own in ("docs/team-work/T2", "docs/team-work/T2/jobs/a"):
             self.start(own=own, error="outside owned paths")
         self.write("docs/team-work/T2/RESULT.md", "x")
@@ -1827,7 +1833,10 @@ class Jobs(unittest.TestCase):
         self.start("bad")
         self.finish("bad", verdict="pass", error="replacement cannot change")
         # The saved result also survives an edit of the report file itself.
-        self.write("docs/team-work/T1/jobs/bad/report.json", json.dumps({"task": "T1", "job": "bad"} | self.report))
+        path = self.root / "docs/team-work/T1/jobs/bad/report.json"
+        self.write(path, json.dumps({"task": "T1", "job": "bad"} | self.report))
+        self.finish("bad", error="not confirmed")
+        job.save(path, {"task": "T1", "job": "bad"} | self.report, replace=True)
         self.finish("bad", error="replacement cannot change")
 
     def test_agent_duplicates_are_refused_in_any_folder(self):

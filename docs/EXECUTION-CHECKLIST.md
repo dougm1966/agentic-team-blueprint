@@ -1,6 +1,6 @@
 # Framework execution checklist
 
-- [ ] ATB-004 — Get a fresh Claude security review and verification of the [fixes](team-work/ATB-004/RESULT-FULL.md) to the [whole-branch review](team-work/ATB-004/REVIEW-FULL.md). Settle before the ATB-003 merge.
+- [ ] ATB-004 — Claude lead to acknowledge the [builder handoff](team-work/HANDOFF.md) and obtain separate fresh Claude review and verification of the [R1–R6 changes](team-work/ATB-004/RESULT-RECHECK.md) against the [recheck](team-work/ATB-004/REVIEW-RECHECK.md). Record the results before closing this item or seeking the ATB-003 merge decision.
 - [ ] ATB-003 — Obtain the owner's merge decision for `job-start-and-finish-checks`. The [security fixes](team-work/ATB-003/RESULT.md) passed their recheck. Follow-ups: count any reviewer reply without a clear verdict as failed; cover more secret variable names; refuse unlisted Codex agents that change access; let a bug fix record its failing test from before the fix.
 
 - [ ] Review specification.

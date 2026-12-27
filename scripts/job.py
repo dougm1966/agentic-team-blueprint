@@ -2,7 +2,7 @@
 """Set up or update an approved project, or run and check a job from its root."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import functools
 import hashlib
 import importlib
@@ -357,9 +357,9 @@ def command(tool: str, role: str, model: str, brief: str = "", *, root: Path | N
 
 
 @contextmanager
-def lock(root: Path):
-    """Serialize ownership checks and reservations across tasks, without deleting locks."""
-    path = local(root, f"{installed.TEAM}/.jobs.lock")
+def lock(root: Path, path: Path | None = None, *, probe: bool = False):
+    """Hold an OS lock until close. A probe never waits for a running launcher."""
+    path = path or local(root, f"{installed.TEAM}/.jobs.lock")
     with path.open("a+b") as handle:
         deadline = time.monotonic() + 0.5
         while True:
@@ -373,17 +373,49 @@ def lock(root: Path):
                     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except OSError:
+                if probe:
+                    yield False
+                    return
                 if time.monotonic() >= deadline:
-                    raise ValueError(f"Try again after the other job releases the lock on {installed.TEAM}/.jobs.lock.") from None
+                    raise ValueError(f"Try again after the other job releases the lock on {path}.") from None
                 time.sleep(0.05)
-        yield
+        yield True
+
+
+def notes_folder(root: Path) -> Path:
+    base = Path(os.environ.get("AGENTIC_TEAM_LEDGER") or Path.home() / ".agentic-team" / "records").resolve()
+    if base.is_relative_to(root):
+        raise ValueError("Set AGENTIC_TEAM_LEDGER to the same folder outside the project for every launcher. "
+                         "Restore trusted notes there before retrying.")
+    return base
+
+
+def run_folder(root: Path) -> Path:
+    key = hashlib.sha256(root.as_posix().casefold().encode()).hexdigest()
+    return notes_folder(root) / key
+
+
+def running_jobs(root: Path) -> dict[str, str]:
+    """Discover launchers even if their entire project job directory disappears."""
+    active = {}
+    for path in sorted(run_folder(root).glob("*.lock")):
+        with lock(root, path, probe=True) as free:
+            if not free:
+                task, name, mode = path.stem.split(".")
+                active[f"{task}/{name}"] = mode
+    return active
+
+
+def grants_checks(job: dict) -> bool:
+    command = job["command"]
+    return job["tool"] == "claude" and "Bash" in command[command.index("--tools") + 1].split(",")
 
 
 def ledger(path: Path, digest: str) -> Path | None:
     """Name the note, kept outside the project, that says the launcher wrote these bytes."""
     if not RECORD.search(path.as_posix()):
         return None
-    base = Path(os.environ.get("AGENTIC_TEAM_LEDGER") or Path.home() / ".agentic-team" / "records")
+    base = notes_folder(path.parents[5])
     key = f"{path.resolve().as_posix().casefold()}\0{digest}"
     return base / hashlib.sha256(key.encode()).hexdigest()
 
@@ -392,11 +424,8 @@ def publish(path: Path, content: bytes, replace: bool = False) -> None:
     """Appear whole or not at all. Never overwrite unless the launcher is correcting its own record."""
     note = ledger(path, hashlib.sha256(content).hexdigest())
     if note:
-        try:
-            note.parent.mkdir(parents=True, exist_ok=True)
-            note.touch()
-        except OSError:
-            print(f"WARNING: Could not note {path.name} in {note.parent}. A job running now will report it.")
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.touch()
     handle = tempfile.NamedTemporaryFile(dir=path.parent, prefix=STAGED, delete=False)
     staged = Path(handle.name)
     try:
@@ -467,10 +496,8 @@ def record_changes(root: Path, job: dict, before: dict) -> dict:
         now = after.get(rel)
         if before.get(rel) == now:
             continue
-        note = ledger(root / rel, now) if now else None
-        # The owner's record for a killed launcher can only fail a job.
-        if (note and note.is_file()) or (rel not in before and rel.endswith("/exit.json")
-                                         and killed_record(root / rel)):
+        note = ledger(root / rel, now) if now and not grants_checks(job) else None
+        if note and note.is_file():
             continue
         changed[rel] = now
     # Nothing can have reviewed a job that has not returned.
@@ -490,7 +517,8 @@ def reviews(directory: Path, job: str) -> bool:
 
 def killed_record(path: Path) -> bool:
     try:
-        return load(path) == KILLED
+        data = load(path)
+        return data == KILLED and type(data["exit"]) is int and type(data["ended"]) is int
     except ValueError:
         return False
 
@@ -532,60 +560,124 @@ def tainted(root: Path, directory: Path, changed: dict) -> list[str]:
                   if rel.casefold().startswith(prefix) and digest_of(root / rel) in digests)
 
 
-def decided(root: Path, source: Path, changed: dict) -> bool:
+def decision_digest(root: Path, source: Path, changed: dict) -> str | None:
     """The owner's decision names the exact record it answers, so it cannot be written in advance."""
     path = source.parent / "owner.json"
-    if not path.is_file() or digest_of(path) in changed.get(path.relative_to(root).as_posix(), ()):
-        return False
+    digest = digest_of(path)
+    if not digest or digest in changed.get(path.relative_to(root).as_posix(), ()):
+        return None
     try:
         data = load(path)
     except ValueError:
-        return False
+        return None
     reason = data.get("decision")
-    return (data.get("stop") == digest_of(source) and isinstance(reason, str)
-            and reason.strip() not in ("", UNDECIDED))
+    if (data.get("stop") == digest_of(source) and isinstance(reason, str)
+            and reason.strip() not in ("", UNDECIDED) and digest == digest_of(path)):
+        return digest
+    return None
+
+
+def confirm_owner(root: Path, args: argparse.Namespace) -> None:
+    """Only the owner runs this separate step, after checking the exact decision."""
+    with lock(root):
+        active = running_jobs(root)
+        if active:
+            raise ValueError(f"Wait for {', '.join(active)} to return. Confirm owner decisions only when idle.")
+        confirm_records(root)
+        directory = folder(root, args.task, args.job)
+        source = stopped_by(directory)
+        digest = decision_digest(root, source, changed_records(root)) if source else None
+        if not digest or digest != args.sha256 or not ledger(source, digest_of(source)).is_file():
+            raise ValueError(f"Check {args.task}/{args.job} owner.json against the original launcher stop. "
+                             "Restore trusted records, retry the stopped command and check the new confirmation "
+                             "command before running it.")
+        ledger(directory / "owner.json", digest).touch()
+        print(f"Confirmed the owner decision for {args.task}/{args.job}. Retry the stopped operation.")
+
+
+def completion_warning(root: Path, records: dict) -> str:
+    """A changed review can invalidate an earlier completion, even if its target was erased."""
+    tasks = {name.split("/")[2].casefold() for name in records if RECORD.match(name)}
+    if not tasks:
+        return ""
+    names = {f"{path.parents[2].name}/{path.parent.name}"
+             for path in local(root, installed.TEAM).glob("*/jobs/*/complete.json")
+             if path.parents[2].name.casefold() in tasks}
+    for rel in records:
+        if RECORD.match(rel) and rel.casefold().endswith("/complete.json"):
+            names.add(f"{rel.split('/')[2]}/{rel.split('/')[4]}")
+    return f" Check for wrongly completed jobs before relying on them: {', '.join(sorted(names))}." if names else ""
 
 
 def stop_advice(source: Path) -> str:
     root = source.parents[5]
     payload = json.dumps({"stop": digest_of(source), "decision": UNDECIDED}, separators=(",", ":"))
     target = (source.parent / "owner.json").relative_to(root).as_posix()
-    return (f"Hard stop. No new job on this task starts until the owner decides. Preserve the evidence. "
+    warning = completion_warning(root, load(source).get("records") or {}).strip()
+    advice = (f"Hard stop. No new job on this task starts until the owner decides. Preserve the evidence. "
             f"The owner restores a trusted state, then while no job is running saves {payload} as {target}, "
-            f"replacing {UNDECIDED} with the decision. Then start a new job ID.")
+            f"replacing {UNDECIDED} with the decision. Preview a new job on this task to get the confirm-owner command.")
+    return f"{warning} {advice}" if warning else advice
 
 
-def check_stops(root: Path, task: str) -> None:
+def check_stops(root: Path, task: str, active: dict) -> None:
     """Changed job records stop every task. Other stray changes stop their own task."""
     changed = changed_records(root)
     for directory in sorted(local(root, installed.TEAM).glob("*/jobs/*")):
         source = stopped_by(directory)
-        if not source or decided(root, source, changed):
+        if not source:
             continue
         records = load(source).get("records") if source.name == "exit.json" else None
         if records or directory.parents[1].name.casefold() == task.casefold():
+            name = f"{directory.parents[1].name}/{directory.name}"
+            digest = decision_digest(root, source, changed)
+            if digest:
+                if active:
+                    raise ValueError(f"Wait for {', '.join(active)} to return. Retry when idle to use the "
+                                     f"owner decision for {name}.")
+                if ledger(directory / "owner.json", digest).is_file():
+                    continue
+                raise ValueError(f"Job {name} is stopped.{completion_warning(root, records or {})} "
+                                 f"After checking the stop and owner.json, the owner confirms it while idle. Run "
+                                 f"python scripts/job.py confirm-owner --task {directory.parents[1].name} "
+                                 f"--job {directory.name} --sha256 {digest}")
             what = f" It changed job records: {', '.join(sorted(records))}." if records else ""
             raise ValueError(f"Job {directory.parents[1].name}/{directory.name} is stopped.{what} "
                              f"{stop_advice(source)}")
 
 
-def confirm_records(root: Path, task: str) -> None:
-    """A job still running has not been checked, so trust only what the launcher noted meanwhile."""
-    running = [path.parent for path in local(root, installed.TEAM).glob("*/jobs/*/running.json")
-               if not (path.parent / "exit.json").exists()]
-    if not running:
-        return
-    prefix = f"{installed.TEAM}/{task}/jobs/".casefold()
-    skipped = tuple(f"{path.relative_to(root).as_posix()}/".casefold() for path in running)
+def confirm_records(root: Path) -> dict:
+    """Ownership and stops span tasks. Validate all records, including the live jobs' own."""
+    active = running_jobs(root)
+    for name, mode in active.items():
+        if mode == "check":
+            raise ValueError(f"Wait for {name} to return before starting or finishing jobs. "
+                             "It has Check: commands and must run alone.")
+        directory = folder(root, *name.split("/"))
+        if ((directory / "exit.json").exists() or not (directory / "job.json").is_file()
+                or not (directory / "running.json").is_file()):
+            raise ValueError(f"Wait for {name} to return. Its launcher still holds the run lock. "
+                             "Then check its job records and retry.")
+    unconfirmed = {}
     for rel, digest in sorted(record_snapshot(root).items()):
-        name = rel.casefold()
-        if not name.startswith(prefix) or name.startswith(skipped):
+        path = root / rel
+        note = ledger(path, digest) if digest != "link" else None
+        if note and note.is_file():
             continue
-        note = ledger(root / rel, digest)
-        if not (note and note.is_file()):
-            record = {"task": running[0].parents[1].name, "job": running[0].name}
-            raise ValueError(f"Wait for {record['task']}/{record['job']} to return, then retry. It could have "
-                             f"written {rel}, which is not confirmed as the launcher's. {killed_hint(record)}")
+        # A decision can only be used through check_stops after separate confirmation.
+        if not active and digest != "link" and len(Path(rel).parts) == 6 and (
+                path.name == "owner.json" or (path.name == "exit.json" and killed_record(path))):
+            continue
+        unconfirmed[rel] = digest
+    if unconfirmed:
+        reason = (f"{next(iter(unconfirmed))} is not confirmed as the launcher's."
+                  f"{completion_warning(root, unconfirmed)}")
+        if active:
+            raise ValueError(f"Wait for {', '.join(active)} to return, then retry. {reason}")
+        raise ValueError(f"Hard stop. {reason} Preserve the evidence. Restore the original "
+                         "record and notes from a trusted copy or have the owner archive untrusted records "
+                         "outside the project and recheck affected work before retrying.")
+    return active
 
 
 def damaged(root: Path, directory: Path, reason: str) -> ValueError:
@@ -669,7 +761,7 @@ def team_files(root: Path) -> set[str]:
     """Check the approvals even when the project's Git rules ignore them."""
     manifest = local(root, installed.MANIFEST)
     listed = load(manifest).get("files") if manifest.is_file() else None
-    return {installed.MANIFEST, GUIDE, *(listed if isinstance(listed, dict) else ())}
+    return {installed.MANIFEST, GUIDE, "scripts/job.py", *(listed if isinstance(listed, dict) else ())}
 
 
 def snapshot(root: Path, paths: list[str] | None = None) -> dict:
@@ -728,6 +820,9 @@ def overlaps(first: str, second: str) -> bool:
 
 
 def refuse_running(root: Path) -> None:
+    active = running_jobs(root)
+    if active:
+        raise ValueError(f"Wait for {', '.join(active)} to return before updating. Retry the update when idle.")
     for path in local(root, installed.TEAM).glob("*/jobs/*/running.json"):
         if not (path.parent / "exit.json").exists():
             record = {"task": path.parents[2].name, "job": path.parent.name}
@@ -786,7 +881,8 @@ def returned(directory: Path) -> dict:
     code = outcome.get("exit")
     if type(code) is not int or code != 0:
         raise JobFailed(f"Job {record['job']} failed with exit code {code}. Check report.json. "
-                        "If the provider flagged the request, stop and tell the owner. Otherwise start a new job ID.")
+                        "If the provider flagged the request, stop and tell the owner. Otherwise start a new job ID."
+                        + completion_warning(directory.parents[4], outcome.get("records") or {}))
     if outcome.get("outside") is None:
         raise JobFailed(f"Missing job exit scope check in exit.json. {stop_advice(directory / 'exit.json')}")
     if outcome["outside"] != []:
@@ -883,12 +979,14 @@ def earlier_blockers(root: Path, job: dict) -> set[str]:
 
 
 def prepare(root: Path, args: argparse.Namespace) -> dict:
+    active = confirm_records(root)
     program("git", root)
     roles = installed.team(root, local(root, installed.MANIFEST), args.skill)
     role_path, model, required = roles[args.tool, f"team-{args.role}"]
     check_security_tool(vars(args))
     skills = sorted(required | set(args.skill))
     owned = sorted(set(args.own))
+    protected = team_files(root)
     for name in owned:
         path = local(root, name)
         if path.exists() and not (path.is_file() or path.is_dir()):
@@ -899,12 +997,14 @@ def prepare(root: Path, args: argparse.Namespace) -> dict:
             raise ValueError("Keep job records outside owned paths. Narrow --own to application files.")
         if ".git" in parts:
             raise ValueError("Keep Git's own files outside owned paths. Narrow --own to application files.")
+        if any(overlaps(name, item) for item in protected):
+            raise ValueError(f"Keep team files outside owned paths. Narrow --own {name} to application files.")
     owned_entries(root, owned)
     brief = read_text(local(root, args.brief))
     job = dict(task=args.task, job=args.job, role=args.role, tool=args.tool, model=model,
                skills=skills, owned=owned, brief=args.brief,
                security=args.security, review=args.review)
-    check_stops(root, args.task)
+    check_stops(root, args.task, active)
     check_ownership(root, job)
     job["route"] = routing(root, args.role, args.tool, model, args.security)
     if job["route"]["ACTIVE ROUTE"] == "single-app":
@@ -936,13 +1036,22 @@ def prepare(root: Path, args: argparse.Namespace) -> dict:
         job["command"] = command(args.tool, args.role, model, brief, root=root)
     except InvalidCheck as exc:
         raise ValueError(f"{exc} Correct the Check line in {args.brief}.") from None
+    if active and args.run and grants_checks(job):
+        raise ValueError(f"Wait for {', '.join(active)} to return before running a job with Check: commands.")
     return job
 
 
 def start(root: Path, args: argparse.Namespace) -> None:
-    directory = folder(root, args.task, args.job)
+    with ExitStack() as run:
+        launch(root, args, run)
+
+
+def launch(root: Path, args: argparse.Namespace, run: ExitStack) -> None:
     with lock(root):
+        directory = folder(root, args.task, args.job)
         job = prepare(root, args)
+        # Tool preflight can take time while another launcher is running.
+        confirm_records(root)
         record = directory / "job.json"
         if record.exists():
             if (directory / "running.json").exists() or load(record) != job:
@@ -954,6 +1063,10 @@ def start(root: Path, args: argparse.Namespace) -> None:
         print("Command (argument list):", json.dumps(job["command"]), flush=True)
         if not args.run:
             return
+        mode = "check" if grants_checks(job) else "run"
+        path = run_folder(root) / f"{args.task}.{args.job}.{mode}.lock"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        run.enter_context(lock(root, path))
         started = time.time_ns()
         before = snapshot(root)
         save(directory / "running.json", {"pid": os.getpid(), "started": started})
@@ -1205,6 +1318,7 @@ def adds_only_skills(original: dict, report: dict) -> bool:
 def finish(root: Path, args: argparse.Namespace) -> None:
     directory = folder(root, args.task, args.job)
     with lock(root):
+        active = confirm_records(root)
         installed.team(root, local(root, installed.MANIFEST))
         with installed.job_context(root, directory):
             reviewer = recorded(directory)["role"] in REVIEWERS
@@ -1250,8 +1364,7 @@ def finish(root: Path, args: argparse.Namespace) -> None:
         report = read_report(root, job, saved, args.report)
         if not (reviewer and report_failed(report)):
             # Recording a failure is always safe. Nothing else passes a hard stop.
-            check_stops(root, job["task"])
-            confirm_records(root, job["task"])
+            check_stops(root, job["task"], active)
         if reviewer:
             if report_failed(report):
                 save(directory / "blocked.json", report)
@@ -1262,10 +1375,12 @@ def finish(root: Path, args: argparse.Namespace) -> None:
                 raise ValueError(f"Stale review, now closed. Start a fresh review. Use a new job ID with "
                                  f"--review {job['review']} and the same owned paths after writes stop. "
                                  f"Changed: {changed_names(job['content'], current)}")
+            confirm_records(root)
             save(directory / "review.json", report)
             print(f"Review recorded. After all reviews, run {finish_command(job['task'], job['review'])}")
         else:
             check_reviews(root, job)
+            confirm_records(root)
             save(directory / "complete.json", report)
             print("Job complete. Apply the project closing rules.")
 
@@ -1538,7 +1653,9 @@ def main() -> int:
                          help="Approve a reviewed hand merge and record its Blueprint version. Repeat for each file.")
     launch = actions.add_parser("start", allow_abbrev=False)
     close = actions.add_parser("finish", allow_abbrev=False)
-    for action in (launch, close):
+    confirm = actions.add_parser("confirm-owner", allow_abbrev=False)
+    confirm.add_argument("--sha256", required=True)
+    for action in (launch, close, confirm):
         action.add_argument("--task", required=True, type=identifier)
         action.add_argument("--job", required=True, type=identifier)
     launch.add_argument("--role", choices=installed.ROLES, required=True)
@@ -1559,7 +1676,7 @@ def main() -> int:
             init(args.root.resolve(), args.skill)
             return 0
         outside_project("python", sys.executable, Path.cwd().resolve())
-        action = start if args.action == "start" else finish
+        action = {"start": start, "finish": finish, "confirm-owner": confirm_owner}[args.action]
         action(Path.cwd().resolve(), args)
     except ValueError as exc:
         print(f"STOP: {exc}", file=sys.stderr)
