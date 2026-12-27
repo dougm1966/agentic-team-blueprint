@@ -261,6 +261,8 @@ class ConcurrentRecords(Project):
         self.p.start("b", task="T2", own="other", tool="claude", brief="commands.md",
                      error="Changes outside owned paths")
         self.assertIn(f"{JOBS}/forged/review.json", self.outcome("b", "T2")["records"])
+        self.p.finish(error="not confirmed")
+        self.record("forged").rename(job.notes_folder(self.root) / "preserved")
         self.p.finish(error="changed job records")
         self.assertFalse((self.record("build") / "complete.json").exists())
 
@@ -368,6 +370,236 @@ class ConcurrentRecords(Project):
         text = self.p.start("b", task="T2", own="other", error="Changes outside owned paths")
         self.assertIn("T1/build", text.split("STOP:")[-1])
         self.no_launch("T1/build")
+
+
+class ExpectedRecords(Project):
+    """Exercise each gate while a different task holds a real launcher lock."""
+
+    def overlap(self, action, error="Changes outside owned paths"):
+        self.p.during_job = action
+        return self.p.start("b", task="T2", own="other", error=error)
+
+    def hide(self, path, action, restore):
+        away = path.rename(job.notes_folder(self.root) / "preserved")
+        try:
+            action()
+        finally:
+            if restore:
+                away.rename(path)
+
+    def refused_start(self):
+        before = len(self.p.calls), len(self.p.probes)
+        self.p.start("new", error="Wait for T2/b")
+        self.assertEqual(before, (len(self.p.calls), len(self.p.probes)))
+        self.assertFalse(self.record("new").exists())
+
+    def check_hidden(self, name, action, restore=False):
+        self.overlap(lambda: self.hide(self.record(name), action, restore))
+        self.assertIn(f"{JOBS}/{name}/job.json", self.outcome("b", "T2")["records"])
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_d1_missing_stopped_job(self):
+        self.p.during_job = lambda: self.p.write("stray", "change")
+        self.p.start(error="Hard stop")
+        self.p.start("new", error="is stopped")
+        self.check_hidden("build", self.refused_start)
+
+    def classified(self):
+        self.p.write(job.GUIDE, self.p.guide.replace("Codex", "Claude"))
+        self.p.start(tool="claude", security="yes")
+        self.p.write(job.GUIDE, self.p.guide)
+        self.p.start("new", error="same security classification")
+
+    def test_d2_missing_classified_job(self):
+        self.classified()
+        self.check_hidden("build", self.refused_start)
+
+    def test_e2_classified_job_put_back(self):
+        self.classified()
+        self.check_hidden("build", self.refused_start, restore=True)
+
+    def conflicting_reviews(self):
+        self.p.start()
+        for name in ("v1", "v2"):
+            self.p.start(name, "verifier", "build")
+        self.p.finish("v1", verdict="fail", blocking=["unresolved"], error="blocking findings")
+        self.p.finish("v2")
+        self.p.finish(error="Open blocking findings")
+
+    def refused_finish(self):
+        self.p.finish(error="Wait for T2/b")
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_d3_missing_failed_review(self):
+        self.conflicting_reviews()
+        self.check_hidden("v1", self.refused_finish)
+
+    def test_e3_failed_review_put_back(self):
+        self.conflicting_reviews()
+        self.check_hidden("v1", self.refused_finish, restore=True)
+
+    def test_new_blocker_hidden_after_launch(self):
+        def during():
+            self.conflicting_reviews()
+            self.hide(self.record("v1"), self.refused_finish, True)
+        self.overlap(during)
+        self.assertIn(f"{JOBS}/v1/blocked.json", self.outcome("b", "T2")["records"])
+
+    def test_gate_observes_loss_while_launcher_checks_scope(self):
+        self.p.start()
+        original = job.snapshot
+        def gate(root, paths=None):
+            if paths is None and len(self.p.calls) == 2:
+                self.hide(self.record("build"), self.refused_start, True)
+            return original(root, paths)
+        with patch.object(job, "snapshot", side_effect=gate):
+            self.overlap(lambda: None)
+        self.assertIn(f"{JOBS}/build/job.json", self.outcome("b", "T2")["records"])
+
+    def test_restored_review_names_affected_completion(self):
+        self.p.start()
+        self.p.review()
+        def during():
+            self.hide(self.record("check"), self.refused_finish, True)
+            # Simulate a completion written by an older launcher in the same interval.
+            job.save(self.record("build") / "complete.json", self.p.report)
+        self.assertIn("T1/build", self.overlap(during).split("STOP:")[-1])
+        self.p.start("next", error="T1/build")
+
+    def test_d4_check_job_cannot_plant_future_notes(self):
+        self.p.start()
+        self.p.write(job.GUIDE, self.p.guide.replace("Codex", "Claude"))
+        self.p.write("cmd.md", "not cross-model\nCheck: git status")
+        def plant():
+            self.forge_review("build")
+            saved = self.record("forged").rename(job.notes_folder(self.root) / "preserved")
+            for path in saved.iterdir():
+                job.ledger(self.record("forged") / path.name, job.digest_of(path)).touch()
+        self.p.during_job = plant
+        self.p.start("c", task="T3", own="third", tool="claude", brief="cmd.md", error="notes")
+        self.p.write(job.GUIDE, self.p.guide)
+        self.p.start("b", task="T2", own="other", error="changed job records")
+        self.confirm("c", "T3")
+        self.overlap(lambda: self.forge_review("build"))
+        self.p.finish(error="not confirmed")
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_d5_unchecked_review_between_scans(self):
+        self.p.start()
+        real = job.check_reviews
+        def swap(root, record):
+            self.forge_review("build")
+            try:
+                return real(root, record)
+            finally:
+                self.record("forged").rename(job.notes_folder(root) / "preserved")
+        def during():
+            with patch.object(job, "check_reviews", side_effect=swap):
+                self.p.finish(error="Missing or stale independent review")
+        self.overlap(during)
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_renamed_parent(self):
+        self.p.start()
+        self.check_parent("archived")
+
+    def test_changed_task_case(self):
+        self.p.start()
+        self.check_parent("t1")
+
+    def check_parent(self, name):
+        def during():
+            parent = self.record("build").parents[1]
+            moved = parent.rename(parent.with_name(name))
+            try:
+                self.p.start("next", task="T3", own="third", error="Wait for T2/b")
+            finally:
+                moved.rename(parent)
+        self.overlap(during)
+        self.assertIn(f"{JOBS}/build/job.json", self.outcome("b", "T2")["records"])
+
+    def test_link_or_junction_in_place_of_job(self):
+        self.p.start()
+        def during():
+            path = self.record("build")
+            away = path.rename(job.notes_folder(self.root) / "preserved")
+            test_jobs.make_link(path, away)
+            self.refused_start()
+        self.overlap(during)
+        self.assertIn(f"{JOBS}/build/job.json", self.outcome("b", "T2")["records"])
+
+    def test_emptied_record_restored_after_refusal(self):
+        self.p.start()
+        def during():
+            path = self.record("build") / "job.json"
+            original = path.read_bytes()
+            path.write_bytes(b"")
+            self.refused_start()
+            path.write_bytes(original)
+        self.overlap(during)
+        self.assertIn(f"{JOBS}/build/job.json", self.outcome("b", "T2")["records"])
+
+    def test_altered_and_restored_between_gates(self):
+        self.p.start()
+        def during():
+            path = self.record("build") / "job.json"
+            original = path.read_bytes()
+            path.write_bytes(b"{}")
+            path.write_bytes(original)
+        self.overlap(during)
+        self.assertIn(f"{JOBS}/build/job.json", self.outcome("b", "T2")["records"])
+
+    def test_folder_moved_and_restored_between_gates(self):
+        self.p.start()
+        self.overlap(lambda: self.hide(self.record("build"), lambda: None, True))
+        self.assertIn(f"{JOBS}/build/job.json", self.outcome("b", "T2")["records"])
+
+    def test_record_moved_and_restored_between_gates(self):
+        self.p.start()
+        self.overlap(lambda: self.hide(self.record("build") / "exit.json", lambda: None, True))
+        self.assertIn(f"{JOBS}/build/exit.json", self.outcome("b", "T2")["records"])
+
+    def test_checked_blocker_still_counts_between_scans(self):
+        self.conflicting_reviews()
+        real = job.check_reviews
+        def swap(root, record):
+            self.hide(self.record("v1"), lambda: real(root, record), True)
+        def during():
+            with patch.object(job, "check_reviews", side_effect=swap):
+                self.p.finish(error="Open blocking findings")
+        self.overlap(during)
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_checked_review_bytes_cannot_be_swapped(self):
+        self.conflicting_reviews()
+        real = job.check_reviews
+        def swap(root, record):
+            path = self.record("v2") / "job.json"
+            original = path.read_bytes()
+            self.forge("v2/job.json", json.loads(original) | {"prior_blockers": ["v1"]})
+            try:
+                real(root, record)
+            finally:
+                path.write_bytes(original)
+        def during():
+            with patch.object(job, "check_reviews", side_effect=swap):
+                self.p.finish(error="Open blocking findings")
+        self.overlap(during)
+        self.assertFalse((self.record("build") / "complete.json").exists())
+
+    def test_idle_archive_resets_expectations(self):
+        self.p.start()
+        self.p.review()
+        self.p.finish()
+        # An older release used a shared directory for all projects' notes.
+        base = job.notes_folder(self.root)
+        for marker in job.run_folder(self.root).iterdir():
+            if len(marker.name) == 64:
+                marker.rename(base / marker.name)
+        self.p.start("new", error="not confirmed")
+        self.record("build").parent.rename(base / "archive")
+        self.overlap(lambda: self.p.start("new"), error=None)
+        self.assertEqual(self.outcome("b", "T2")["records"], {})
 
 
 class IdentifierCase(Project):

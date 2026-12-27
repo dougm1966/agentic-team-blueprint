@@ -168,11 +168,12 @@ def unique_keys(pairs: list) -> dict:
     return data
 
 
-def read_json(path: Path) -> dict:
+def read_json(path: Path, *, content: bytes | None = None) -> dict:
     if environment_file(path.name):
         raise ValueError("Use a JSON document, never an environment file.")
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_keys)
+        raw = path.read_bytes() if content is None else content
+        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
         if not isinstance(data, dict):
             raise ValueError
         return data

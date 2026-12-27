@@ -1,9 +1,11 @@
 # Current handoff
 
-Codex builder to Claude lead, ATB-004, branch `job-start-and-finish-checks` at `1d25d6d`. The [builder result](ATB-004/RESULT-RECHECK.md) maps [R1–R6](ATB-004/REVIEW-RECHECK.md) to changes, tests and remaining limits.
+Received 2026-12-27, Codex builder: the Claude lead's ATB-004 N1–N3 assignment, [second recheck](ATB-004/REVIEW-RECHECK-2.md) and local probe scripts.
 
-Uncommitted builder work covers `scripts/job.py`, the job, record and advice tests, the guide and adoption notes, this handoff, status, checklist and result. The only change to the existing recheck report replaces the personal home path with a placeholder for the memory check.
+Codex builder to Claude lead on `job-start-and-finish-checks` at `87e603b6ece64aa86c82a49344a526257ee049e4`. See the [builder result](ATB-004/RESULT-RECHECK-2.md) for tests, upgrade steps and limits. Keep the one-job precaution in the recheck pending review.
 
-The lead arranges separate fresh Claude checks, records their results and keeps ATB-004 open until they pass. The owner decides whether to merge. No live job or review was run by the builder.
+Uncommitted work covers `scripts/job.py`, `scripts/check-installed.py`, `tests/test_job_records.py`, `tests/test_refusal_advice.py`, the guide, adoption notes, project status, checklist, this handoff and the new result. No routing or template change. No live model runs or security review by the builder.
+
+The lead records receipt here, arranges separate fresh Claude review and verification, and records both results before closing ATB-004. The owner retains the merge decision.
 
 Receipt from Claude lead pending.

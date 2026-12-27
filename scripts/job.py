@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
 import functools
 import hashlib
 import importlib
@@ -415,17 +416,70 @@ def ledger(path: Path, digest: str) -> Path | None:
     """Name the note, kept outside the project, that says the launcher wrote these bytes."""
     if not RECORD.search(path.as_posix()):
         return None
-    base = notes_folder(path.parents[5])
+    base = run_folder(path.parents[5])
     key = f"{path.resolve().as_posix().casefold()}\0{digest}"
     return base / hashlib.sha256(key.encode()).hexdigest()
 
 
 def publish(path: Path, content: bytes, replace: bool = False) -> None:
     """Appear whole or not at all. Never overwrite unless the launcher is correcting its own record."""
-    note = ledger(path, hashlib.sha256(content).hexdigest())
-    if note:
-        note.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256(content).hexdigest()
+    note = ledger(path, digest)
+    if not note:
+        write_atomic(path, content, replace)
+        return
+    root = path.parents[5]
+    with record_lock(root) as index:
+        new_folder = not path.parent.exists()
+        if new_folder:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(path, content, replace)
         note.touch()
+        view = CHECKED.get()
+        if view is not None and root == view[0]:
+            view[1][path] = content
+        state = expected_records(index)
+        if state is not None:
+            rel = path.relative_to(root).as_posix()
+            state["paths"][rel] = stamp(path, digest)
+            for parent in (path.parent, path.parent.parent):
+                key = parent.relative_to(root).as_posix()
+                if parent == path.parent or new_folder or key not in state["folders"]:
+                    state["folders"][key] = parent.stat().st_mtime_ns
+            save(index, state, replace=True)
+
+
+LOCKED_INDEX = ContextVar("locked_index", default=None)
+
+
+@contextmanager
+def record_lock(root: Path):
+    """Serialize scans with publication. A returning launcher publishes under the same lock."""
+    index = run_folder(root) / "expected.json"
+    if LOCKED_INDEX.get() == index:
+        yield index
+        return
+    index.parent.mkdir(parents=True, exist_ok=True)
+    with lock(root, index.with_name("records.guard")):
+        token = LOCKED_INDEX.set(index)
+        try:
+            yield index
+        finally:
+            LOCKED_INDEX.reset(token)
+
+
+def expected_records(index: Path) -> dict | None:
+    """Never substitute the current project listing for a lost active baseline."""
+    try:
+        state = load(index)
+    except ValueError:
+        return None
+    if not all(isinstance(state.get(key), dict) for key in ("paths", "folders", "observed")):
+        return None
+    return state
+
+
+def write_atomic(path: Path, content: bytes, replace: bool) -> None:
     handle = tempfile.NamedTemporaryFile(dir=path.parent, prefix=STAGED, delete=False)
     staged = Path(handle.name)
     try:
@@ -445,7 +499,61 @@ def save(path: Path, data: dict, replace: bool = False) -> None:
     publish(path, json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8"), replace)
 
 
-load = installed.read_json
+# A gate reads only its own checked directory listing and bytes. Nested calls and
+# simultaneous launchers must never share the current decision's view.
+CHECKED = ContextVar("checked_records", default=None)
+
+
+def record_bytes(path: Path) -> bytes:
+    view = CHECKED.get()
+    if view is not None and path.is_relative_to(view[0]) and RECORD.match(path.relative_to(view[0]).as_posix()):
+        return view[1].get(path, b"")
+    return path.read_bytes()
+
+
+def load(path: Path) -> dict:
+    if CHECKED.get() is not None and RECORD.search(path.as_posix()):
+        return installed.read_json(path, content=record_bytes(path))
+    return installed.read_json(path)
+
+
+def present(path: Path) -> bool:
+    view = CHECKED.get()
+    return path in view[1] if view is not None else path.is_file()
+
+
+def listed(base: Path, pattern: str):
+    view = CHECKED.get()
+    if view is None:
+        yield from base.glob(pattern)
+        return
+    depth = len(pattern.split("/"))
+    for path in view[1]:
+        if path.is_relative_to(base):
+            rel = path.relative_to(base)
+            if len(rel.parts) == depth and rel.match(pattern):
+                yield path
+
+
+def job_directories(root: Path):
+    return sorted({path.parent for path in listed(root / installed.TEAM, "*/jobs/*/*")})
+
+
+@contextmanager
+def use_records(root: Path, content: dict):
+    token = CHECKED.set((root, content))
+    try:
+        yield
+    finally:
+        CHECKED.reset(token)
+
+
+@contextmanager
+def checked_records(root: Path):
+    content = {}
+    active = confirm_records(root, content)
+    with use_records(root, content):
+        yield active
 
 
 def check_spelling(parent: Path, name: str) -> None:
@@ -469,42 +577,88 @@ def folder(root: Path, task: str, job: str) -> Path:
 
 
 def digest_of(path: Path) -> str | None:
-    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+    return hashlib.sha256(record_bytes(path)).hexdigest() if present(path) else None
 
 
-def record_snapshot(root: Path) -> dict:
-    """Hash every file in every job folder of every task."""
+def stamp(path: Path, digest: str) -> list:
+    """Also detect replacements and edits undone before the next comparison."""
+    info = path.stat(follow_symlinks=False)
+    return [digest, info.st_ino, info.st_mtime_ns, info.st_ctime_ns]
+
+
+def record_snapshot(root: Path, content: dict) -> dict:
+    """Keep exact spelling from scandir, even on case-insensitive file systems."""
     files = {}
     if not local(root, installed.TEAM).is_dir():
         return files
     for rel, entry, link in installed.walk(root, installed.TEAM):
-        # A linked folder anywhere here could stand in for job records.
         if link:
-            files[rel] = "link"
-        elif not RECORD.search(rel) or entry.name.startswith(STAGED):
-            continue
-        elif entry.is_file(follow_symlinks=False):
-            files[rel] = digest_of(root / rel)
+            files[rel] = ["link"]
+        elif RECORD.search(rel) and not entry.name.startswith(STAGED) and entry.is_file(follow_symlinks=False):
+            path = root / rel
+            try:
+                raw = path.read_bytes()
+                files[rel] = stamp(path, hashlib.sha256(raw).hexdigest())
+            except FileNotFoundError:
+                # It vanished after enumeration. Leave it out of both views.
+                continue
+            content[path] = raw
     return files
 
 
-def record_changes(root: Path, job: dict, before: dict) -> dict:
-    """Return job records that changed without the launcher writing them, with their current hashes."""
-    after = record_snapshot(root)
-    changed = {}
-    for rel in before.keys() | after.keys():
-        now = after.get(rel)
-        if before.get(rel) == now:
-            continue
-        note = ledger(root / rel, now) if now and not grants_checks(job) else None
-        if note and note.is_file():
-            continue
-        changed[rel] = now
+def folder_times(root: Path, files: dict) -> dict:
+    """Only jobs/ and its job folders are reserved exclusively for records."""
+    parents = {parent for rel, value in files.items() if value != ["link"]
+               for parent in (PurePosixPath(rel).parent, PurePosixPath(rel).parent.parent)}
+    return {parent.as_posix(): (root / parent).stat().st_mtime_ns for parent in parents}
+
+
+def differences(root: Path, state: dict, current: dict) -> dict:
+    """A missing path or a restored original is an incident, not a tainted original hash."""
+    expected = state["paths"]
+    changes = {}
+    for rel in expected.keys() | current.keys():
+        old, new = expected.get(rel), current.get(rel)
+        if old != new:
+            changes[rel] = new[0] if new and (not old or old[0] != new[0]) else None
+    # Renaming a file away and back need not change its timestamps on Windows.
+    # If only the parent changed, name all records that may have been moved.
+    for parent, modified in folder_times(root, current).items():
+        if modified != state["folders"].get(parent) and not any(p.startswith(parent + "/") for p in changes):
+            changes.update({p: None for p in expected if p.startswith(parent + "/")})
+    return changes
+
+
+def check_notes(root: Path) -> set[str]:
+    return {p.name for p in run_folder(root).iterdir() if re.fullmatch("[0-9a-f]{64}", p.name)}
+
+
+def record_changes(root: Path, job: dict, before: dict, notes: set | None, content: dict) -> dict:
+    """Compare against all publications, including those made by later launchers."""
+    index = run_folder(root) / "expected.json"
+    state = expected_records(index)
+    after = record_snapshot(root, content)
+    if state is None:
+        changed = {"outside notes/expected.json": None}
+        changed.update(differences(root, before, after))
+    else:
+        baseline = before if notes is not None else state
+        changed = state["observed"] | differences(root, baseline, after)
+    if notes is not None:
+        # No other launcher may publish while granted commands run. Preserve
+        # unexpected notes under inert names so they cannot grant credit later.
+        current = check_notes(root)
+        for name in current ^ notes:
+            changed[f"outside notes/{name}"] = None
+        for name in current - notes:
+            path = index.parent / name
+            path.rename(path.with_suffix(f".untrusted-{time.time_ns()}"))
     # Nothing can have reviewed a job that has not returned.
-    for path in folder(root, job["task"], job["job"]).parent.glob("*/review.json"):
-        rel = path.relative_to(root).as_posix()
+    jobs = root / installed.TEAM / job["task"] / "jobs"
+    for path in listed(jobs, "*/review.json"):
         if reviews(path.parent, job["job"]):
-            changed[rel] = after.get(rel)
+            rel = path.relative_to(root).as_posix()
+            changed[rel] = after[rel][0]
     return changed
 
 
@@ -515,9 +669,9 @@ def reviews(directory: Path, job: str) -> bool:
         return False
 
 
-def killed_record(path: Path) -> bool:
+def killed_record(path: Path, content: bytes) -> bool:
     try:
-        data = load(path)
+        data = installed.read_json(path, content=content)
         return data == KILLED and type(data["exit"]) is int and type(data["ended"]) is int
     except ValueError:
         return False
@@ -537,17 +691,17 @@ def outcome_of(path: Path) -> dict:
 def stopped_by(directory: Path) -> Path | None:
     """Name the record that puts this job under a hard stop."""
     end = directory / "exit.json"
-    if end.is_file():
+    if present(end):
         outcome = outcome_of(end)
         if outcome != KILLED and outcome.get("outside") != []:
             return end
-    return directory / "stop.json" if (directory / "stop.json").is_file() else None
+    return directory / "stop.json" if present(directory / "stop.json") else None
 
 
 def changed_records(root: Path) -> dict:
     """Collect the job records that any returned job changed, with the bytes it left."""
     changed = {}
-    for path in local(root, installed.TEAM).glob("*/jobs/*/exit.json"):
+    for path in listed(root / installed.TEAM, "*/jobs/*/exit.json"):
         for rel, digest in (outcome_of(path).get("records") or {}).items():
             changed.setdefault(rel, set()).add(digest)
     return changed
@@ -583,11 +737,12 @@ def confirm_owner(root: Path, args: argparse.Namespace) -> None:
         active = running_jobs(root)
         if active:
             raise ValueError(f"Wait for {', '.join(active)} to return. Confirm owner decisions only when idle.")
-        confirm_records(root)
-        directory = folder(root, args.task, args.job)
-        source = stopped_by(directory)
-        digest = decision_digest(root, source, changed_records(root)) if source else None
-        if not digest or digest != args.sha256 or not ledger(source, digest_of(source)).is_file():
+        with checked_records(root):
+            directory = folder(root, args.task, args.job)
+            source = stopped_by(directory)
+            digest = decision_digest(root, source, changed_records(root)) if source else None
+            confirmed = digest and digest == args.sha256 and ledger(source, digest_of(source)).is_file()
+        if not confirmed:
             raise ValueError(f"Check {args.task}/{args.job} owner.json against the original launcher stop. "
                              "Restore trusted records, retry the stopped command and check the new confirmation "
                              "command before running it.")
@@ -601,7 +756,7 @@ def completion_warning(root: Path, records: dict) -> str:
     if not tasks:
         return ""
     names = {f"{path.parents[2].name}/{path.parent.name}"
-             for path in local(root, installed.TEAM).glob("*/jobs/*/complete.json")
+             for path in listed(root / installed.TEAM, "*/jobs/*/complete.json")
              if path.parents[2].name.casefold() in tasks}
     for rel in records:
         if RECORD.match(rel) and rel.casefold().endswith("/complete.json"):
@@ -623,7 +778,7 @@ def stop_advice(source: Path) -> str:
 def check_stops(root: Path, task: str, active: dict) -> None:
     """Changed job records stop every task. Other stray changes stop their own task."""
     changed = changed_records(root)
-    for directory in sorted(local(root, installed.TEAM).glob("*/jobs/*")):
+    for directory in job_directories(root):
         source = stopped_by(directory)
         if not source:
             continue
@@ -646,44 +801,70 @@ def check_stops(root: Path, task: str, active: dict) -> None:
                              f"{stop_advice(source)}")
 
 
-def confirm_records(root: Path) -> dict:
-    """Ownership and stops span tasks. Validate all records, including the live jobs' own."""
-    active = running_jobs(root)
-    for name, mode in active.items():
-        if mode == "check":
-            raise ValueError(f"Wait for {name} to return before starting or finishing jobs. "
-                             "It has Check: commands and must run alone.")
-        directory = folder(root, *name.split("/"))
-        if ((directory / "exit.json").exists() or not (directory / "job.json").is_file()
-                or not (directory / "running.json").is_file()):
-            raise ValueError(f"Wait for {name} to return. Its launcher still holds the run lock. "
-                             "Then check its job records and retry.")
-    unconfirmed = {}
-    for rel, digest in sorted(record_snapshot(root).items()):
-        path = root / rel
-        note = ledger(path, digest) if digest != "link" else None
-        if note and note.is_file():
-            continue
-        # A decision can only be used through check_stops after separate confirmation.
-        if not active and digest != "link" and len(Path(rel).parts) == 6 and (
-                path.name == "owner.json" or (path.name == "exit.json" and killed_record(path))):
-            continue
-        unconfirmed[rel] = digest
-    if unconfirmed:
-        reason = (f"{next(iter(unconfirmed))} is not confirmed as the launcher's."
-                  f"{completion_warning(root, unconfirmed)}")
+def confirm_records(root: Path, content: dict | None = None, *, reset: bool = False) -> dict:
+    """Validate the entire project and remember violations even if the paths return."""
+    content = {} if content is None else content
+    with record_lock(root) as index:
+        active = running_jobs(root)
+        current = record_snapshot(root, content)
+        problems = {}
+        state = None
         if active:
-            raise ValueError(f"Wait for {', '.join(active)} to return, then retry. {reason}")
-        raise ValueError(f"Hard stop. {reason} Preserve the evidence. Restore the original "
-                         "record and notes from a trusted copy or have the owner archive untrusted records "
-                         "outside the project and recheck affected work before retrying.")
-    return active
+            state = expected_records(index)
+            if state is None:
+                raise ValueError(f"Wait for {', '.join(active)} to return. The outside expected.json list is missing "
+                                 "or damaged. Preserve the evidence and have the owner check all active jobs and "
+                                 "restore trusted records and notes. The next idle launch rebuilds the list.")
+            observed = differences(root, state, current)
+            # An extra unconfirmed file is refused below. Only expected records
+            # need a durable history when they disappear or change and return.
+            problems = {rel: value for rel, value in observed.items() if rel in state["paths"]}
+            if problems:
+                state["observed"].update(problems)
+                save(index, state, replace=True)
+            problems = state["observed"]
+        for name, mode in active.items():
+            if mode == "check":
+                raise ValueError(f"Wait for {name} to return before starting or finishing jobs. "
+                                 "It has Check: commands and must run alone.")
+            task, job = name.split("/")
+            directory = root / installed.TEAM / task / "jobs" / job
+            if ((directory / "exit.json") in content or (directory / "job.json") not in content
+                    or (directory / "running.json") not in content):
+                raise ValueError(f"Wait for {name} to return. Its launcher still holds the run lock. "
+                                 "Then check its job records and retry.")
+        if problems:
+            raise ValueError(f"Wait for {', '.join(active)} to return. Missing or changed record: "
+                             f"{min(problems)}.{completion_warning(root, problems)} Preserve the evidence, "
+                             "restore trusted records and follow the owner's hard stop instructions before retrying.")
+        unconfirmed = {}
+        for rel, value in sorted(current.items()):
+            path, digest = root / rel, value[0]
+            note = ledger(path, digest) if digest != "link" else None
+            if note and note.is_file() and (state is None or rel in state["paths"]):
+                continue
+            # A decision can only be used through check_stops after separate confirmation.
+            if not active and digest != "link" and len(Path(rel).parts) == 6 and (
+                    path.name == "owner.json" or (path.name == "exit.json" and killed_record(path, content[path]))):
+                continue
+            unconfirmed[rel] = digest
+        if unconfirmed:
+            reason = (f"{next(iter(unconfirmed))} is not confirmed as the launcher's."
+                      f"{completion_warning(root, unconfirmed)}")
+            if active:
+                raise ValueError(f"Wait for {', '.join(active)} to return, then retry. {reason}")
+            raise ValueError(f"Hard stop. {reason} Preserve the evidence. Restore the original "
+                             "record and notes from a trusted copy or have the owner archive untrusted records "
+                             "outside the project and recheck affected work before retrying.")
+        if reset and not active:
+            save(index, {"paths": current, "folders": folder_times(root, current), "observed": {}}, replace=True)
+        return active
 
 
 def damaged(root: Path, directory: Path, reason: str) -> ValueError:
     """Record a damaged review so the stop holds for later jobs too."""
     source = directory / "stop.json"
-    if not source.exists():
+    if not present(source):
         save(source, {"reason": reason})
     return ValueError(f"{reason} {stop_advice(source)}")
 
@@ -794,18 +975,17 @@ def contains(owner: str, name: str) -> bool:
     return name.casefold() == owner.casefold() or name.casefold().startswith(owner.casefold() + "/")
 
 
-def check_scope(root: Path, job: dict, before: dict, started: int) -> list[str]:
-    current = snapshot(root)
+def check_scope(root: Path, job: dict, before: dict, current: dict, started: int, records: dict) -> list[str]:
     allowed = [] if job["role"] in READ_ONLY else list(job["owned"])
-    directory = folder(root, job["task"], job["job"])
-    for path in local(root, installed.TEAM).glob("*/jobs/*/running.json"):
-        if path.parent == directory:
+    directory = root / installed.TEAM / job["task"] / "jobs" / job["job"]
+    for path in listed(root / installed.TEAM, "*/jobs/*/running.json"):
+        if path.parent == directory or any((path.parent / name).relative_to(root).as_posix() in records
+                                           for name in ("running.json", "job.json", "exit.json")):
             continue
-        local(root, path.relative_to(root).as_posix())
         end = path.parent / "exit.json"
-        if end.exists() and load(end).get("ended", 0) < started:
+        if present(end) and load(end).get("ended", 0) < started:
             continue
-        record = load(local(root, (path.parent / "job.json").relative_to(root).as_posix()))
+        record = load(path.parent / "job.json")
         if record["role"] not in READ_ONLY:
             allowed.extend(record["owned"])
     return sorted(name for name in before.keys() | current.keys()
@@ -838,20 +1018,20 @@ def killed_hint(record: dict) -> str:
 
 
 def check_ownership(root: Path, job: dict) -> None:
-    for directory in local(root, installed.TEAM).glob("*/jobs/*"):
+    for directory in job_directories(root):
         path = directory / "job.json"
-        if not path.exists() and not any((directory / name).is_file() for name in (
+        if not present(path) and not any(present(directory / name) for name in (
                 "running.json", "exit.json", *REVIEW_RECORDS)):
             continue
         with installed.job_context(root, path.parent):
             other = recorded(local(root, path.relative_to(root).as_posix()).parent)
         end = path.parent / "exit.json"
         # The launcher's own copy survives a job that edits its job.json.
-        security = (load(end).get("security") if end.is_file() else None) or other["security"]
+        security = (load(end).get("security") if present(end) else None) or other["security"]
         if other["task"].casefold() == job["task"].casefold() and security != job["security"]:
             raise ValueError(f"Use the same security classification for the whole task. "
                              f"Check --security against {path.relative_to(root).as_posix()}.")
-        if not (path.parent / "running.json").exists() or (path.parent / "exit.json").exists():
+        if not present(path.parent / "running.json") or present(path.parent / "exit.json"):
             continue
         if any(overlaps(a, b) for a in job["owned"] for b in other["owned"]):
             raise ValueError(f"Wait for {other['task']}/{other['job']} to release overlapping paths. {killed_hint(other)}")
@@ -873,8 +1053,8 @@ def recorded(directory: Path) -> dict:
 
 def returned(directory: Path) -> dict:
     record = recorded(directory)
-    started = (directory / "running.json").is_file()
-    if not started or not (directory / "exit.json").is_file():
+    started = present(directory / "running.json")
+    if not started or not present(directory / "exit.json"):
         hint = f" {killed_hint(record)}" if started else " Repeat the original start command with --run."
         raise ValueError(f"Run {record['job']} and wait for it to return first.{hint}")
     outcome = load(directory / "exit.json")
@@ -922,7 +1102,7 @@ def review_target(root: Path, job: dict) -> None:
 def blockers(root: Path, task: str, target: str, role: str) -> set[str]:
     jobs = folder(root, task, target).parent
     blocked = set()
-    for path in jobs.glob("*/blocked.json"):
+    for path in listed(jobs, "*/blocked.json"):
         record = recorded(path.parent)
         if str(record["review"]).casefold() == target.casefold() and record["role"] == role:
             blocked.add(record["job"])
@@ -937,16 +1117,16 @@ def earlier_blockers(root: Path, job: dict) -> set[str]:
     """Share overlapping findings without granting a new job credit for another job's reviews."""
     jobs = folder(root, job["task"], job["job"]).parent
     changed = changed_records(root)
-    for path in jobs.glob("*/exit.json"):
+    for path in listed(jobs, "*/exit.json"):
         # A review another job tampered with can never be finished, so nothing waits for it.
-        if tainted(root, path.parent, changed) or any((path.parent / name).exists() for name in REVIEW_RECORDS):
+        if tainted(root, path.parent, changed) or any(present(path.parent / name) for name in REVIEW_RECORDS):
             continue
         with installed.job_context(root, path.parent):
             review = recorded(local(root, path.relative_to(root).as_posix()).parent)
             if review["role"] not in REVIEWERS:
                 continue
             target = review["review"]
-            if target == job["review"] or (folder(root, job["task"], target) / "complete.json").is_file():
+            if target == job["review"] or present(folder(root, job["task"], target) / "complete.json"):
                 continue
             if not any(overlaps(a, b) for a in job["owned"] for b in review["owned"]):
                 continue
@@ -955,17 +1135,17 @@ def earlier_blockers(root: Path, job: dict) -> set[str]:
             name = review["job"]
         raise ValueError(f"Finish review {name} first. Run {finish_command(job['task'], name)}")
     pending = {}
-    for path in jobs.glob("*/blocked.json"):
+    for path in listed(jobs, "*/blocked.json"):
         with installed.job_context(root, path.parent):
             review = recorded(local(root, path.relative_to(root).as_posix()).parent)
             target = review["review"]
-            if target == job["review"] or (folder(root, job["task"], target) / "complete.json").is_file():
+            if target == job["review"] or present(folder(root, job["task"], target) / "complete.json"):
                 continue
             if any(overlaps(a, b) for a in job["owned"] for b in review["owned"]):
                 pending[review["job"]] = (target, review["role"])
     if not pending:
         return set()
-    for path in jobs.glob("*/review.json"):
+    for path in listed(jobs, "*/review.json"):
         review = recorded(local(root, path.relative_to(root).as_posix()).parent)
         if not installed.ROLE_SKILLS.issubset(review["skills"]):
             continue
@@ -978,8 +1158,7 @@ def earlier_blockers(root: Path, job: dict) -> set[str]:
     return set(pending)
 
 
-def prepare(root: Path, args: argparse.Namespace) -> dict:
-    active = confirm_records(root)
+def prepare(root: Path, args: argparse.Namespace, active: dict) -> dict:
     program("git", root)
     roles = installed.team(root, local(root, installed.MANIFEST), args.skill)
     role_path, model, required = roles[args.tool, f"team-{args.role}"]
@@ -1048,16 +1227,17 @@ def start(root: Path, args: argparse.Namespace) -> None:
 
 def launch(root: Path, args: argparse.Namespace, run: ExitStack) -> None:
     with lock(root):
-        directory = folder(root, args.task, args.job)
-        job = prepare(root, args)
+        with checked_records(root) as active:
+            directory = folder(root, args.task, args.job)
+            job = prepare(root, args, active)
         # Tool preflight can take time while another launcher is running.
-        confirm_records(root)
+        content = {}
+        confirm_records(root, content, reset=args.run)
         record = directory / "job.json"
-        if record.exists():
-            if (directory / "running.json").exists() or load(record) != job:
+        if record in content:
+            if directory / "running.json" in content or installed.read_json(record, content=content[record]) != job:
                 raise ValueError("Job already started or preview changed. Use a new job ID.")
         else:
-            directory.mkdir(parents=True, exist_ok=True)
             save(record, job)
         print(job["prompt"])
         print("Command (argument list):", json.dumps(job["command"]), flush=True)
@@ -1070,36 +1250,41 @@ def launch(root: Path, args: argparse.Namespace, run: ExitStack) -> None:
         started = time.time_ns()
         before = snapshot(root)
         save(directory / "running.json", {"pid": os.getpid(), "started": started})
-        records_before = record_snapshot(root)
-    code = None
-    outside = None
-    failed = None
-    records = {}
+        with record_lock(root) as index:
+            records_before = load(index)
+            notes = check_notes(root) if mode == "check" else None
+    result = None
     try:
-        try:
-            result = subprocess.run(job["command"], input=job["prompt"].encode("utf-8"),
-                                    cwd=root, env=job_environment(job["tool"], report=True), stdout=subprocess.PIPE)
-        except OSError:
-            # The program may never have started. Compare anyway rather than assume.
-            records = record_changes(root, job, records_before)
-            outside = sorted({*check_scope(root, job, before, started), *records})
-            raise
-        code = result.returncode
-        # Check the records before writing or trusting any of this job's own.
-        records = record_changes(root, job, records_before)
-        report = local(root, (directory / "report.json").relative_to(root).as_posix())
-        fenced = re.fullmatch(rb"\s*```json\s+(.*?)\s*```\s*", result.stdout, re.S | re.I)
-        saved = fenced[1] if fenced and code == 0 else result.stdout
-        publish(report, saved, replace=report.relative_to(root).as_posix() in records)
-        failed = output_failed(saved)
-        outside = sorted({*check_scope(root, job, before, started), *records})
+        result = subprocess.run(job["command"], input=job["prompt"].encode("utf-8"),
+                                cwd=root, env=job_environment(job["tool"], report=True), stdout=subprocess.PIPE)
     finally:
-        # This job is the only writer of its exit record, even if another job holds the lock.
-        # Anything already there was not written by this launcher, so it is replaced.
-        directory.mkdir(parents=True, exist_ok=True)
-        save(directory / "exit.json", {"exit": code, "ended": time.time_ns(), "outside": outside,
-                                       "failed": failed, "security": job["security"], "records": records},
-             replace=True)
+        # Even a failed launch must record its scope result. Scan application files
+        # first so a gate during that scan cannot go unnoticed at return.
+        code = result.returncode if result is not None else None
+        outside = failed = None
+        records = {}
+        with ExitStack() as closing:
+            try:
+                current = snapshot(root)
+                closing.enter_context(record_lock(root))
+                content = {}
+                with use_records(root, content):
+                    records = record_changes(root, job, records_before, notes, content)
+                    stray = check_scope(root, job, before, current, started, records)
+                    outside = sorted({*stray, *records})
+                if result is not None:
+                    report = local(root, (directory / "report.json").relative_to(root).as_posix())
+                    fenced = re.fullmatch(rb"\s*```json\s+(.*?)\s*```\s*", result.stdout, re.S | re.I)
+                    saved = fenced[1] if fenced and code == 0 else result.stdout
+                    publish(report, saved, replace=report.relative_to(root).as_posix() in records)
+                    failed = output_failed(saved)
+            finally:
+                # Only this launcher can publish its exit. Release its run lock
+                # before a waiting gate can read the new records.
+                end = local(root, (directory / "exit.json").relative_to(root).as_posix())
+                save(end, {"exit": code, "ended": time.time_ns(), "outside": outside,
+                           "failed": failed, "security": job["security"], "records": records}, replace=True)
+                run.close()
     returned(directory)
     print(f"Job returned. To check the saved report, run {finish_command(job['task'], job['job'])}")
 
@@ -1179,7 +1364,7 @@ def legacy_report_passed(saved: Path) -> bool:
 
 def returned_without_failure(root: Path, directory: Path) -> bool:
     """A failed or still-running legacy review must go through finish to account for blockers."""
-    if not (directory / "exit.json").is_file():
+    if not present(directory / "exit.json"):
         return False
     try:
         returned(directory)
@@ -1198,12 +1383,12 @@ def check_reviews(root: Path, job: dict) -> None:
     legacy = []
     stale = []
     changed = changed_records(root)
-    for path in jobs.glob("*/job.json"):
+    for path in listed(jobs, "*/job.json"):
         if tainted(root, path.parent, changed):
             continue
         review = load(local(root, path.relative_to(root).as_posix()))
-        if (review.get("review") != job["job"] or not (path.parent / "running.json").exists()
-                or any((path.parent / name).exists() for name in REVIEW_RECORDS)):
+        if (review.get("review") != job["job"] or not present(path.parent / "running.json")
+                or any(present(path.parent / name) for name in REVIEW_RECORDS)):
             continue
         if not installed.ROLE_SKILLS.issubset(review["skills"]) and returned_without_failure(root, path.parent):
             legacy.append(review["job"])
@@ -1214,7 +1399,7 @@ def check_reviews(root: Path, job: dict) -> None:
         raise ValueError(f"Finish every review that was started for this job first. Run:\n{commands}")
     current = snapshot(root, job["owned"])
     open_findings = {role: blockers(root, job["task"], job["job"], role) for role in REVIEWERS}
-    for path in jobs.glob("*/review.json"):
+    for path in listed(jobs, "*/review.json"):
         if tainted(root, path.parent, changed):
             continue
         review = returned(path.parent)
@@ -1316,16 +1501,15 @@ def adds_only_skills(original: dict, report: dict) -> bool:
 
 
 def finish(root: Path, args: argparse.Namespace) -> None:
-    directory = folder(root, args.task, args.job)
-    with lock(root):
-        active = confirm_records(root)
+    with lock(root), checked_records(root) as active:
+        directory = folder(root, args.task, args.job)
         installed.team(root, local(root, installed.MANIFEST))
         with installed.job_context(root, directory):
             reviewer = recorded(directory)["role"] in REVIEWERS
         changed = tainted(root, directory, changed_records(root))
-        if any((directory / name).exists() for name in ("complete.json", "review.json", "stale.json")):
+        if any(present(directory / name) for name in ("complete.json", "review.json", "stale.json")):
             raise ValueError("Already recorded. Use a new job for further work.")
-        if (directory / "blocked.json").exists():
+        if present(directory / "blocked.json"):
             raise ValueError(f"This review reported blockers. Start a fresh review. "
                              f"Resolve {directory.relative_to(root).as_posix()}/blocked.json first.")
         try:
@@ -1347,7 +1531,7 @@ def finish(root: Path, args: argparse.Namespace) -> None:
                    f"{directory.relative_to(root).as_posix()}/blocked.json and get a fresh review.")
         legacy = reviewer and not installed.ROLE_SKILLS.issubset(job["skills"])
         if (load(directory / "exit.json").get("failed") or (legacy and not legacy_report_passed(saved))
-                or (saved.is_file() and output_failed(saved.read_bytes()))):
+                or (present(saved) and output_failed(record_bytes(saved)))):
             if not reviewer:
                 raise ValueError("This job saved a failing report and a replacement cannot change that. "
                                  "Resolve its blocking findings and failed tests in a new job.")

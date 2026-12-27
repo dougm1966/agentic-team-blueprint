@@ -223,7 +223,8 @@ CASES = {
                       ("Check:", "check"), ("Check:", "reverse"), ("before updating", "update"),
                       ("Confirm owner decisions", "busy"), ("Retry when idle", "decided"),
                       ("Check T1/build owner.json", "changed"), ("still holds the run lock", "live"),
-                      ("wrongly completed jobs", "completed")],
+                      ("wrongly completed jobs", "completed"), ("Missing or changed record", "missing"),
+                      ("outside notes/", "planted"), ("outside expected.json", "lost list")],
     },
     ("Hard stop", "Preserve the evidence and restore trusted files. While idle, the owner saves the printed "
      "`owner.json`, retries, checks the decision and runs the printed `confirm-owner` command."): {
@@ -495,14 +496,19 @@ class RefusalAdvice(unittest.TestCase):
             self.advice(text, "IDs ignore case. Use the existing spelling T1 instead of t1, or choose a different ID.")
             self.retry(name="next", task=self.match(r"existing spelling (\w+)", text))
             return
-        real = job.os.scandir
+        check = job.check_spelling
         twins = [unittest.mock.Mock(**{"is_dir.return_value": True}) for _ in range(2)]
         twins[0].name, twins[1].name = "T1", "t1"
 
-        def listing(path):
-            return twins if Path(path) == self.root / "docs/team-work" else real(path)
+        def spelling(parent, name):
+            if parent != self.root / "docs/team-work":
+                return check(parent, name)
+            # Simulate a case-sensitive disk only for the spelling check.
+            # The preceding integrity scan needs real directory entries.
+            with patch.object(job.os, "scandir", return_value=twins):
+                check(parent, name)
 
-        with patch.object(job.os, "scandir", side_effect=listing):
+        with patch.object(job, "check_spelling", side_effect=spelling):
             text = p.start("next", error=message)
         self.advice(text, "Folders differ only by case: T1, t1. Use a new ID.")
         self.retry(name="next", task="T2")
@@ -518,7 +524,7 @@ class RefusalAdvice(unittest.TestCase):
                 self.assertIn("Wait for T2/open to return", text)
                 path.rename(self.root / "other")
             p.during_job = during
-            p.start("open", own="other", task="T2")
+            self.decide(p.start("open", own="other", task="T2", error="Hard stop"))
             p.finish()
             return
         if kind == "outside":
@@ -571,8 +577,44 @@ class RefusalAdvice(unittest.TestCase):
                                   "Then check its job records and retry.")
                 path.write_bytes(saved)
             p.during_job = during
-            p.start()
+            self.decide(p.start(error="Hard stop"))
             self.retry(name="next", own="other")
+            return
+        if kind == "missing":
+            p.start()
+            path = self.root / JOBS / "build/exit.json"
+            def during():
+                moved = path.rename(job.notes_folder(self.root) / "saved")
+                text = p.start("next", error=message)
+                self.assertIn("Wait for T2/open to return", text)
+                self.assertIn("restore trusted records", text)
+                moved.rename(self.root / self.named(text, f"{JOBS}/build/exit.json"))
+                p.start("next", error=message)
+            p.during_job = during
+            self.decide(p.start("open", task="T2", own="other", error="Hard stop"))
+            self.retry(name="next")
+            return
+        if kind == "lost list":
+            def during():
+                index = job.run_folder(self.root) / "expected.json"
+                index.rename(index.with_suffix(".preserved"))
+                text = p.start("next", error=message)
+                self.assertIn("Wait for T1/build to return", text)
+                self.assertIn("next idle launch rebuilds the list", text)
+            p.during_job = during
+            self.decide(p.start(error="outside notes/expected.json"))
+            self.retry(name="next")
+            return
+        if kind == "planted":
+            p.write(GUIDE, p.guide.replace("Codex", "Claude"))
+            p.write("test.md", "not cross-model\nCheck: git status")
+            marker = job.run_folder(self.root) / ("a" * 64)
+            p.during_job = marker.touch
+            text = p.start(tool="claude", brief="test.md", error=message)
+            self.assertFalse(marker.exists())
+            self.assertTrue(list(marker.parent.glob(marker.name + ".untrusted-*")))
+            self.decide(text)
+            self.retry(name="next", tool="claude")
             return
         if kind == "ledger":
             with patch.dict(os.environ, {"AGENTIC_TEAM_LEDGER": str(self.root)}):
