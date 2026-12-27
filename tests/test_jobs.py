@@ -181,7 +181,7 @@ class Jobs(unittest.TestCase):
         self.assertIn("Read src/item.py", text)
         self.assertIn(".agents/skills/team-governance/SKILL.md", text)
         self.assertIn("team-builder.toml", text)
-        self.start()
+        self.assertIn("python scripts/job.py finish --task T1 --job build", self.start())
         command, options = self.calls[0]
         self.assertIn("workspace-write", command)
         self.assertIn("never", command)
@@ -223,7 +223,8 @@ class Jobs(unittest.TestCase):
                 self.approve(name, original.replace(declaration, b""))
                 with self.subTest(check="installed"), self.assertRaisesRegex(ValueError, "living-documentation") as exc:
                     job.installed.team(self.root, self.root / "team-manifest.json")
-                self.assertIn("Run job.py update from the Blueprint folder; see docs/ADOPTION.md", str(exc.exception))
+                self.assertIn(f'python scripts/job.py update --root "{self.root}" --preview', str(exc.exception))
+                self.assertIn("docs/ADOPTION.md", str(exc.exception))
                 for run in (False, True):
                     with self.subTest(run=run):
                         self.start(Path(name).stem, run=run, error="living-documentation")
@@ -343,9 +344,9 @@ class Jobs(unittest.TestCase):
         output = self.finish("check", error="missing required skills: ['living-documentation']")
         self.assertNotIn("Start a new job", output)
         command = "finish --task T1 --job check --report docs/team-work/T1/corrected-check.json"
-        self.assertIn(command, output)
+        self.assertIn("python scripts/job.py " + command, output)
         self.write("docs/team-work/T1/corrected-check.json", json.dumps(self.report | {"task": "T1", "job": "check"}))
-        self.invoke(command.split())
+        self.assertIn("python scripts/job.py finish --task T1 --job build", self.invoke(command.split()))
         self.finish()
 
     def legacy_review(self, finished=True):
@@ -358,6 +359,17 @@ class Jobs(unittest.TestCase):
             data = job.load(path)
             data["skills"].remove("living-documentation")
             path.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_legacy_review_finish_directs_fresh_review_even_with_corrected_report(self):
+        self.start()
+        self.legacy_review(finished=False)
+        for changes in ({}, {"skills": self.report["skills"]}):
+            with self.subTest(changes=changes):
+                output = self.finish("legacy", error="Start a fresh review of the same job", **changes)
+                self.assertNotIn("--report", output)
+                self.assertFalse((job.folder(self.root, "T1", "legacy") / "review.json").exists())
+        self.review("fresh")
+        self.finish()
 
     def test_recorded_review_predating_required_skills_needs_replacement(self):
         self.start()
@@ -376,6 +388,35 @@ class Jobs(unittest.TestCase):
         self.assertIn("failed", self.finish(error="Open blocking findings"))
         self.review("fresh")
         self.finish()
+
+    def test_replacement_waits_for_returned_review_then_inherits_findings(self):
+        self.start()
+        self.start("replacement", own="src/item.py")
+        self.start("preview", "verifier", "build", run=False)
+        self.report.update(verdict="fail", blocking=["missing test"])
+        self.start("failed", "verifier", "build")
+        self.report.update(verdict="pass", blocking=[])
+        self.start("other", task="T2", run=False)
+        self.start("separate", own="src2", run=False)
+        command = "python scripts/job.py finish --task T1 --job failed"
+        self.start("retry", own="SRC/item.py", run=False, error=command)
+        self.start("recheck", "verifier", "replacement", own="src/item.py", error=command)
+        self.assertEqual(len(self.calls), 3)
+        self.finish("failed", error="blocking findings")
+        finding = "docs/team-work/T1/jobs/failed/blocked.json"
+        self.assertIn(finding, self.start("retry", own="SRC/item.py", run=False))
+        self.assertIn(finding, self.start("recheck", "verifier", "replacement", own="src/item.py"))
+
+    def test_builder_names_broken_job_folder_with_blocked_findings(self):
+        directory = "docs/team-work/T1/jobs/handmade"
+        self.write(f"{directory}/blocked.json", "{}")
+        for record in (None, "{", "{}", '{"skills":["team-governance"]}',
+                       '{"task":"T1","security":"no","skills":["team-governance"]}'):
+            with self.subTest(record=record):
+                if record is not None:
+                    self.write(f"{directory}/job.json", record)
+                self.start(error=directory)
+        self.assertFalse(self.calls)
 
     def test_replacement_build_and_review_see_only_overlapping_open_findings_on_same_task(self):
         self.start()
@@ -850,7 +891,7 @@ class Jobs(unittest.TestCase):
         manifest.unlink()
         message = self.start(error="team-manifest.json")
         self.assertEqual(len(message.splitlines()), 1)
-        self.assertIn("job.py init", message)
+        self.assertIn("python scripts/job.py init", message)
         for bad in ("{", "[]", "{}", '{"schema_version":1,"files":{"a":"bad"}}'):
             self.write("team-manifest.json", bad)
             self.assertEqual(len(self.start(error="team-manifest.json").splitlines()), 1)
@@ -1226,7 +1267,8 @@ class Jobs(unittest.TestCase):
         update = ["update", "--root", str(target)]
         for flags in (["--preview"], []):
             output = self.invoke(update + flags, error="living-documentation")
-            self.assertIn(f'job.py init --root "{target}"', output)
+            self.assertIn(f'python scripts/job.py init --root "{target}"', output)
+            self.assertIn(f'python scripts/job.py update --root "{target}" --preview', output)
             self.assertIn("team-manifest.json", output)
             self.assertEqual(manifest.read_bytes(), before)
             self.assertEqual(launcher.read_bytes(), b"old launcher")
@@ -1340,9 +1382,11 @@ class Jobs(unittest.TestCase):
         self.assertEqual((self.root / role).read_bytes(), original)
         self.write("scripts/check-memory.py", b"new local work")
         before = manifest.read_bytes()
-        with self.assertRaisesRegex(ValueError, "Interrupted update"):
+        with self.assertRaisesRegex(ValueError, "Interrupted update") as exc:
             job.installed.check(self.root, manifest)
-        self.invoke(args + ["--record-merge", role], "interrupted update")
+        command = f'python scripts/job.py update --root "{self.root}"'
+        self.assertIn(command, str(exc.exception))
+        self.assertIn(command, self.invoke(args + ["--record-merge", role], "interrupted update"))
         preview = self.invoke(args + ["--preview"])
         self.assertNotIn("Merge by hand: " + role, preview)
         self.assertNotIn("Merge by hand: scripts/job.py", preview)
@@ -1631,7 +1675,7 @@ class Jobs(unittest.TestCase):
         self.report = good
         self.start("r2", "verifier", "build")
         self.finish("r2")
-        self.assertIn("r1", self.finish(error="Finish every review"))
+        self.assertIn("python scripts/job.py finish --task T1 --job r1", self.finish(error="Finish every review"))
         self.finish("r1", error="blocking findings")
         self.finish(error="Open blocking findings")
         self.review("r3")

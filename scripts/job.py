@@ -495,13 +495,14 @@ def overlaps(first: str, second: str) -> bool:
 
 def check_ownership(root: Path, job: dict) -> None:
     for path in local(root, installed.TEAM).glob("*/jobs/*/job.json"):
-        other = load(local(root, path.relative_to(root).as_posix()))
-        if other["task"] == job["task"] and other["security"] != job["security"]:
-            raise ValueError("Use the same security classification for the whole task.")
-        if not (path.parent / "running.json").exists() or (path.parent / "exit.json").exists():
-            continue
-        if any(overlaps(a, b) for a in job["owned"] for b in other["owned"]):
-            raise ValueError(f"Wait for {other['task']}/{other['job']} to release overlapping paths.")
+        with installed.job_context(root, path.parent):
+            other = load(local(root, path.relative_to(root).as_posix()))
+            if other["task"] == job["task"] and other["security"] != job["security"]:
+                raise ValueError("Use the same security classification for the whole task.")
+            if not (path.parent / "running.json").exists() or (path.parent / "exit.json").exists():
+                continue
+            if any(overlaps(a, b) for a in job["owned"] for b in other["owned"]):
+                raise ValueError(f"Wait for {other['task']}/{other['job']} to release overlapping paths.")
 
 
 def recorded(directory: Path) -> dict:
@@ -563,17 +564,33 @@ def blockers(root: Path, task: str, target: str, role: str) -> set[str]:
     return blocked
 
 
+def finish_command(task: str, job: str) -> str:
+    return f"python scripts/job.py finish --task {task} --job {job}"
+
+
 def earlier_blockers(root: Path, job: dict) -> set[str]:
     """Share overlapping findings without granting a new job credit for another job's reviews."""
     jobs = folder(root, job["task"], job["job"]).parent
+    for path in jobs.glob("*/exit.json"):
+        if any((path.parent / name).exists() for name in REVIEW_RECORDS):
+            continue
+        review = recorded(local(root, path.relative_to(root).as_posix()).parent)
+        if review["role"] not in REVIEWERS or review["review"] == job["review"]:
+            continue
+        if not any(overlaps(a, b) for a in job["owned"] for b in review["owned"]):
+            continue
+        if not installed.ROLE_SKILLS.issubset(review["skills"]) and returned_without_failure(root, path.parent):
+            continue
+        raise ValueError(f"Finish review {review['job']} first. Run {finish_command(job['task'], review['job'])}")
     pending = {}
     for path in jobs.glob("*/blocked.json"):
-        review = recorded(local(root, path.relative_to(root).as_posix()).parent)
-        target = review["review"]
-        if target == job["review"] or (folder(root, job["task"], target) / "complete.json").is_file():
-            continue
-        if any(overlaps(a, b) for a in job["owned"] for b in review["owned"]):
-            pending[review["job"]] = (target, review["role"])
+        with installed.job_context(root, path.parent):
+            review = recorded(local(root, path.relative_to(root).as_posix()).parent)
+            target = review["review"]
+            if target == job["review"] or (folder(root, job["task"], target) / "complete.json").is_file():
+                continue
+            if any(overlaps(a, b) for a in job["owned"] for b in review["owned"]):
+                pending[review["job"]] = (target, review["role"])
     if not pending:
         return set()
     for path in jobs.glob("*/review.json"):
@@ -678,7 +695,7 @@ def start(root: Path, args: argparse.Namespace) -> None:
         save(directory / "exit.json", {"exit": code, "ended": time.time_ns(), "outside": outside,
                                        "failed": failed})
     returned(directory)
-    print("Job returned. Run finish to check the saved report.")
+    print(f"Job returned. To check the saved report, run {finish_command(job['task'], job['job'])}")
 
 
 def report_failed(report: dict) -> bool:
@@ -716,7 +733,7 @@ def validate_report(job: dict, report: dict) -> None:
         action = "Start a new job with the required skills."
         if job["role"] in REVIEWERS:
             action = ("Finish this review again with a corrected report. Run "
-                      f"finish --task {job['task']} --job {job['job']} --report "
+                      f"{finish_command(job['task'], job['job'])} --report "
                       f"{installed.TEAM}/{job['task']}/corrected-{job['job']}.json")
         raise ValueError(f"Job {job['job']}: Report missing required skills: {sorted(missing)}. {action}")
     tests = report.get("tests")
@@ -774,7 +791,8 @@ def check_reviews(root: Path, job: dict) -> None:
             continue
         unfinished.append(path.parent.name)
     if unfinished:
-        raise ValueError(f"Finish every review that was started for this job first: {sorted(unfinished)}")
+        commands = "\n".join(finish_command(job["task"], name) for name in sorted(unfinished))
+        raise ValueError(f"Finish every review that was started for this job first. Run:\n{commands}")
     current = snapshot(root, job["owned"])
     open_findings = {role: blockers(root, job["task"], job["job"], role) for role in REVIEWERS}
     for path in jobs.glob("*/review.json"):
@@ -798,7 +816,8 @@ def check_reviews(root: Path, job: dict) -> None:
     if any(open_findings.values()):
         raise ValueError(f"Open blocking findings. Get a fresh review: {open_findings}")
     if needed:
-        stale.extend(f"Review {name} predates the required skills. Start a fresh review." for name in legacy)
+        stale.extend(f"Review {name} predates the required skills. Start a fresh review of the same job."
+                     for name in legacy)
         raise ValueError(" ".join([f"Missing or stale independent review. Run and finish: {sorted(needed)}.", *stale]))
 
 
@@ -839,6 +858,8 @@ def finish(root: Path, args: argparse.Namespace) -> None:
         if reviewer and report_failed(report) and (report.get("task"), report.get("job")) == (job["task"], job["job"]):
             save(directory / "blocked.json", report)
             raise ValueError(blocked)
+        if legacy:
+            raise ValueError(f"Review {job['job']} predates the required skills. Start a fresh review of the same job.")
         validate_report(job, report)
         if reviewer:
             current = snapshot(root, job["owned"])
@@ -847,7 +868,7 @@ def finish(root: Path, args: argparse.Namespace) -> None:
                 raise ValueError("Stale review, now closed. Start a fresh review. If a test or build writes these "
                                  f"files, own narrower paths. Changed: {changed_names(job['content'], current)}")
             save(directory / "review.json", report)
-            print("Review recorded. Finish the reviewed job separately.")
+            print(f"Review recorded. After all reviews, run {finish_command(job['task'], job['review'])}")
         else:
             check_reviews(root, job)
             save(directory / "complete.json", report)
@@ -872,13 +893,13 @@ def blueprint_files(root: Path, action: str, extra: list[str] | None = None) -> 
     """Map only shipped files. Updates consider optional skills already in the manifest."""
     source = Path(__file__).resolve().parents[1]
     if not root.is_dir() or root == source:
-        raise ValueError(f"Choose a separate project directory with {action} --root.")
+        raise ValueError(f'Choose a separate project directory with python scripts/job.py {action} --root "PATH".')
     if not (source / "canonical/roles.json").is_file():
-        raise ValueError(f"Run {action} from the separate Blueprint package.")
+        raise ValueError(f'From the separate Blueprint package, run python scripts/job.py {action} --root "{root}"')
     sync = importlib.import_module("sync-team")
     templates = sync.expected(source)
     if sync.check(source, templates):
-        raise ValueError("Check the Blueprint templates with scripts/sync-team.py before installing.")
+        raise ValueError("Before installing, run python scripts/sync-team.py --check")
     available = {Path(name).parent.name for name in templates if "/skills/" in name}
     skills = available if extra is None else DEFAULT_SKILLS | set(extra)
     unknown = skills - available
@@ -1034,14 +1055,15 @@ def update(root: Path, preview: bool, merges: list[str] | None = None) -> None:
     unlisted = sorted(required - approved.keys())
     if unlisted:
         raise ValueError(f"Required skill files missing from {installed.MANIFEST}: {', '.join(unlisted)}. "
-                         f'With owner approval, run python -B scripts/job.py init --root "{root}" '
+                         f'With owner approval, run python scripts/job.py init --root "{root}" '
                          "from the Blueprint folder. Review the copies, add their approved SHA-256 hashes "
-                         f"to files in {installed.MANIFEST}, then rerun update --preview. See docs/ADOPTION.md.")
+                         f'to files in {installed.MANIFEST}, then run python scripts/job.py update --root "{root}" '
+                         "--preview. See docs/ADOPTION.md.")
     shipped = data.setdefault("shipped", {})
     interrupted = "pending" in data
     if merges:
         if interrupted:
-            raise ValueError("Rerun update without --record-merge to finish the interrupted update first.")
+            raise ValueError(f'To finish the interrupted update first, run python scripts/job.py update --root "{root}"')
         record_merges(root, data, sources, merges, preview)
         if not preview:
             replace_approved(root, installed.MANIFEST, before, json.dumps(data, indent=2, ensure_ascii=False).encode())
@@ -1091,7 +1113,7 @@ def update(root: Path, preview: bool, merges: list[str] | None = None) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog="python scripts/job.py", description=__doc__, allow_abbrev=False)
     actions = parser.add_subparsers(dest="action", required=True)
     setup = actions.add_parser("init", allow_abbrev=False)
     setup.add_argument("--root", type=Path, default=Path.cwd())

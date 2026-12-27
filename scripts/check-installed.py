@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check a trusted, owner-approved installed-file manifest without writing."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -150,7 +151,8 @@ def read_manifest(root: Path, manifest: Path) -> dict:
 def manifest_files(root: Path, manifest: Path) -> dict:
     data = read_manifest(root, manifest)
     if "pending" in data:
-        raise ValueError("Interrupted update. Rerun job.py update from the Blueprint before dispatch.")
+        raise ValueError(f'Interrupted update. Before dispatch, run python scripts/job.py update --root "{root}" '
+                         "from the Blueprint folder.")
     return data["files"]
 
 
@@ -254,6 +256,15 @@ def check_extra_agents(root: Path, tool: str, suffix: str, names: set[str]) -> N
         print(f"Note: extra project agent {rel} is outside the manifest.")
 
 
+@contextmanager
+def job_context(root: Path, directory: Path):
+    """Identify the job folder when a saved record cannot be used."""
+    try:
+        yield
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(f"Check {directory.relative_to(root).as_posix()}: {exc}") from exc
+
+
 def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
     """Check the approved baseline, paired roles and all declared skills."""
     root = root.resolve()
@@ -280,7 +291,8 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
             missing = ROLE_SKILLS - required
             if missing:
                 raise ValueError(f"Missing required skills in {rel}: {sorted(missing)}. "
-                                 "Run job.py update from the Blueprint folder; see docs/ADOPTION.md")
+                                 f'From the Blueprint folder, run python scripts/job.py update --root "{root}" '
+                                 "--preview. See docs/ADOPTION.md")
             roles[tool, name] = (path, model, required)
             skills.update(required)
     for tool, name in roles:
@@ -289,10 +301,11 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
             raise ValueError(f"Install the matching {other} role for {name}")
     records = local(root, TEAM)
     for record in records.glob("*/jobs/*/job.json"):
-        data = read_json(local(root, record.relative_to(root).as_posix()))
-        if not isinstance(data["skills"], list) or not data["skills"]:
-            raise ValueError(f"List required skills in {record}")
-        skills.update(data["skills"])
+        with job_context(root, record.parent):
+            data = read_json(local(root, record.relative_to(root).as_posix()))
+            if not isinstance(data.get("skills"), list) or not data["skills"]:
+                raise ValueError("List required skills in job.json")
+            skills.update(data["skills"])
     for skill in sorted(skills):
         for folder in (".agents", ".claude"):
             rel = f"{folder}/skills/{identifier(skill)}/SKILL.md"
