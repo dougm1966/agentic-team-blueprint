@@ -36,7 +36,8 @@ DEPENDENCIES = {".venv", "venv", "node_modules", "vendor"}
 # Python tools rewrite these during a review. Tracked copies are still compared.
 CACHE_FILE = re.compile(r"/(?:__pycache__/[^/]+\.pyc|\.(?:pytest|mypy|ruff)_cache/.+)$")
 REVIEW_RECORDS = ("review.json", "blocked.json", "stale.json")
-KILLED_HINT = "If it was killed, see docs/GUIDE.md#start-and-finish-a-job for exit.json."
+GUIDE = f"{installed.TEAM}/README.md"
+OWNER_STOP = "Hard stop. The owner must decide how to restore a trusted state before retrying."
 # Names that usually hold secrets or lend out a sign-in. Dropped unless the job's own tool uses them.
 SECRET_NAME = re.compile(
     r"(?:^|_)(?:KEYS?|SECRETS?|TOKENS?|PASS|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?|PAT|AUTH|DSN|ASKPASS"
@@ -59,6 +60,14 @@ LEGACY_SHIPPED = {
 
 class JobFailed(ValueError):
     """The job ended without a usable result."""
+
+
+class MissingSkills(ValueError):
+    """An otherwise complete report omits a required skill name."""
+
+
+class InvalidCheck(ValueError):
+    """A Check line in the supplied brief needs correction."""
 
 
 def locate(name: str) -> str | None:
@@ -106,7 +115,15 @@ def check_security_tool(job: dict) -> None:
 
 
 def routing(root: Path, role: str, tool: str, model: str, security: str) -> dict:
-    guide = read_text(local(root, f"{installed.TEAM}/README.md"))
+    guide = read_text(local(root, GUIDE))
+    try:
+        return check_route(guide, role, tool, model, security)
+    except ValueError as exc:
+        raise ValueError(f"{exc} Check {GUIDE} with the owner. After any approved edit, "
+                         f"update its hash in {installed.MANIFEST} if listed.") from None
+
+
+def check_route(guide: str, role: str, tool: str, model: str, security: str) -> dict:
     settings = {}
     for key in ("ACTIVE LEAD", "ACTIVE ROUTE", "SINGLE-APP FALLBACK"):
         values = re.findall(rf"^{key}: (.+)$", guide, re.M)
@@ -163,16 +180,16 @@ def codex_servers(codex: str, flags: list[str]) -> dict:
     try:
         rows = json.loads(result.stdout)
     except ValueError:
-        raise ValueError("Check that codex mcp list returns valid JSON before running.") from None
+        raise ValueError(f"Check that codex mcp list --json returns valid JSON. {OWNER_STOP}") from None
     if not isinstance(rows, list):
-        raise ValueError("Expected a JSON list from codex mcp list.")
+        raise ValueError(f"Expected a JSON list from codex mcp list --json. {OWNER_STOP}")
     servers = {}
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get("name"), str):
-            raise ValueError("Check the Codex MCP server names and enabled flags.")
+            raise ValueError(f"Check the Codex MCP server names and enabled flags in codex mcp list --json. {OWNER_STOP}")
         name = row["name"]
         if not name.strip() or name in servers or type(row.get("enabled")) is not bool:
-            raise ValueError("Check the Codex MCP server names and enabled flags.")
+            raise ValueError(f"Check the Codex MCP server names and enabled flags in codex mcp list --json. {OWNER_STOP}")
         servers[name] = row["enabled"]
     return servers
 
@@ -184,7 +201,7 @@ def check_features(codex: str, flags: list[str]) -> None:
         rows = [line.split() for line in result.stdout.decode().splitlines()
                 if line.split()[:1] == [feature]]
         if len(rows) != 1 or rows[0][-1] != "false":
-            raise ValueError(f"Verify Codex {feature} is disabled before running.")
+            raise ValueError(f"Verify Codex {feature} is disabled before running. {OWNER_STOP}")
 
 
 def claude_checks(brief: str, root: Path | None = None) -> list[str]:
@@ -200,7 +217,7 @@ def claude_checks(brief: str, root: Path | None = None) -> list[str]:
                 r"(?: --(?P<paths>(?: [a-zA-Z0-9_./][a-zA-Z0-9_./-]*)+))?"
                 r"|git rev-parse HEAD", line)
         if not match:
-            raise ValueError(f"Unsupported Check: {line}. Name one test, lint, type or read-only Git check per line.")
+            raise InvalidCheck(f"Unsupported Check: {line}. Name one test, lint, type or read-only Git check per line.")
         for token in (match["args"] or match["paths"] or "").split():
             path = PurePosixPath(token)
             if token.startswith("-") or not path.parts:
@@ -208,7 +225,7 @@ def claude_checks(brief: str, root: Path | None = None) -> list[str]:
             try:
                 local(root, path.as_posix())
             except ValueError as exc:
-                raise ValueError(f"Invalid Check: {exc}") from None
+                raise InvalidCheck(f"Invalid Check: {exc}") from None
     return [f"Bash({line})" for line in checks]
 
 
@@ -330,7 +347,7 @@ def command(tool: str, role: str, model: str, brief: str = "", *, root: Path | N
     effective = codex_servers(codex, flags)
     enabled = [name for name, active in effective.items() if active]
     if enabled:
-        raise ValueError(f"Disable these Codex MCP servers before running: {enabled}")
+        raise ValueError(f"Disable these Codex MCP servers before running: {enabled}. {OWNER_STOP}")
     check_features(codex, flags)
     return [codex, *flags, "exec", "--ignore-rules", "--model", model, "-"]
 
@@ -353,7 +370,7 @@ def lock(root: Path):
                 break
             except OSError:
                 if time.monotonic() >= deadline:
-                    raise ValueError("Try again after the other job releases the lock.") from None
+                    raise ValueError(f"Try again after the other job releases the lock on {installed.TEAM}/.jobs.lock.") from None
                 time.sleep(0.05)
         yield
 
@@ -494,24 +511,40 @@ def overlaps(first: str, second: str) -> bool:
     return left[:length] == right[:length]
 
 
+def killed_hint(record: dict) -> str:
+    task, name = record["task"], record["job"]
+    return ('If it was killed, first confirm it has stopped. The owner can then save '
+            '{"exit":1,"ended":0,"outside":null} as '
+            f'{installed.TEAM}/{task}/jobs/{name}/exit.json. See docs/GUIDE.md in the Blueprint folder. '
+            f'Run {finish_command(task, name)}')
+
+
 def check_ownership(root: Path, job: dict) -> None:
-    for path in local(root, installed.TEAM).glob("*/jobs/*/job.json"):
+    for directory in local(root, installed.TEAM).glob("*/jobs/*"):
+        path = directory / "job.json"
+        if not path.exists() and not any((directory / name).is_file() for name in (
+                "running.json", "exit.json", *REVIEW_RECORDS)):
+            continue
         with installed.job_context(root, path.parent):
-            other = load(local(root, path.relative_to(root).as_posix()))
-            if other["task"] == job["task"] and other["security"] != job["security"]:
-                raise ValueError("Use the same security classification for the whole task.")
-            if not (path.parent / "running.json").exists() or (path.parent / "exit.json").exists():
-                continue
-            if any(overlaps(a, b) for a in job["owned"] for b in other["owned"]):
-                raise ValueError(f"Wait for {other['task']}/{other['job']} to release overlapping paths. {KILLED_HINT}")
+            other = recorded(local(root, path.relative_to(root).as_posix()).parent)
+        if other["task"] == job["task"] and other["security"] != job["security"]:
+            raise ValueError(f"Use the same security classification for the whole task. "
+                             f"Check --security against {path.relative_to(root).as_posix()}.")
+        if not (path.parent / "running.json").exists() or (path.parent / "exit.json").exists():
+            continue
+        if any(overlaps(a, b) for a in job["owned"] for b in other["owned"]):
+            raise ValueError(f"Wait for {other['task']}/{other['job']} to release overlapping paths. {killed_hint(other)}")
 
 
 def recorded(directory: Path) -> dict:
     record = load(directory / "job.json")
     if record["job"] != directory.name or record["task"] != directory.parent.parent.name:
         raise ValueError("Job and task IDs must match the recorded directory.")
-    if record["role"] not in installed.ROLES or record["security"] not in ("yes", "no"):
+    if record.get("role") not in installed.ROLES or record.get("security") not in ("yes", "no"):
         raise ValueError("Fix the recorded role and security classification.")
+    if not isinstance(record.get("owned"), list) or not record["owned"] or not all(
+            isinstance(path, str) and path for path in record["owned"]):
+        raise ValueError("Missing or invalid owned paths in job.json.")
     check_security_tool(record)
     return record
 
@@ -520,16 +553,17 @@ def returned(directory: Path) -> dict:
     record = recorded(directory)
     started = (directory / "running.json").is_file()
     if not started or not (directory / "exit.json").is_file():
-        hint = f" {KILLED_HINT}" if started else ""
+        hint = f" {killed_hint(record)}" if started else " Repeat the original start command with --run."
         raise ValueError(f"Run {record['job']} and wait for it to return first.{hint}")
     outcome = load(directory / "exit.json")
     code = outcome.get("exit")
     if type(code) is not int or code != 0:
-        raise JobFailed(f"Job {record['job']} failed with exit code {code}. Check the output and start a new job.")
+        raise JobFailed(f"Job {record['job']} failed with exit code {code}. Check report.json. "
+                        "If the provider flagged the request, stop and tell the owner. Otherwise start a new job ID.")
     if outcome.get("outside") is None:
-        raise JobFailed("Missing job exit scope check. Start a new job.")
+        raise JobFailed(f"Missing job exit scope check in exit.json. {OWNER_STOP}")
     if outcome["outside"] != []:
-        raise JobFailed("Changes outside owned paths during the job: " + ", ".join(outcome["outside"]))
+        raise JobFailed("Changes outside owned paths during the job: " + ", ".join(outcome["outside"]) + ". " + OWNER_STOP)
     return record
 
 
@@ -538,7 +572,7 @@ def review_route(job: dict, target: dict) -> None:
     if job["tool"] != target["tool"]:
         return
     if job["route"]["ACTIVE ROUTE"] != "single-app" and not security_review(job["role"], job["security"]):
-        raise ValueError("Use a different tool for blended review.")
+        raise ValueError(f"Use a different tool for blended review. Check --tool against {GUIDE} with the owner.")
     job["label"] = LABEL
 
 
@@ -549,9 +583,13 @@ def review_target(root: Path, job: dict) -> None:
         return
     if job["review"].casefold() == job["job"].casefold():
         raise ValueError("Self-review refused. Use a different job ID.")
-    target = returned(folder(root, job["task"], job["review"]))
+    directory = folder(root, job["task"], job["review"])
+    if not directory.is_dir():
+        raise ValueError(f"Set --review to a returned job ID in {directory.parent.relative_to(root).as_posix()}.")
+    target = returned(directory)
     if target["role"] in REVIEWERS or target["owned"] != job["owned"]:
-        raise ValueError("Review the original job and use its exact owned paths.")
+        raise ValueError(f"Review the original job and use its exact owned paths. Match --review and --own to "
+                         f"{installed.TEAM}/{job['task']}/jobs/{job['review']}/job.json.")
     review_route(job, target)
     job["content"] = snapshot(root, job["owned"])
     job["prior_blockers"] = sorted(blockers(root, job["task"], job["review"], job["role"]))
@@ -608,7 +646,7 @@ def earlier_blockers(root: Path, job: dict) -> set[str]:
         cleared = {name for name in review["prior_blockers"]
                    if pending.get(name) == (review["review"], review["role"])}
         if cleared and review["content"] == snapshot(root, review["owned"]):
-            validate_report(returned(path.parent), load(path))
+            check_recorded_review(root, path)
             for name in cleared:
                 del pending[name]
     return set(pending)
@@ -628,9 +666,9 @@ def prepare(root: Path, args: argparse.Namespace) -> dict:
         parts = name.casefold().split("/")
         if (overlaps(name, f"{installed.TEAM}/{args.task}/jobs")
                 or (overlaps(name, installed.TEAM) and (parts[3:4] == ["jobs"] or (path / "jobs").exists()))):
-            raise ValueError("Keep job records outside owned paths.")
+            raise ValueError("Keep job records outside owned paths. Narrow --own to application files.")
         if ".git" in parts:
-            raise ValueError("Keep Git's own files outside owned paths.")
+            raise ValueError("Keep Git's own files outside owned paths. Narrow --own to application files.")
     owned_entries(root, owned)
     brief = read_text(local(root, args.brief))
     job = dict(task=args.task, job=args.job, role=args.role, tool=args.tool, model=model,
@@ -642,7 +680,7 @@ def prepare(root: Path, args: argparse.Namespace) -> dict:
         job["label"] = LABEL
     review_target(root, job)
     if job.get("label") and LABEL not in brief.lower():
-        raise ValueError("Label the brief 'not cross-model'.")
+        raise ValueError(f"Label the brief 'not cross-model'. Edit {args.brief}.")
     skill_paths = "\n".join(f"- {name}: .agents/skills/{name}/SKILL.md" for name in skills)
     prompt = (f"Task {args.task}, job {args.job}, role team-{args.role}\n"
               f"Read the routing lines in docs/team-work/README.md and these skills in full:\n{skill_paths}\n"
@@ -663,7 +701,10 @@ def prepare(root: Path, args: argparse.Namespace) -> dict:
     for prior in sorted(findings):
         prompt += f"\nCheck and resolve findings in {installed.TEAM}/{job['task']}/jobs/{prior}/blocked.json."
     job["prompt"] = prompt
-    job["command"] = command(args.tool, args.role, model, brief, root=root)
+    try:
+        job["command"] = command(args.tool, args.role, model, brief, root=root)
+    except InvalidCheck as exc:
+        raise ValueError(f"{exc} Correct the Check line in {args.brief}.") from None
     return job
 
 
@@ -737,13 +778,6 @@ def validate_report(job: dict, report: dict) -> None:
         raise ValueError("List skills used in the report.")
     # Older job records may predate a skill required of every role.
     missing = (installed.ROLE_SKILLS | set(job["skills"])) - set(used)
-    if missing:
-        action = "Start a new job with the required skills."
-        if job["role"] in REVIEWERS:
-            action = ("Finish this review again with a corrected report. Run "
-                      f"{finish_command(job['task'], job['job'])} --report "
-                      f"{installed.TEAM}/{job['task']}/corrected-{job['job']}.json")
-        raise ValueError(f"Job {job['job']}: Report missing required skills: {sorted(missing)}. {action}")
     tests = report.get("tests")
     if not isinstance(tests, list):
         raise ValueError("Give a tests list with commands and exit codes.")
@@ -758,7 +792,16 @@ def validate_report(job: dict, report: dict) -> None:
     if (job.get("label") or job["route"]["ACTIVE ROUTE"] == "single-app") and report.get("label") != LABEL:
         raise ValueError("Label the report 'not cross-model'.")
     if report.get("blocking") != [] or report.get("verdict") != "pass":
-        raise ValueError("Resolve blocking findings and require verdict pass with blocking [].")
+        raise ValueError("Missing pass verdict or unresolved blocking findings. Never invent a pass.")
+    if missing:
+        raise MissingSkills(f"Job {job['job']}: Report missing required skills: {sorted(missing)}.")
+
+
+def check_recorded_review(root: Path, path: Path) -> None:
+    try:
+        validate_report(returned(path.parent), load(path))
+    except ValueError as exc:
+        raise ValueError(f"Invalid recorded review in {path.relative_to(root).as_posix()}. {exc} {OWNER_STOP}") from None
 
 
 def legacy_report_passed(saved: Path) -> bool:
@@ -808,9 +851,11 @@ def check_reviews(root: Path, job: dict) -> None:
         if review["review"] != job["job"]:
             continue
         if review["job"].casefold() == job["job"].casefold() or review["role"] not in REVIEWERS:
-            raise ValueError("Require a different reviewer or verifier job. No self-review.")
+            raise ValueError(f"Require a different reviewer or verifier job. No self-review. "
+                             f"Check {path.relative_to(root).as_posix()}. {OWNER_STOP}")
         if review["owned"] != job["owned"] or review["security"] != job["security"]:
-            raise ValueError("Review scope or security classification differs from the job.")
+            raise ValueError(f"Review scope or security classification differs from the job. "
+                             f"Check {path.relative_to(root).as_posix()}. {OWNER_STOP}")
         review_route(review, job)
         if review["content"] != current:
             stale.append(f"Changed since {review['job']}: {changed_names(review['content'], current)}.")
@@ -818,47 +863,102 @@ def check_reviews(root: Path, job: dict) -> None:
         if not installed.ROLE_SKILLS.issubset(review["skills"]):
             legacy.append(review["job"])
             continue
-        validate_report(review, load(path))
+        check_recorded_review(root, path)
         open_findings[review["role"]].difference_update(review["prior_blockers"])
         needed.discard(review["role"])
     if any(open_findings.values()):
-        raise ValueError(f"Open blocking findings. Get a fresh review: {open_findings}")
+        outstanding = {role: sorted(names) for role, names in open_findings.items() if names}
+        raise ValueError(f"Open blocking findings. Get a fresh review: {outstanding}. "
+                         f"Resolve the listed blocked.json findings and run and finish each listed role "
+                         f"with a new job ID and --review {job['job']}.")
     if needed:
         stale.extend(f"Review {name} predates the required skills. Start a fresh review of the same job."
                      for name in legacy)
-        raise ValueError(" ".join([f"Missing or stale independent review. Run and finish: {sorted(needed)}.", *stale]))
+        raise ValueError(" ".join([f"Missing or stale independent review. Run and finish: {sorted(needed)}. "
+                                   f"Use new job IDs and --review {job['job']}.", *stale]))
 
 
 def unusable_review(job: dict) -> str:
     task, name = job["task"], job["job"]
     path = f"{installed.TEAM}/{task}/failed-{name}.json"
-    report = {"task": task, "job": name, "verdict": "fail", "blocking": ["report unusable"]}
+    directory = f"{installed.TEAM}/{task}/jobs/{name}"
+    report = {"task": task, "job": name, "verdict": "fail",
+              "blocking": [f"report unusable; read report.json in {directory}"]}
     return (f"Save a FAIL report {json.dumps(report, separators=(',', ':'))} as {path}. "
             f"Run {finish_command(task, name)} --report {path}")
+
+
+def read_report(root: Path, job: dict, saved: Path, supplied: str | None) -> dict:
+    """A replacement may explain an existing pass, never manufacture a review."""
+    reviewer = job["role"] in REVIEWERS
+    task, name = job["task"], job["job"]
+    command = finish_command(task, name)
+    if supplied is not None:
+        path = local(root, supplied)
+        try:
+            report = load(path)
+            if (report.get("task"), report.get("job")) != (task, name):
+                raise ValueError(f'Give the report its own IDs: "task":"{task}","job":"{name}".')
+            if reviewer and report.get("verdict") == "fail":
+                return report
+            if not (reviewer and report_failed(report)):
+                validate_report(job, report)
+        except ValueError as exc:
+            action = " Start a new job with the required skills if the original lacks them." if (
+                isinstance(exc, MissingSkills) and not reviewer) else ""
+            raise ValueError(f"{exc}{action} Fix --report file {supplied} or retry the saved report with {command}") from None
+        if not reviewer:
+            return report
+    try:
+        try:
+            original = load(saved)
+        except ValueError:
+            raise ValueError("The saved report.json is unusable. Keep the original unchanged.") from None
+        validate_report(job, original)
+    except MissingSkills as exc:
+        if not reviewer:
+            raise ValueError(f"{exc} Start a new job with the required skills.") from None
+        if supplied is None:
+            correction = f"{installed.TEAM}/{task}/corrected-{name}.json"
+            raise ValueError(f"{exc} If the reviewer used those skills, copy report.json to {correction} "
+                             f"and add only the omitted names. For a skill correction run {command} --report {correction}\n"
+                             f"Otherwise record a failure. {unusable_review(job)}") from None
+    except ValueError as exc:
+        if not reviewer:
+            raise ValueError(f"{exc} Check {saved.relative_to(root).as_posix()} and start a new job ID.") from None
+        if supplied is not None:
+            raise ValueError(f"Only a FAIL can replace an unusable saved review. A pass needs a fresh review. "
+                             f"For recovery run {command}") from None
+        raise ValueError(f"{exc} {unusable_review(job)}") from None
+    return original if supplied is None else report
 
 
 def finish(root: Path, args: argparse.Namespace) -> None:
     directory = folder(root, args.task, args.job)
     with lock(root):
         installed.team(root, local(root, installed.MANIFEST))
-        reviewer = recorded(directory)["role"] in REVIEWERS
+        with installed.job_context(root, directory):
+            reviewer = recorded(directory)["role"] in REVIEWERS
         if any((directory / name).exists() for name in ("complete.json", "review.json", "stale.json")):
             raise ValueError("Already recorded. Use a new job for further work.")
         if (directory / "blocked.json").exists():
-            raise ValueError("This review reported blockers. Start a fresh review.")
+            raise ValueError(f"This review reported blockers. Start a fresh review. "
+                             f"Resolve {directory.relative_to(root).as_posix()}/blocked.json first.")
         try:
             job = returned(directory)
         except JobFailed as exc:
             if not reviewer:
                 raise
             save(directory / "blocked.json", {"verdict": "fail", "blocking": [f"{exc} See report.json if present."]})
-            raise ValueError(f"{exc} Recorded as a failed review. Start a fresh review.") from None
+            raise ValueError(f"{exc} Recorded as a failed review. Start a fresh review after resolving "
+                             f"{directory.relative_to(root).as_posix()}/blocked.json.") from None
         check_ownership(root, job)
         saved = local(root, (directory / "report.json").relative_to(root).as_posix())
-        blocked = "Open blocking findings or tests without exit code 0. Repair the work and get a fresh review."
+        blocked = (f"Open blocking findings or tests without exit code 0. Resolve "
+                   f"{directory.relative_to(root).as_posix()}/blocked.json and get a fresh review.")
         legacy = reviewer and not installed.ROLE_SKILLS.issubset(job["skills"])
         if (load(directory / "exit.json").get("failed") or (legacy and not legacy_report_passed(saved))
-                or output_failed(saved.read_bytes())):
+                or (saved.is_file() and output_failed(saved.read_bytes()))):
             if not reviewer:
                 raise ValueError("This job saved a failing report and a replacement cannot change that. "
                                  "Resolve its blocking findings and failed tests in a new job.")
@@ -870,27 +970,19 @@ def finish(root: Path, args: argparse.Namespace) -> None:
                 findings = {"verdict": "fail", "blocking": ["Read the findings in report.json."]}
             save(directory / "blocked.json", findings)
             raise ValueError(blocked)
-        report_path = local(root, args.report) if args.report else saved
-        try:
-            report = load(report_path)
-        except ValueError:
-            if not reviewer:
-                raise
-            raise ValueError(f"{report_path.name} is unusable. {unusable_review(job)}") from None
-        if reviewer and (report.get("task"), report.get("job")) != (job["task"], job["job"]):
-            raise ValueError(f"Give the report its own IDs. {unusable_review(job)}")
-        if reviewer and report_failed(report):
-            save(directory / "blocked.json", report)
-            raise ValueError(blocked)
         if legacy:
             raise ValueError(f"Review {job['job']} predates the required skills. Start a fresh review of the same job.")
-        validate_report(job, report)
+        report = read_report(root, job, saved, args.report)
         if reviewer:
+            if report_failed(report):
+                save(directory / "blocked.json", report)
+                raise ValueError(blocked)
             current = snapshot(root, job["owned"])
             if job["content"] != current:
                 save(directory / "stale.json", report)
-                raise ValueError("Stale review, now closed. Start a fresh review. If a test or build writes these "
-                                 f"files, own narrower paths. Changed: {changed_names(job['content'], current)}")
+                raise ValueError(f"Stale review, now closed. Start a fresh review. Use a new job ID with "
+                                 f"--review {job['review']} and the same owned paths after writes stop. "
+                                 f"Changed: {changed_names(job['content'], current)}")
             save(directory / "review.json", report)
             print(f"Review recorded. After all reviews, run {finish_command(job['task'], job['review'])}")
         else:
@@ -923,12 +1015,14 @@ def blueprint_files(root: Path, action: str, extra: list[str] | None = None) -> 
     sync = importlib.import_module("sync-team")
     templates = sync.expected(source)
     if sync.check(source, templates):
-        raise ValueError("Before installing, run python scripts/sync-team.py --check")
+        raise ValueError(f"Before installing, run python scripts/sync-team.py --check in the Blueprint folder. "
+                         f"Restore a matching Blueprint release. {OWNER_STOP}")
     available = {Path(name).parent.name for name in templates if "/skills/" in name}
     skills = available if extra is None else DEFAULT_SKILLS | set(extra)
     unknown = skills - available
     if unknown:
-        raise ValueError(f"Unknown Blueprint skills: {sorted(unknown)}")
+        raise ValueError(f"Unknown Blueprint skills: {sorted(unknown)}. Remove unknown --skill options or choose "
+                         f"from {sorted(available)}.")
     paths = {name: local(source, name) for name in (
         "AGENTS.md", "CLAUDE.md", "memory-limits.json", "scripts/job.py", "scripts/check-installed.py",
         "scripts/check-memory.py", "docs/PROJECT-POLICY.md", "docs/MEMORY-POLICY.md", "docs/team-work/README.md")}
@@ -994,7 +1088,7 @@ def replace_approved(root: Path, name: str, digest: str, content: bytes) -> None
         with handle:
             handle.write(content)
         if hashlib.sha256(local(root, name).read_bytes()).hexdigest() != digest:
-            raise ValueError(f"File changed during update. Merge by hand: {name}")
+            raise ValueError(f"File changed during update. Merge by hand: {name}. {OWNER_STOP}")
         staged.chmod(path.stat().st_mode)
         staged.replace(path)
     finally:
@@ -1047,7 +1141,8 @@ def recover_updates(root: Path, data: dict, sources: dict[str, Path], preview: b
     """Only a planned replacement, including its exact model, can finish an interrupted write."""
     for name, (expected, shipped) in data.pop("pending").items():
         if name not in sources or not name.startswith(("scripts/", ".claude/", ".agents/", ".codex/")):
-            raise ValueError(f"Check the pending update against the original Blueprint: {name}")
+            raise ValueError(f"Check the pending update against the original Blueprint: {name}. "
+                             f"Preserve team-manifest.json and recover with the original release. {OWNER_STOP}")
         path = local(root, name)
         if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == expected:
             data["files"][name] = expected
@@ -1058,7 +1153,8 @@ def recover_updates(root: Path, data: dict, sources: dict[str, Path], preview: b
 def record_merges(root: Path, data: dict, sources: dict[str, Path], names: list[str], preview: bool) -> None:
     for name in dict.fromkeys(names):
         if name not in sources or name not in data["files"]:
-            raise ValueError(f"Choose a managed Blueprint file already listed in the manifest: {name}")
+            raise ValueError(f"Choose a managed Blueprint file already listed in the manifest: {name}. "
+                             "Remove the invalid --record-merge option and retry with --preview.")
         path = local(root, name)
         if not path.is_file():
             raise ValueError(f"Restore the reviewed merge before recording it: {name}")
@@ -1123,7 +1219,8 @@ def update(root: Path, preview: bool, merges: list[str] | None = None) -> None:
         before = hashlib.sha256(checkpoint).hexdigest()
         for index, (name, content) in enumerate(changes.items()):
             if hashlib.sha256(local(root, installed.MANIFEST).read_bytes()).hexdigest() != before:
-                raise ValueError("Manifest changed during update. Check the installed files before retrying.")
+                raise ValueError(f"Manifest changed during update. Check the installed files against "
+                                 f"team-manifest.json before retrying. {OWNER_STOP}")
             try:
                 replace_approved(root, name, approved[name], content)
             except ValueError:
@@ -1172,8 +1269,11 @@ def main() -> int:
         outside_project("python", sys.executable, Path.cwd().resolve())
         action = start if args.action == "start" else finish
         action(Path.cwd().resolve(), args)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+    except ValueError as exc:
         print(f"STOP: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+        print(f"STOP: {exc}. {OWNER_STOP}", file=sys.stderr)
         return 1
     return 0
 

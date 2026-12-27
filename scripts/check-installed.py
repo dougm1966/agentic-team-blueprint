@@ -51,16 +51,16 @@ def local(root: Path, name: str) -> Path:
     for part in rel.parts:
         if (part.endswith((".", " ")) or re.search(r'[<>|?*"\x00-\x1f]', part)
                 or re.fullmatch(r"(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\..*)?", part, re.I)):
-            raise ValueError(f"Invalid project path: {name}")
+            raise ValueError(f"Invalid project path: {name}. Use a valid file name without reserved characters or device names.")
     path = root / rel
     for parent in (path, *path.parents):
         if parent == root:
             break
         if parent.is_symlink() or (os.name == "nt" and parent.exists()
                                    and parent.lstat().st_file_attributes & 0x400):
-            raise LinkedPath(f"Linked path: {name}")
+            raise LinkedPath(f"Linked path: {name}. Choose an ordinary project file or directory instead.")
     if not path.resolve().is_relative_to(root):
-        raise ValueError(f"Path outside project: {name}")
+        raise ValueError(f"Path outside project: {name}. Choose a file inside the project.")
     return path
 
 
@@ -92,10 +92,10 @@ def read_text(path: Path) -> str:
     if environment_file(path.name):
         raise ValueError("Use a project document, never an environment file.")
     if not path.is_file():
-        raise ValueError(f"Missing file: {path}")
+        raise ValueError(f"Missing file: {path}. Restore the approved file before retrying.")
     content = path.read_text(encoding="utf-8")
     if not content.strip():
-        raise ValueError(f"Empty file: {path}")
+        raise ValueError(f"Empty file: {path}. Restore the approved contents before retrying.")
     return content
 
 
@@ -122,7 +122,8 @@ def check_project_rules(root: Path) -> None:
 
 def read_manifest(root: Path, manifest: Path) -> dict:
     if not manifest.exists():
-        raise ValueError(f"Missing {manifest.name}. From the Blueprint folder run python scripts/job.py init --root \"{root}\".")
+        raise ValueError(f"Missing {manifest.name}. From the Blueprint folder run python scripts/job.py init --root \"{root}\". "
+                         "Review skipped files and add their owner-approved SHA-256 hashes to files in team-manifest.json.")
     data = read_json(manifest)
     if (set(data) - {"shipped", "pending"} != {"schema_version", "files"} or type(data["schema_version"]) is not int
             or data["schema_version"] != 1 or not isinstance(data["files"], dict) or not data["files"]):
@@ -159,7 +160,7 @@ def manifest_files(root: Path, manifest: Path) -> dict:
 def check(root, manifest):
     root = root.resolve()
     if not root.is_dir():
-        raise ValueError("Project root is not a directory")
+        raise ValueError("Project root is not a directory. Set --root to an existing project directory.")
     errors = []
     for name, digest in manifest_files(root, manifest).items():
         path = local(root, name)
@@ -175,14 +176,19 @@ def check(root, manifest):
 def role_info(path: Path, tool: str) -> tuple[str, set[str]]:
     text = read_text(path)
     if tool == "codex":
-        data = tomllib.loads(text)
-        body = data["developer_instructions"]
+        try:
+            data = tomllib.loads(text)
+            body = data["developer_instructions"]
+            name, model = data["name"], data["model"]
+            if not isinstance(body, str):
+                raise TypeError
+        except (ValueError, KeyError, TypeError, RecursionError):
+            raise ValueError(f"Restore the approved TOML role with name, model and developer_instructions in {path}") from None
         skills = data.get("skills", [])
         if not isinstance(skills, list):
             raise ValueError(f"Expected a skills list in {path}")
         for line in re.findall(r"^Required skills: (.+)$", body, re.M):
             skills.extend(line.replace(",", " ").split())
-        name, model = data["name"], data["model"]
     else:
         if not text.startswith("---\n") or "\n---\n" not in text[4:]:
             raise ValueError(f"Fix Claude role header: {path}")
@@ -262,7 +268,10 @@ def job_context(root: Path, directory: Path):
     try:
         yield
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise ValueError(f"Check {directory.relative_to(root).as_posix()}: {exc}") from exc
+        name = directory.relative_to(root).as_posix()
+        raise ValueError(f"Check {name}: {exc} Restore the original {name}/job.json from a trusted copy. "
+                         "If unavailable, hard stop. The owner must decide how to recover the records. "
+                         "A replacement task needs a new task ID and must name old findings by hand.") from exc
 
 
 def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
@@ -274,7 +283,9 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
         raise ValueError("Review AGENTS.md and add its approved SHA-256 hash to team-manifest.json.")
     errors = check(root, manifest)
     if errors:
-        raise ValueError("Restore or review the approved copies: " + ", ".join(errors))
+        raise ValueError("Restore or review the approved copies: " + ", ".join(errors) +
+                         ". Restore missing or changed files from the approved backup. "
+                         "Remove environment file entries from team-manifest.json with owner approval.")
     roles = {}
     skills = set(requested)
     for tool, suffix in (("claude", ".md"), ("codex", ".toml")):
@@ -287,18 +298,25 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
             path = local(root, rel)
             if not path.is_file() or rel not in approved:
                 raise ValueError(f"Install and approve the {tool} role: {rel}")
-            model, required = role_info(path, tool)
+            try:
+                model, required = role_info(path, tool)
+            except ValueError as exc:
+                raise ValueError(f"{exc}. Restore the approved role in {rel} and verify its hash in {MANIFEST}.") from None
             missing = ROLE_SKILLS - required
             if missing:
                 raise ValueError(f"Missing required skills in {rel}: {sorted(missing)}. "
                                  f'From the Blueprint folder, run python scripts/job.py update --root "{root}" '
-                                 "--preview. See docs/ADOPTION.md")
+                                 "--preview. With owner approval, apply the update without --preview. "
+                                 "For manual merges add the missing skills to the role and approve its hash "
+                                 "in team-manifest.json. See docs/ADOPTION.md in the Blueprint folder.")
             roles[tool, name] = (path, model, required)
             skills.update(required)
     for tool, name in roles:
         other = "codex" if tool == "claude" else "claude"
         if (other, name) not in roles:
-            raise ValueError(f"Install the matching {other} role for {name}")
+            suffix = ".toml" if other == "codex" else ".md"
+            raise ValueError(f"Install the matching {other} role for {name} in .{other}/agents/{name}{suffix} "
+                             "and add its approved hash to team-manifest.json.")
     records = local(root, TEAM)
     for record in records.glob("*/jobs/*/job.json"):
         with job_context(root, record.parent):
@@ -310,7 +328,8 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
         for folder in (".agents", ".claude"):
             rel = f"{folder}/skills/{identifier(skill)}/SKILL.md"
             if rel not in approved or not local(root, rel).is_file():
-                raise ValueError(f"Install and approve skill {skill}: {rel}")
+                raise ValueError(f"Install and approve skill {skill}: {rel}. Check --skill. For a valid skill "
+                                 "install both .agents and .claude copies and add approved hashes to team-manifest.json.")
             read_text(local(root, rel))
     return roles
 

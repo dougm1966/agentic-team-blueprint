@@ -352,7 +352,7 @@ The launcher saves the reply as `report.json` in the job folder. It removes a si
 {"task":"T1","job":"check","skills":["team-governance","living-documentation","independent-verification"],"tests":[{"command":"python -m unittest","exit":0}],"verdict":"pass","blocking":[]}
 ```
 
-For a formatting or reporting correction, keep the original and save the corrected JSON object in the project. Use a project-relative path. The report must hold the same `task` and `job` IDs as the job, so a report from another job is refused. A correction cannot turn a saved failure into a pass. A failing verdict, an open blocking finding or a failed test needs a new job.
+For a reporting correction, keep the original and save the corrected JSON object in the project. A reviewer must have returned a usable pass with matching IDs, test evidence and any required label. You can add a missing skill name only if the reviewer used it. An empty, prose, mismatched or incomplete review needs a recorded failure and a fresh review. Use a project-relative path. The report must hold the same `task` and `job` IDs as the job, so a report from another job is refused. A correction cannot turn a saved failure into a pass. A failing verdict, an open blocking finding or a failed test needs a new job.
 
 ```shell
 python scripts/job.py finish --task T1 --job check --report docs/team-work/T1/corrected.json
@@ -361,6 +361,19 @@ python scripts/job.py finish --task T1 --job check --report docs/team-work/T1/co
 Use `"tests":[]` with a written `"no_tests"` reason when appropriate. Include `"label":"not cross-model"` for single-app and same-tool security reviews. Every test must exit 0. Preserve findings and evidence. Recorded blockers require a fresh review. Run finish for every review you start, including failed ones. The build cannot complete while a started review has no recorded finish. Finish records a crashed review as failed and closes a stale one. Both need a fresh review. If the launcher itself was killed, make sure the job has stopped. The owner then saves `{"exit":1,"ended":0,"outside":null}` as `exit.json` in that job folder and runs finish. Finish checks the saved scope result and rechecks only owned content for changes. Edits and deletions there require a fresh review. Finish the builder after the reviews pass, then follow the project closing rules.
 
 Fast lane is manual. The active lead skips the separate builder brief, security review and separate reports only for eligible small tasks. One fresh verifier still checks the work and documents. Security work always uses the full process.
+
+## If you are stuck
+
+| Problem | Next step |
+|---|---|
+| Setup or update stopped | Use the named Blueprint command. Review skipped files and approve hashes in `team-manifest.json` before dispatch. |
+| Role, skill or routing error | Check the named file and `docs/team-work/README.md` with the owner. Verify approved hashes after edits. |
+| Start refused | Correct the named option, brief or settings file. Wait for active jobs. Use a new job ID for a changed preview. |
+| Launcher killed or job record damaged | Confirm the job stopped before the owner saves the printed `exit.json`. Restore the original `job.json` from a trusted copy. A new task ID needs old findings named by hand. |
+| Saved review unusable | Keep the original. Save the printed FAIL and run its finish command. Resolve the findings and get a fresh review. Only omitted skill names on a usable pass can be corrected. |
+| Bad `--report` file | Fix the named file and its IDs, or retry the saved report without `--report`. |
+| Review pending, failed or stale | Finish pending reviews, resolve `blocked.json` findings and run and finish the required roles with fresh job IDs against the same build. |
+| Hard stop | Preserve the evidence. The owner decides how to recover before work resumes. |
 
 ## Memory that stays small
 

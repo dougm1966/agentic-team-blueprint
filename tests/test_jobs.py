@@ -318,7 +318,7 @@ class Jobs(unittest.TestCase):
         (directory / "exit.json").unlink()
         waiting = self.start("retry", error="Wait for T1/killed to release overlapping paths")
         unfinished = self.finish("killed", error="wait for it to return")
-        hint = "If it was killed, see docs/GUIDE.md#start-and-finish-a-job"
+        hint = "docs/GUIDE.md in the Blueprint folder"
         self.assertIn(hint, waiting)
         self.assertIn(hint, unfinished)
         guide = (ROOT / "docs/GUIDE.md").read_text(encoding="utf-8")
@@ -441,12 +441,13 @@ class Jobs(unittest.TestCase):
                 match = re.search(r"Save a FAIL report (\{.*\}) as (\S+)\. Run (.+)", message)
                 self.assertIsNotNone(match, message)
                 report, path, retry = match.groups()
-                expected = {"task": task, "job": name, "verdict": "fail", "blocking": ["report unusable"]}
+                folder = f"docs/team-work/{task}/jobs/{name}"
+                expected = {"task": task, "job": name, "verdict": "fail",
+                            "blocking": [f"report unusable; read report.json in {folder}"]}
                 self.assertEqual(json.loads(report), expected)
                 self.assertEqual(retry, f"{command} --report {path}")
                 self.write(path, report)
                 self.invoke(retry.split()[2:], error="blocking findings")
-                folder = f"docs/team-work/{task}/jobs/{name}"
                 self.assertEqual((self.root / folder / "report.json").read_bytes(), output)
                 self.assertEqual(job.load(self.root / folder / "blocked.json"), expected)
                 self.assertIn(f"{folder}/blocked.json", self.start("retry", task=task))
@@ -1042,9 +1043,10 @@ class Jobs(unittest.TestCase):
         self.write("docs/team-work/HANDOFF.md", "Review the build")
         brief = "docs/team-work/T1/CHECK.md"
         self.write(brief, "Check src/item.py. not cross-model")
-        self.output = b"invalid JSON"
+        self.output = json.dumps(self.report | {"task": "T1", "job": "check",
+                                                "skills": ["team-governance", "engineering-quality"]}).encode()
         self.start("check", "verifier", "build", brief=brief)
-        self.finish("check", error="report.json")
+        self.finish("check", error="missing required skills")
         corrected = "docs/team-work/T1/corrected.json"
         self.write(corrected, json.dumps({"task": "T1", "job": "check"} | self.report))
         with patch.object(job, "snapshot", wraps=job.snapshot) as snapshots:
