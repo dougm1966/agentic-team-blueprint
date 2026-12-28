@@ -26,7 +26,7 @@ Have an old project with messy notes? The assistant **looks first**, tells you w
 <a name="start"></a>
 <img src="assets/h-start.svg" alt="Start in 3 steps" width="100%">
 
-**You need:** Git, Python 3.11 or newer, and Claude Code or Codex. Security work and security reviews always run on Claude Code, so Codex alone covers ordinary work only. On Windows, use PowerShell.
+**You need:** Git, Python 3.11 or newer, and Claude Code or Codex. Security work runs on one app you choose. It ships set to Claude Code, because Codex has flagged security reviews. On Windows, use PowerShell.
 
 **1.** 📥 Get a copy, in its own folder:
 

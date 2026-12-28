@@ -1709,6 +1709,25 @@ class Jobs(unittest.TestCase):
         self.assertFalse(self.calls or self.probes)
         self.assertFalse(job.folder(self.root, "T1", "j").exists())
 
+    def test_owner_can_name_another_security_app(self):
+        codex = (self.guide.replace("SECURITY APP: Claude", "SECURITY APP: Codex")
+                 .replace("Reviewer | Claude", "Reviewer | Codex")
+                 .replace("Security builder | Claude | test-model", "Security builder | Codex | test-model"))
+        self.assertIn("SECURITY APP: Codex", codex)
+        self.write("docs/team-work/README.md", codex)
+        message = self.start(tool="claude", security="yes", error="Use Codex for every role")
+        self.assertIn("Claude lead", message)
+        self.assertFalse(self.calls)
+        self.start(security="yes")
+        self.assertEqual(Path(self.calls[0][0][0]).stem, "codex")
+        # A guide written before the setting existed keeps Claude.
+        self.write("docs/team-work/README.md", self.guide.replace("SECURITY APP: Claude\n", ""))
+        self.start("old", security="yes", error="Use Claude for every role")
+        self.write("docs/team-work/README.md", self.guide.replace("SECURITY APP: Claude", "SECURITY APP: Grok"))
+        self.start("bad", error="Set one SECURITY APP")
+        self.write("docs/team-work/README.md", self.guide + "\nSECURITY APP: Codex\n")
+        self.start("twice", error="Set one SECURITY APP")
+
     def test_security_architect_and_manager_on_claude(self):
         guide = self.guide.replace("Verifier | Codex", "Verifier | Claude")
         self.write("docs/team-work/README.md", guide)

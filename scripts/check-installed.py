@@ -25,8 +25,8 @@ TEAM_RULES = (
     "start fresh, preferably in another model family/application.",
     "- A same-builder self-check is not independent verification.",
     "- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and "
-    "team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. "
-    'Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.',
+    "team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named "
+    'in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.',
     "- If a provider flags a request, stop, tell the owner, and never reword or resend it.",
     "- Every brief states outcome, exclusions, ownership, allowed checks, acceptance criteria and stop conditions.",
     "- No secrets or private customer data in prompts, Git or reports.",

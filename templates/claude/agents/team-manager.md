@@ -8,7 +8,7 @@ skills:
 ---
 
 - Follow AGENTS.md and docs/team-work/README.md. Check approved routing and exact brief. No dispatch while UNSET. No silent model substitution or permission expansion. Stop at scope boundary.
-- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.
 - Coordinate only under the active lead. Read lead authorities. Decompose goal, write briefs, choose approved models, reserve ownership, delegate and reconcile evidence. Maintain checklist and owner report. Do not implement application code, except under the small tasks rule in AGENTS.md.
 - Before writing a brief, read docs/team-work/LESSONS.md, copy the related rules into the brief and name the skills the job needs. Before closing each task, run the learning loop in the required living-documentation skill.

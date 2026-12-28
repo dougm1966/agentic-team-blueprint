@@ -3,19 +3,21 @@
 ACTIVE LEAD: UNSET
 ACTIVE ROUTE: UNSET
 SINGLE-APP FALLBACK: ON
+SECURITY APP: Claude
 
 - Only owner changes these.
 - Choose Claude, Codex or approved adapter as lead.
-- Launcher routes are blended or single-app. The Claude-only security rule applies to both.
+- Launcher routes are blended or single-app. The security app rule applies to both.
+- SECURITY APP is the one app that does all security work and every security review. It ships as Claude because Codex has flagged security reviews. The owner may name another supported app (Claude or Codex).
 - UNSET blocks work dispatch.
-- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.
 - Only these lines are the current setting. Handoff notes are history and do not set the lead.
 - To switch, the owner says "Switch lead to Claude" or "Switch lead to Codex". The agent changes that line, replaces HANDOFF.md and reports it.
 
 ## When one application is not available
 
-- With `SINGLE-APP FALLBACK: ON`, the available application builds and checks within the Claude-only security rule. If Claude is unavailable, hold security work.
+- With `SINGLE-APP FALLBACK: ON`, the available application builds and checks within the security app rule. If the security app is unavailable, hold security work.
 - Reviewer and verifier still start fresh sessions. The builder never certifies its own work.
 - The lead writes "not cross-model" in the brief and the report, and does not wait.
 - If the lead application itself is not available, the owner tells the other application to switch the lead.
@@ -32,7 +34,7 @@ SINGLE-APP FALLBACK: ON
 | Security & Privacy Reviewer | UNSET | UNSET | independent reviewer |
 | Verifier | UNSET | UNSET | independent acceptance |
 
-- Set Security builder to the exact model in .claude/agents/team-builder.md. Set both review rows to their approved Claude models for security work. These rules apply even with a Codex lead. The launcher refuses Codex for every role with --security yes. An architect job then needs Claude in the Architect row, and a manager job needs a Claude lead.
+- Set Security builder to the security app and the exact model in that app's team-builder file (.claude/agents/team-builder.md for Claude). Set both review rows to approved models on the security app for security work. These rules apply whichever app leads. The launcher refuses every other app for every role with --security yes. An architect job then needs the security app in the Architect row, and a manager job needs the security app as lead.
 - Choose the other app for blended verification of ordinary work. Use Claude for an ordinary build only when Builder names Claude.
 - Reviewer and verifier start fresh and do not edit application code.
 - If the other application is unavailable, follow the single-app fallback setting. Never fall back silently.

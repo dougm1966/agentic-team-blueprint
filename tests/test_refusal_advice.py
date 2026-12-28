@@ -128,6 +128,7 @@ CASES = {
             ("Set one ACTIVE LEAD", "ACTIVE LEAD:", "LEAD:"),
             ("Set an approved lead", "LEAD: Codex", "LEAD: UNSET"),
             ("FALLBACK to ON or OFF", "FALLBACK: ON", "FALLBACK: maybe"),
+            ("Set one SECURITY APP", "SECURITY APP: Claude", "SECURITY APP: Grok"),
             ("Fix the routing row", "Builder | Codex", "Builder | | Codex"),
             ("exact model", "test-model", "UNSET"),
             ("security reviewer to Claude", "Reviewer | Claude", "Reviewer | Codex"),

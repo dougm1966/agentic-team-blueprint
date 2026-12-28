@@ -15,7 +15,7 @@
 - The architect advises on difficult choices. Ask the architect before building when a task adds a module or service, changes a public interface or the data model, adds outside software, reverses a recorded decision, or has failed review twice.
 - Builder implements bounded authorized changes; independent security/privacy reviewer and verifier start fresh, preferably in another model family/application.
 - A same-builder self-check is not independent verification.
-- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.
 - If required gates cannot be met, stop and report; no silent model substitution or permission bypass. The only exceptions are the labeled single-app fallback in docs/team-work/README.md and the small tasks rule below.
 

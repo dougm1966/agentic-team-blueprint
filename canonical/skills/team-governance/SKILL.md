@@ -5,7 +5,7 @@ description: Reusable team-governance guidance for an authorized task.
 
 - Lead: follow the canonical team guide. Worker: follow your brief and read only the files it names.
 - One lead, bounded ownership, fresh independent review and durable handoff.
-- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.
 - No inferred authorization or automatic next task.
 - Check usage on the approved tool before building. Keep management and review separate from building.

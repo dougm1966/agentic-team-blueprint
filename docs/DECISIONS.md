@@ -36,7 +36,7 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 - The fast lane limits are a judgment and have not been tested in use.
 
 ## Job checks (2026-12-26)
-- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.
 
 - Owner approved a shared launcher, non-overwriting init, paired-role and skill checks, report and independent review gates, and a manual 75% usage cutoff. See [job checks](GUIDE.md#start-and-finish-a-job).
@@ -56,3 +56,7 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 - Owner approved: named triggers for asking the architect, and a brief line for the decisions that apply.
 - Owner approved: Claude jobs are denied reading `.env` and `.env.*` files. `.env.local` is included because it usually holds the real secrets.
 - Owner approved: the checks and tests run on GitHub for every push.
+
+## Security app setting (2026-12-28)
+
+- Owner approved: the app that does security work is a setting, `SECURITY APP` in the team guide, not a fixed rule. It ships as Claude because Codex flagged security reviews. This replaces the Claude-only security rule above. A guide without the line keeps Claude. The Blueprint should not depend on one vendor.

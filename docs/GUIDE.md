@@ -274,7 +274,7 @@ New app formats can be added as adapters in the script. See [docs/SYNCHRONIZATIO
 
 One app leads, plans and hands out work.
 
-- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
+- Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.
 
 - To switch, tell the assistant "Switch lead to Claude" or "Switch lead to Codex".
@@ -310,7 +310,7 @@ Only the owner changes them. The launcher accepts `blended` and `single-app` rou
 
 ### Run a job
 
-From the adopted project root, check [installation](ADOPTION.md), routing and usage. Use a unique job ID per task. Provide at least one `--skill` and one `--own`. Repeat as needed. Preview and start automatically include `team-governance` and `living-documentation` from the role. Finish requires both names and all other job skills in the report. Use relative paths with forward slashes. The lead classifies security once for the task. The example uses a Codex Builder for ordinary work. For a security build use `--role builder --tool claude --security yes`. The Security builder row must match the exact model in `.claude/agents/team-builder.md`. Both review rows must name Claude for security work. With `--security yes` the launcher refuses Codex for all five roles, whatever the route or fallback. A Codex lead can start the Claude builder, reviewer and verifier jobs. An architect job needs Claude in the Architect row. A security manager job needs a Claude lead.
+From the adopted project root, check [installation](ADOPTION.md), routing and usage. Use a unique job ID per task. Provide at least one `--skill` and one `--own`. Repeat as needed. Preview and start automatically include `team-governance` and `living-documentation` from the role. Finish requires both names and all other job skills in the report. Use relative paths with forward slashes. The lead classifies security once for the task. The example uses a Codex Builder for ordinary work. For a security build use `--role builder --tool claude --security yes`. The Security builder row must match the exact model in `.claude/agents/team-builder.md`. Both review rows must name Claude for security work. With `--security yes` the launcher refuses Codex for all five roles, whatever the route or fallback. A Codex lead can start the Claude builder, reviewer and verifier jobs. An architect job needs Claude in the Architect row. A security manager job needs a Claude lead. These rules describe the shipped setting, `SECURITY APP: Claude`. The owner can name Codex in the team guide instead, and the same rules then apply to Codex. Codex as the security app has only been checked with a stand-in for the model, not a real job.
 
 ```shell
 python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" start --task T1 --job build --role builder --tool codex --skill engineering-quality --own src/item.py --brief docs/team-work/T1/BRIEF.md --security no

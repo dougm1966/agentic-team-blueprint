@@ -121,16 +121,35 @@ def security_review(role: str, security: str) -> bool:
     return role == "security-reviewer" or (role == "verifier" and security == "yes")
 
 
+TOOLS = ("claude", "codex")
+
+
+def security_app(guide: str) -> str:
+    """The one app that does security work. A guide without the line keeps the original choice, Claude."""
+    values = re.findall(r"^SECURITY APP: (.+)$", guide, re.M)
+    if not values:
+        return "claude"
+    app = values[0].strip().lower()
+    if len(values) != 1 or app not in TOOLS:
+        raise ValueError("Set one SECURITY APP in the team guide: Claude or Codex.")
+    return app
+
+
 def check_security_tool(job: dict) -> None:
-    if job["tool"] != "claude" and (job["security"] == "yes" or job["role"] == "security-reviewer"):
-        raise ValueError("Use Claude for every role with --security yes, and for every security review. "
-                         "No route or fallback changes this. A Codex lead can start these Claude jobs, "
-                         "but a security manager job needs a Claude lead.")
+    # Records saved before the setting existed have no entry and keep Claude.
+    app = (job.get("route") or {}).get("SECURITY APP", "claude")
+    if job["tool"] != app and (job["security"] == "yes" or job["role"] == "security-reviewer"):
+        name, other = app.capitalize(), next(tool for tool in TOOLS if tool != app).capitalize()
+        raise ValueError(f"Use {name} for every role with --security yes, and for every security review. "
+                         f"No route or fallback changes this. A {other} lead can start these {name} jobs, "
+                         f"but a security manager job needs a {name} lead.")
 
 
 def routing(root: Path, role: str, tool: str, model: str, security: str) -> dict:
     guide = read_text(local(root, GUIDE))
     try:
+        if role is None:
+            return {"SECURITY APP": security_app(guide)}
         return check_route(guide, role, tool, model, security)
     except ValueError as exc:
         raise ValueError(f"{exc} Check {GUIDE} with the owner. After any approved edit, "
@@ -145,6 +164,8 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
             raise ValueError(f"Set one {key} in the team guide.")
         settings[key] = values[0].strip().lower()
     lead, route, fallback = settings.values()
+    secure = settings["SECURITY APP"] = security_app(guide)
+    secure_name = secure.capitalize()
     if lead not in ("codex", "claude") or route not in ("single-app", "blended"):
         raise ValueError("Set an approved lead and single-app or blended route. UNSET blocks dispatch.")
     if fallback not in ("on", "off"):
@@ -161,26 +182,26 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
         raise ValueError("Model not chosen yet: ask the owner. Set the approved tool and exact model for every row, "
                          "including Security builder, in the team guide. For the question to ask, run "
                          f"{launcher_command()} check-installed --root . --manifest team-manifest.json")
-    if rows["security-reviewer"][0] != "claude":
-        raise ValueError("Set the security reviewer to Claude in the team guide.")
-    if rows["security builder"][0] != "claude":
-        raise ValueError("Set Security builder to Claude in the team guide.")
+    if rows["security-reviewer"][0] != secure:
+        raise ValueError(f"Set the security reviewer to {secure_name} in the team guide.")
+    if rows["security builder"][0] != secure:
+        raise ValueError(f"Set Security builder to {secure_name} in the team guide.")
     if security == "yes":
-        if role == "manager" and lead != "claude":
-            raise ValueError("A security manager job needs a Claude lead. Ask the owner to switch the lead first.")
-        for name in ("verifier", *(["architect"] if role == "architect" else [])):
-            if rows[name][0] != "claude":
-                raise ValueError(f"Set the {name} to Claude for --security yes.")
+        if role == "manager" and lead != secure:
+            raise ValueError(f"A security manager job needs a {secure_name} lead. Ask the owner to switch the lead first.")
+        for row in ("verifier", *(["architect"] if role == "architect" else [])):
+            if rows[row][0] != secure:
+                raise ValueError(f"Set the {row} to {secure_name} for --security yes.")
     selected = "security builder" if role == "builder" and security == "yes" else role
     if rows["manager"][0] != lead or rows[selected] != (tool, model):
         raise ValueError(f"Match the approved lead, tool and model for {selected}.")
-    for name, (app, _) in rows.items():
-        if name == "security builder" or security_review(name, security) or (
-                security == "yes" and name == "architect"):
+    for row, (app, _) in rows.items():
+        if row == "security builder" or security_review(row, security) or (
+                security == "yes" and row == "architect"):
             continue
         if route == "single-app" and app != lead:
-            raise ValueError("Use the lead tool for single-app roles except Claude security work.")
-        if route == "blended" and name in REVIEWERS and app == rows["builder"][0]:
+            raise ValueError(f"Use the lead tool for single-app roles except {secure_name} security work.")
+        if route == "blended" and row in REVIEWERS and app == rows["builder"][0]:
             raise ValueError("Use the other tool for blended reviews. Get approval for single-app first.")
     return settings
 
@@ -1275,7 +1296,7 @@ def prepare(root: Path, args: argparse.Namespace, active: dict) -> dict:
     program("git", root)
     roles = installed.team(root, local(root, installed.MANIFEST), args.skill)
     role_path, model, required = roles[args.tool, f"team-{args.role}"]
-    check_security_tool(vars(args))
+    check_security_tool(vars(args) | {"route": routing(root, None, "", "", "")})
     skills = sorted(required | set(args.skill))
     owned = sorted(set(args.own))
     protected = team_files(root)
