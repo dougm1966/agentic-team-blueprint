@@ -23,6 +23,17 @@ Checked offline on 2026-12-26. Claude Code 2.1.354 ran against a local stand-in 
 
 For either platform, check effective nested/user/project instructions, native memory, hooks, connected services, actual model resolution and available tool permissions. No silent model substitution. Record client version and observed results. The manager and builder remain subject to the owner-approved scope and host controls. Model placeholders are deliberately unresolved in distribution templates.
 
+## Which apps are supported
+
+| App | State | What that means |
+|---|---|---|
+| Claude Code | Generated | Roles, skills and launcher support are built and tested with a stand-in for the model |
+| Codex | Generated | The same |
+| Any app that reads project instruction files | Files only | It can follow AGENTS.md in conversation. No roles are generated and the launcher cannot start it |
+| Gemini, Grok, apps that reach models through OpenRouter | Not reviewed | What each app supports has not been checked. Nothing is generated |
+
+An app moves to "Generated" only after its role format and command line are reviewed, an adapter and launcher support are built, and a real installation is tested.
+
 ## Primary references
 
 - Claude custom subagents: https://code.claude.com/docs/en/sub-agents

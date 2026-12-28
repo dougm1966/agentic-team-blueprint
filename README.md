@@ -101,6 +101,7 @@ You are the **owner**. You approve scope, routing and every consequential step.
 | 🔁 **Either app can lead** | Say "Switch lead to Claude" or "Switch lead to Codex" | Written rule |
 | 🧠 **A team that learns** | A six-step learning loop on every task: report a wrong instruction, collect it in a lessons queue, classify it, fix it in the one file that owns the rule, have someone else check the fix, close it. Rule changes wait for your approval. It learns from your project's own work, not from the internet | Written rule |
 | 🗂️ **Memory that stays small** | Size limits on the documents every session reads | Check script |
+| 🔄 **Named loops** | Eleven repeating loops, each with a trigger, an owner, a gate and a stop condition, [listed on one page](docs/LOOPS.md) | Written rule |
 | 🧬 **One source for both apps** | Roles and skills are written once and generated for Claude Code and Codex | Check script |
 | 📦 **Merged and pushed** | Finished work is reported, and a merge is recommended at a good stopping point | Written rule |
 | 🧹 **Repository care** | An optional skill checks branches, commit messages, stray files and releases, and recommends cleanups for you to approve | Written rule |

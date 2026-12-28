@@ -72,6 +72,7 @@ Owner decided. Not built; this guides the design.
 - The same holds for everything the project already has: other agents, skills and automatic commands. Combine the best of theirs with the best of the Blueprint's, so all of it works under Blueprint rules.
 - The owner gets a side-by-side comparison of what they had and what was built, as an HTML page.
 - At the switch, old agents are parked, not deleted, so the switch can be undone.
+- Keep the designed team small. Every project gets the five core roles and the standard skills. A role is added only for lasting work the project really has; a workflow, a skill or a one-off helper covers the rest. Each added role names the project evidence that calls for it.
 
 ## Repository care skill (2026-12-28)
 
