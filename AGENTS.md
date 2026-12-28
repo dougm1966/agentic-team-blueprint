@@ -17,6 +17,7 @@
 - A same-builder self-check is not independent verification.
 - Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.
+- If the same work fails its check three times for the same cause, stop and ask the owner. Report what was tried and why each attempt failed.
 - If required gates cannot be met, stop and report; no silent model substitution or permission bypass. The only exceptions are the labeled single-app fallback in docs/team-work/README.md and the small tasks rule below.
 
 - Use the smallest durable solution; avoid speculative scope, temporary patches represented as complete, needless agents or duplicated policy.

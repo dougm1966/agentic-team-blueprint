@@ -8,7 +8,7 @@ Every loop is described with the same fields: **trigger**, **owner**, **gate** a
 
 | Loop | Trigger | Owner | Gate | Stop condition | Owning file |
 |---|---|---|---|---|---|
-| Full-team task | An authorized task that is not a small task | Manager | A separate, fresh reviewer or verifier passes the work | A required gate cannot be met: stop and report | AGENTS.md |
+| Full-team task | An authorized task that is not a small task | Manager | A separate, fresh reviewer or verifier passes the work | A required gate cannot be met, or the same check fails three times for the same cause: stop and ask the owner | AGENTS.md |
 | Small task (fast lane) | A task that meets every small-task condition | Active lead | One fresh checker passes it | Any condition is unclear or stops being true: stop and hand the work to the team | AGENTS.md, "Small tasks (fast lane)" |
 | Architect advice | A new module or service, a public interface or data model change, outside software, a reversed decision, or two failed reviews | Manager asks, architect advises | The architect is asked before building | None of its own; the task's stop conditions apply | AGENTS.md |
 | Bug fix | A reported bug | Builder | The new test failed before the fix and passes after | None of its own; the task's stop conditions apply | canonical/skills/engineering-quality/SKILL.md, docs/team-work/BRIEF-TEMPLATE.md |
