@@ -60,3 +60,13 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 ## Security app setting (2026-12-28)
 
 - Owner approved: the app that does security work is a setting, `SECURITY APP` in the team guide, not a fixed rule. It ships as Claude because Codex flagged security reviews. This replaces the Claude-only security rule above. A guide without the line keeps Claude. The Blueprint should not depend on one vendor.
+
+## Custom team design direction (2026-12-28)
+
+Owner decided. Not built; this guides the design.
+
+- Look first, switch later, always. The Blueprint builds the new team in its own folder and takes over nothing. The switch happens only when the owner asks for it.
+- The project's existing agents and skills are never edited. Good ones are copied into the Blueprint folder, renamed, and only the copy is changed to follow Blueprint rules.
+- The Blueprint decides what the project needs. The core roles (manager, architect, builder, security reviewer, verifier) are always included, even when the project already has its own.
+- The owner gets a side-by-side comparison of what they had and what was built, as an HTML page.
+- At the switch, old agents are parked, not deleted, so the switch can be undone.
