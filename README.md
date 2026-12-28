@@ -11,7 +11,7 @@
 
 ### Stop vibe coding. Give your AI assistant a team, a process and a second opinion.
 
-[🚀 Start](#start) · [👥 Team](#team) · [✅ What it does today](#today) · [🧱 What is enforced](#enforced) · [🔭 Roadmap](#soon) · [📚 Full guide](docs/GUIDE.md)
+[🚀 Start](#start) · [👥 Team](#team) · [✅ What it does today](#today) · [🧱 What is enforced](#enforced) · [🔭 Roadmap](#soon) · [💡 Credits](#-ideas-this-is-built-on) · [📚 Full guide](docs/GUIDE.md)
 
 </div>
 
@@ -166,6 +166,20 @@ The Blueprint depends on the app, not the model inside it. Support for more apps
 | ↩️ **Adopt with backup and restore** | Move the team into the real project, and undo it if needed |
 | 🧰 **Release and debugging skills** | Proposed, not yet confirmed |
 | 🏷️ **Tagged releases** | Versions you can name, with notes on what changed |
+
+## 💡 Ideas this is built on
+
+The Blueprint started as a different project and was rebuilt around one idea: an AI team's knowledge and rules should live in plain folders and files that a person can read. These are the ideas it draws on. Naming someone here credits their idea. It does not mean they endorse or are involved with this project.
+
+| Idea | From | Where it shows up here |
+|:--|:--|:--|
+| **Folder structure as the architecture** | Jake Van Clief and David McDermott, [*Interpretable Context Methodology: Folder Structure as Agentic Architecture*](https://arxiv.org/abs/2603.16021) (2026) | The foundation. Roles, skills, briefs, handoffs and status are plain files in known folders |
+| **Agents assume, overbuild and wander out of scope** | Andrej Karpathy, [notes on coding with agents](https://x.com/karpathy/status/2015883857489522876) | State assumptions, make the smallest change, stay inside the job's files |
+| **Seven rules for senior engineers coding with AI** | theSeniorDev, [*How Senior Engineers code with AI: 7 Iron Rules*](https://www.youtube.com/watch?v=J9Mto-SW6VA) | Tests as specifications, independent checking, short jobs with handoffs, turning failures into safeguards |
+| **Functional core, imperative shell** | Gary Bernhardt, the talk [*Boundaries*](https://www.destroyallsoftware.com/talks/boundaries) (2012) | Keep decisions in plain functions and input/output at the edges |
+| **The test pyramid** | Described by [Martin Fowler](https://martinfowler.com/bliki/TestPyramid.html), who credits Mike Cohn | Background for the testing rules. The Blueprint picks tests by risk and does not prescribe a mix |
+| **The lethal trifecta** | Simon Willison, [*The lethal trifecta for AI agents*](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/) (2025) | Jobs get limited access, secrets are withheld and outbound commands are blocked |
+| **AGENTS.md** | An [open convention](https://agents.md/), stewarded by the Agentic AI Foundation under the Linux Foundation | The file every Blueprint project's rules live in |
 
 <details>
 <summary>🛠️ <b>Developer view</b></summary>
