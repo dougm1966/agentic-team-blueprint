@@ -12,7 +12,7 @@
 - Do not create worktrees, branches, commits, pushes, deployments, destructive operations, migrations, credential changes, paid calls or live mutations without the applicable explicit authorization.
 
 - The manager decomposes tasks, selects capabilities and models, delegates, reconciles evidence and reports; does not implement application code, except under the small tasks rule below.
-- The architect advises on difficult choices.
+- The architect advises on difficult choices. Ask the architect before building when a task adds a module or service, changes a public interface or the data model, adds outside software, reverses a recorded decision, or has failed review twice.
 - Builder implements bounded authorized changes; independent security/privacy reviewer and verifier start fresh, preferably in another model family/application.
 - A same-builder self-check is not independent verification.
 - Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three must use Claude. Security reviews always use Claude. Label same-tool reviews "not cross-model" in the brief and report.
@@ -21,7 +21,8 @@
 
 - Use the smallest durable solution; avoid speculative scope, temporary patches represented as complete, needless agents or duplicated policy.
 - Every brief states outcome, exclusions, ownership, allowed checks, acceptance criteria and stop conditions.
-- Test relevant positive, negative, regression and recovery behavior; do not weaken tests.
+- Test relevant positive, negative, regression and recovery behavior; do not weaken tests. A failing test means investigate the code, not change the test.
+- For work the small tasks rule excludes, a separate job writes the acceptance tests first. The builder's owned paths then leave those test files out, so a change to them stops the job. Only the owner approves a change to acceptance criteria or those tests.
 - Distinguish REQUIREMENT, PROPOSED, SOURCE VERIFIED, TEST VERIFIED, LIVE VERIFIED, NOT VERIFIED and BLOCKED.
 - Record exact revisions, commands, environment, output and limitations.
 

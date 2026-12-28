@@ -751,7 +751,9 @@ class Jobs(unittest.TestCase):
         for role in ("builder", "verifier", "security-reviewer"):
             command = job.command("claude", role, "test-model", brief)
             self.assertEqual(command[command.index("--setting-sources") + 1], "user,project")
-            end = command.index("--disallowedTools") if role != "security-reviewer" else command.index("--permission-mode")
+            end = command.index("--disallowedTools")
+            for secret in ("Read(./.env)", "Read(./.env.*)", "Read(./**/.env)", "Read(./**/.env.*)"):
+                self.assertIn(secret, command[end:command.index("--permission-mode")])
             allowed = command[command.index("--allowedTools") + 1:end]
             # Scoped rules, never a bare tool name that would reach the whole disk.
             expected = ["Read(./**)"] + (["Edit(./**)"] if role == "builder" else [])

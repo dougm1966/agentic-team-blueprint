@@ -333,7 +333,9 @@ def command(tool: str, role: str, model: str, brief: str = "", *, root: Path | N
                   "npm publish", "pnpm publish", "yarn publish", "npm uninstall", "pnpm remove", "yarn remove",
                   "npm install", "npm i", "npm ci", "pnpm install", "pnpm add", "yarn install", "yarn add",
                   "pip install", "python -m pip install", "curl", "wget", "ssh", "scp", "git fetch", "git pull", "git clone")
-        deny_flags = ["--disallowedTools", *(f"Bash({name}:*)" for name in denied)] if checks else []
+        # Deny rules win over the Read(./**) grant. Environment files usually hold real secrets.
+        secrets = ("Read(./.env)", "Read(./.env.*)", "Read(./**/.env)", "Read(./**/.env.*)")
+        deny_flags = ["--disallowedTools", *secrets, *((f"Bash({name}:*)" for name in denied) if checks else ())]
         return [program("claude", root), "--print", "--setting-sources", "user,project", "--agent", f"team-{role}", "--model", model,
                 "--tools", tools + (",Bash" if checks else ""),
                 "--allowedTools", *files, *checks, *deny_flags,

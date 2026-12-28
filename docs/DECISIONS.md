@@ -48,3 +48,11 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 ## Merging finished work (2026-12-28)
 
 - Owner approved: finished work does not pile up on a branch. At closing the lead reports unmerged and unpushed commits. It recommends a merge and push only at a good stopping point, not after every task, and warns when finished work has waited. The owner decides. See AGENTS.md.
+
+## Testing, architecture and secrets (2026-12-28)
+
+- Owner approved: testing rules in the engineering-quality skill (observable behavior, test kind by risk, no fixed mix or coverage target, mock only outside services, never weaken a test to pass); the verifier reports changed, deleted and skipped tests and compares criteria.
+- Owner approved: for work the small tasks rule excludes, a separate job writes the acceptance tests and the builder cannot own them.
+- Owner approved: named triggers for asking the architect, and a brief line for the decisions that apply.
+- Owner approved: Claude jobs are denied reading `.env` and `.env.*` files. `.env.local` is included because it usually holds the real secrets.
+- Owner approved: the checks and tests run on GitHub for every push.
