@@ -13,7 +13,7 @@ Every loop answers six questions, and the file that owns it states all six:
 5. **Record:** what is written down, and where.
 6. **Stop:** when it stops and asks the owner.
 
-The table shows four of the six for quick reference. Some existing loops do not yet state all six; closing those gaps is a rule change that waits for the owner.
+The table shows four of the six for quick reference.
 
 | Loop | Trigger | Owner | Gate | Stop condition | Owning file |
 |---|---|---|---|---|---|

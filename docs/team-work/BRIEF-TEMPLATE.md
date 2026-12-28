@@ -27,7 +27,7 @@ Exclusions / dependencies / security applicability and design review:
 | Acceptance ID | Observable criterion | Required evidence |
 |---|---|---|
 
-Architecture decisions and boundaries that apply (or `None`) / architect consulted (yes, no and why):
+Architecture decisions and boundaries that apply (or `None`) / architect consulted (yes with a link to the architect's report, or no and why):
 
 Acceptance test files written by a separate job and left out of the builder's owned paths (required for work the small tasks rule excludes; else `None`):
 

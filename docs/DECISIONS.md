@@ -83,6 +83,8 @@ Owner decided. Not built; this guides the design.
 
 - Owner approved: the audit report states the paths the owner allowed it to read and the paths it did not read, and opens with a scorecard: PASS, WATCH, FAIL or NOT READ for each area.
 - Owner approved: every loop answers six questions: trigger, owner, steps, gate, record and stop. Filling gaps in existing loops is a rule change and needs the owner's approval of the wording.
+- Owner approved, to close four gaps: a bug fix stops if its test cannot be made to fail first; the brief links to the architect's report; each provider refusal is recorded in the task's result; the repository-care report goes in the task's result.
+- Noted for later: the launcher could refuse to finish a bug-fix job when the before-fix proof is missing.
 
 ## Repository care skill (2026-12-28)
 

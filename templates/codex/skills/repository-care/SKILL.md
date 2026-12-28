@@ -12,6 +12,7 @@ The lead uses this at closing, beside the closing rule in AGENTS.md. Any role ma
 - Releases: when something meaningful ships, recommend a numbered version with notes.
 - Account level, only when the owner asks: unused forks, repositories without a description, and what is pinned.
 - Say what was not checked, for example when no GitHub access was available.
+- Put the report in the task's result, under its own heading.
 
 Deleting a branch or repository, changing visibility, force-pushing or rewriting history needs the owner's explicit yes each time.
 
