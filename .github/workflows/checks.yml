@@ -11,9 +11,6 @@ jobs:
   checks:
     runs-on: windows-latest
     timeout-minutes: 30
-    env:
-      # A long path: the launcher refuses a short Windows path such as RUNNER~1.
-      ATB_TEST_USER_TEMP: ${{ runner.temp }}
     steps:
       # The tests compare exact bytes, so keep the line endings Git stores.
       - run: git config --global core.autocrlf false
@@ -26,4 +23,7 @@ jobs:
       - name: Project documents stay small
         run: python -B scripts/check-memory.py --root .
       - name: Tests
+        env:
+          # A long path: the launcher refuses a short Windows path such as RUNNER~1.
+          ATB_TEST_USER_TEMP: ${{ runner.temp }}
         run: python -B -m unittest discover -s tests
