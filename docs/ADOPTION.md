@@ -30,7 +30,7 @@ The installer refuses a destination inside the Blueprint or a folder with a team
 
 A fresh project gets 35 files. They include both sets of five roles, five paired skills, nine project documents with a fresh knowledge index, one refusal notice at `scripts/job.py`, AGENTS.md, CLAUDE.md, .gitignore, memory limits and the manifest.
 
-Every role requires `team-governance` and `living-documentation`. Init also installs `engineering-quality`, `security-privacy-review` and `independent-verification` for jobs that need them. Add `--skill NAME` to the init command for either extra skill, `ui-accessibility-review` or `existing-project-audit`. Each adds two files. Review and add their hashes yourself if a manifest already exists.
+Every role requires `team-governance` and `living-documentation`. Init also installs `engineering-quality`, `security-privacy-review` and `independent-verification` for jobs that need them. Add `--skill NAME` to the init command for any extra skill: `ui-accessibility-review`, `existing-project-audit` or `repository-care`. Each adds two files. Review and add their hashes yourself if a manifest already exists.
 
 Keep the Blueprint folder available for the [guide](GUIDE.md), [setup and audit instructions](ONBOARDING.md), [checks](INSTALLED-CHECK.md), [brief](team-work/BRIEF-TEMPLATE.md), [report](team-work/REPORT-TEMPLATE.md) and migration templates. The project keeps its own current records and history.
 

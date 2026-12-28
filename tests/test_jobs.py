@@ -1303,8 +1303,8 @@ class Jobs(unittest.TestCase):
         target.mkdir()
         self.invoke(["init", "--root", str(target), "--skill", "missing"], "missing")
         self.assertFalse(list(target.iterdir()))
-        extra = ["living-documentation", "ui-accessibility-review"]
-        self.invoke(["init", "--root", str(target), "--skill", extra[0], "--skill", extra[1]])
+        extra = ["living-documentation", "ui-accessibility-review", "repository-care"]
+        self.invoke(["init", "--root", str(target), *(part for name in extra for part in ("--skill", name))])
         job.installed.team(target, target / "team-manifest.json", extra)
         self.assertFalse((target / ".agents/skills/existing-project-audit").exists())
 

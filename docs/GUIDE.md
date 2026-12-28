@@ -219,6 +219,7 @@ Init copies the first five skills below. Add others with `init --skill NAME` as 
 | [Living documentation](../canonical/skills/living-documentation/SKILL.md) | Current records, memory upkeep, the learning loop |
 | [UI accessibility review](../canonical/skills/ui-accessibility-review/SKILL.md) | Keyboard use, focus, labels, contrast, screen sizes |
 | [Existing-project audit](../canonical/skills/existing-project-audit/SKILL.md) | Reading an old setup and planning changes |
+| [Repository care](../canonical/skills/repository-care/SKILL.md) | Branches, commit messages, stray files, releases; recommends cleanups for the owner to approve |
 | Release (coming soon) | Planned, not yet confirmed |
 | Debugging (coming soon) | Planned, not yet confirmed |
 
@@ -257,7 +258,7 @@ What the check does:
 
 - Compares every generated file with what the sources would produce. Windows line endings are ignored.
 - Fails on missing, changed or unexpected template files.
-- Requires all seven skills and exactly five roles, and re-reads the generated TOML.
+- Requires all eight skills and exactly five roles, and re-reads the generated TOML.
 
 ```shell
 python -I -S -B scripts/sync-team.py

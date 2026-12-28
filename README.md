@@ -29,7 +29,7 @@ It comes in two layers:
 
 It needs no paid service of its own and no extra packages. The launcher is plain Python.
 
-**Today every project gets the same team:** five roles and seven skills. The team files go into your project's `.claude/` and `.codex/` folders, because that is where those apps look for them. A team designed for your project, kept in one folder, is [planned](#soon) and not built.
+**Today every project gets the same team:** five roles and a set of eight skills, some of them optional. The team files go into your project's `.claude/` and `.codex/` folders, because that is where those apps look for them. A team designed for your project, kept in one folder, is [planned](#soon) and not built.
 
 ## 😩 The problems it is built for
 
@@ -103,6 +103,7 @@ You are the **owner**. You approve scope, routing and every consequential step.
 | 🗂️ **Memory that stays small** | Size limits on the documents every session reads | Check script |
 | 🧬 **One source for both apps** | Roles and skills are written once and generated for Claude Code and Codex | Check script |
 | 📦 **Merged and pushed** | Finished work is reported, and a merge is recommended at a good stopping point | Written rule |
+| 🧹 **Repository care** | An optional skill checks branches, commit messages, stray files and releases, and recommends cleanups for you to approve | Written rule |
 | 🛑 **You stay in charge** | Deploying, deleting, spending, migrations and credentials need your yes | Written rule |
 
 <a name="enforced"></a>
@@ -157,7 +158,6 @@ The Blueprint depends on the app, not the model inside it. Support for more apps
 |:--|:--|
 | 🧠 **A team designed for your project** | Read your code or your product requirements, then propose the roles and skills that project needs. Reuse the agents and skills you already have where they are good |
 | 📁 **One `blueprint-team/` folder** | The team lives in one place, and the files each app needs are generated from it. Your existing files are not touched while you try it |
-| 🧹 **Repository care skill** | Checks branches, commit messages, stray files and releases, and recommends cleanups for you to approve |
 | 🌐 **More apps** | Google Gemini, xAI Grok and apps that reach many models through OpenRouter. First step: find out what each app supports |
 | ▶️ **The launcher runs the checks itself** | Test results come from the launcher, not from the assistant's report |
 | 🚦 **Risk levels** | Work on logins, payments, databases or deploys is recognized and sent to the stronger process without anyone having to remember |
@@ -191,7 +191,7 @@ python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory
 python -m unittest discover -s tests -v
 ```
 
-**Skills:** team governance, engineering quality, security and privacy review, independent verification, living documentation, UI accessibility review, existing-project audit.
+**Skills:** team governance, engineering quality, security and privacy review, independent verification, living documentation, UI accessibility review, existing-project audit, repository care.
 
 Read the [📚 full guide](docs/GUIDE.md) for limits, formats and test evidence.
 

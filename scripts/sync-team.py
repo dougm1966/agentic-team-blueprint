@@ -19,7 +19,7 @@ CLAUDE_TOOLS = {"architect": "Read, Grep, Glob, Skill", "security-reviewer": "Re
                 "verifier": "Read, Grep, Glob, Bash, Skill"}
 # Every role requires these skills. Claude preloads full copies in this order.
 PRELOADED = ("team-governance", "living-documentation")
-REQUIRED_SKILLS = {"engineering-quality", "existing-project-audit", "independent-verification", "living-documentation", "security-privacy-review", "team-governance", "ui-accessibility-review"}
+REQUIRED_SKILLS = {"engineering-quality", "existing-project-audit", "independent-verification", "living-documentation", "repository-care", "security-privacy-review", "team-governance", "ui-accessibility-review"}
 
 def safe_path(root, path):
     for p in [path, *path.parents]:

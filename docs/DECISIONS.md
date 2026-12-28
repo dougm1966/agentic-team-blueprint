@@ -69,5 +69,10 @@ Owner decided. Not built; this guides the design.
 - The project's existing agents and skills are never edited. Good ones are copied into the Blueprint folder, renamed, and only the copy is changed to follow Blueprint rules.
 - The Blueprint decides what the project needs. The core roles (manager, architect, builder, security reviewer, verifier) are always included.
 - Where the project already has its own version of a core role, the new team has one such role, not two: the copy of the project's own, keeping the best of it and adapted to Blueprint rules.
+- The same holds for everything the project already has: other agents, skills and automatic commands. Combine the best of theirs with the best of the Blueprint's, so all of it works under Blueprint rules.
 - The owner gets a side-by-side comparison of what they had and what was built, as an HTML page.
 - At the switch, old agents are parked, not deleted, so the switch can be undone.
+
+## Repository care skill (2026-12-28)
+
+- Owner approved: repository care is a skill, not a sixth role. The lead uses it at closing, beside the merge rule above, and any role may be given it. It is optional: add it with `init --skill repository-care`. It reports and recommends only; deleting a branch or repository, changing visibility, force-pushing or rewriting history needs the owner's explicit yes each time.
