@@ -2,31 +2,51 @@
 
 <img src="assets/banner.svg" alt="Agentic Team Blueprint: a manager, architect, builder, reviewer and verifier wearing name badges" width="100%">
 
+[![Checks](https://github.com/dougm1966/agentic-team-blueprint/actions/workflows/checks.yml/badge.svg)](https://github.com/dougm1966/agentic-team-blueprint/actions/workflows/checks.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ffd84d?style=for-the-badge)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![Claude Code templates](https://img.shields.io/badge/Claude_Code-templates-D97757?style=for-the-badge&logo=claude&logoColor=white)
-![Codex templates](https://img.shields.io/badge/Codex-templates-000000?style=for-the-badge)
+![Claude Code](https://img.shields.io/badge/Claude_Code-supported-D97757?style=for-the-badge&logo=claude&logoColor=white)
+![Codex](https://img.shields.io/badge/Codex-supported-000000?style=for-the-badge)
 ![Status: early](https://img.shields.io/badge/status-early-c8372d?style=for-the-badge)
 
-### Turn an old, confusing AI setup into a team you can understand
+### Stop vibe coding. Give your AI assistant a team, a process and a second opinion.
 
-[🚀 Start](#start) · [👥 Team](#team) · [🔭 Coming soon](#soon) · [📚 Full guide](docs/GUIDE.md)
+[🚀 Start](#start) · [👥 Team](#team) · [✅ What it does today](#today) · [🧱 What is enforced](#enforced) · [🔭 Roadmap](#soon) · [📚 Full guide](docs/GUIDE.md)
 
 </div>
 
 > [!NOTE]
-> 🚧 **Early version.** The written rules and check scripts work. Loading the team inside Claude Code or Codex is **not tested yet**.
+> 🚧 **Early version, honestly labeled.** The rules, the job launcher and its 250+ automated tests work. Running a real job end to end inside Claude Code or Codex has **not been verified yet**. Every claim below says whether it is enforced, written or planned.
 
 ## 👋 What is it?
 
-A kit of written instructions that helps your AI assistant work like a **team**: one plans, one builds, others check, and **you approve** the important steps.
+A kit that makes an AI coding assistant work the way a careful senior engineering team works: **one plans, one builds, others check with fresh eyes, and you approve the important steps.**
 
-Have an old project with messy notes? The assistant **looks first**, tells you what it found, and changes nothing until you say yes.
+It comes in two layers:
+
+- **Written rules** that any assistant can follow: look before changing, stay in scope, prove the work, keep the project's records current.
+- **A job launcher** that enforces the rules that matter most. It starts each helper with limited access, compares the project before and after, and refuses to finish a job that was not independently checked.
+
+It needs no paid service of its own and no extra packages. The launcher is plain Python.
+
+**Today every project gets the same team:** five roles and seven skills. The team files go into your project's `.claude/` and `.codex/` folders, because that is where those apps look for them. A team designed for your project, kept in one folder, is [planned](#soon) and not built.
+
+## 😩 The problems it is built for
+
+| Without it | With it |
+|:--|:--|
+| One assistant writes the code and tells you it works | The builder never approves its own work. A fresh checker does |
+| "I fixed it" with no proof | Every report says what was read, what was tested and what was not checked |
+| A small request turns into a rewrite | Each job owns named files. A change outside them stops the job |
+| A failing test gets quietly loosened | Tests are never weakened to pass. For risky work, the builder cannot touch the acceptance tests |
+| A long chat forgets what was decided | Short jobs with written briefs and handoffs. Status is a picture of now, not a diary |
+| The assistant deploys, deletes or spends without asking | Those steps need your yes |
+| An old project full of stale AI notes | A read-only audit first. Nothing changes until you approve the plan |
 
 <a name="start"></a>
 <img src="assets/h-start.svg" alt="Start in 3 steps" width="100%">
 
-**You need:** Git, Python 3.11 or newer, and Claude Code or Codex. Security work runs on one app you choose. It ships set to Claude Code, because Codex has flagged security reviews. On Windows, use PowerShell.
+**You need:** Git, Python 3.11 or newer, and Claude Code or Codex. On Windows, use PowerShell.
 
 **1.** 📥 Get a copy, in its own folder:
 
@@ -52,30 +72,100 @@ Ask for approval before changing files.
 | | Teammate | Job | Never |
 |:-:|:--|:--|:--|
 | 🧭 | **Manager** | Plans, hands out work, reports to you | Writes app code, except small tasks |
-| 📐 | **Architect** | Advises on hard choices | Changes files |
+| 📐 | **Architect** | Advises on hard choices. Called before a new module, a data model change or a second failed review | Changes files |
 | 🔨 | **Builder** | Makes the approved change | Approves its own work |
 | 🔒 | **Reviewer** | Looks for security and privacy risk | Fixes what it reviews |
 | ✅ | **Verifier** | Checks the result with fresh eyes | Edits the code it checks |
+
+You are the **owner**. You approve scope, routing and every consequential step.
 
 <a name="how"></a>
 <img src="assets/h-how.svg" alt="How it works" width="100%">
 
 <img src="assets/flow.svg" alt="1 Look: it only reads. 2 Tell: what it found. 3 You say yes, or you stop. 4 Change: only that. 5 Check: with fresh eyes." width="100%">
 
-### ✨ What you get today
+<a name="today"></a>
+## ✅ What it does today
 
-- 🔍 **Look before you change:** a read-only audit of an old project
-- 🔁 **Either app can lead:** say "Switch lead to Claude" or "Switch lead to Codex"
-- 🧠 **A team that learns:** wrong instructions get reported and fixed
-- 🗂️ **Memory that stays small:** status is a picture of now, not a diary
-- 🛑 **You stay in charge:** deploying, deleting and spending need your yes
+| Area | What you get | How it holds |
+|:--|:--|:--|
+| 🔍 **Look before you change** | A read-only audit of an existing project and a migration plan you approve | Written rule |
+| 🧭 **Bounded jobs** | Every job has a brief, named files it may change, allowed checks and a stopping point | Launcher |
+| ✋ **One writer at a time** | Two jobs cannot own overlapping files | Launcher |
+| 🕵️ **Independent checking** | A job cannot finish without a separate, passing verifier job. Self-review is refused | Launcher |
+| 🧪 **Honest testing** | Test what users can observe, pick the test by risk, never weaken a test to pass. Bug fixes save proof the bug existed | Written rule |
+| 🛡️ **Protected acceptance tests** | For risky work a separate job writes the tests, and the builder's job stops if it changes them | Launcher, when set up that way |
+| 🔒 **Security work** | A security job needs both a security reviewer and a verifier, on the app you name for security | Launcher |
+| 🤫 **Secrets** | Claude jobs cannot read `.env` files. Variables that look like secrets are removed before a job starts | Launcher |
+| ⚡ **Small tasks fast lane** | The lead makes a small, low-risk change itself. One fresh checker still checks it | Written rule |
+| 🔁 **Either app can lead** | Say "Switch lead to Claude" or "Switch lead to Codex" | Written rule |
+| 🧠 **A team that learns** | Workers report wrong instructions. Rule changes wait for your approval | Written rule |
+| 🗂️ **Memory that stays small** | Size limits on the documents every session reads | Check script |
+| 🧬 **One source for both apps** | Roles and skills are written once and generated for Claude Code and Codex | Check script |
+| 📦 **Merged and pushed** | Finished work is reported, and a merge is recommended at a good stopping point | Written rule |
+| 🛑 **You stay in charge** | Deploying, deleting, spending, migrations and credentials need your yes | Written rule |
 
-These are written instructions, not locks. To really block an action, use your app's own permission settings. Switching leads and the audit of an old project have not been tested on a real project yet.
+<a name="enforced"></a>
+## 🧱 What is enforced, and what is not
+
+**Enforced by the launcher, for jobs it starts:**
+
+- A job cannot start while the lead, the route or a model is unset.
+- Read-only roles get read-only access. Shell commands are limited to the exact checks named in the brief.
+- A change outside a job's own files stops the job until you decide what to do.
+- A review that is missing, failed, out of date or written by the builder does not count.
+- Job records are fingerprinted, so a changed or missing record is noticed.
+- The launcher runs from outside your project and checks its own files before it runs.
+
+**Not enforced:**
+
+- **Written rules are instructions, not locks.** To really block an action, use your app's own permission settings.
+- Test results in a report are what the assistant says it ran. The launcher does not rerun them yet.
+- The launcher is not a security sandbox. Read the [trust model](docs/GUIDE.md#trust-model) before relying on it.
+
+## 🧩 Which apps it works with
+
+| App | Written rules | Team roles | Job launcher |
+|:--|:-:|:-:|:-:|
+| **Claude Code** | ✅ | ✅ | ✅ |
+| **Codex** | ✅ | ✅ | ✅ |
+| Other assistants that read project files | ✅ | Not yet | Not yet |
+
+Security work runs on one app that you name. It ships set to Claude Code, because Codex has flagged security reviews. You can change it.
+
+The Blueprint depends on the app, not the model inside it. Support for more apps is on the roadmap below.
+
+## 🧾 What has been tested
+
+| Item | Evidence |
+|:--|:--|
+| Launcher, checks and updates | 250+ automated tests, run on every push. They use real Git and a stand-in for the model |
+| Generated roles and skills match their source | Checked on every push |
+| A real job inside Claude Code or Codex | **Not verified yet** |
+| Switching the lead between apps | **Not verified yet** |
+| The audit and migration on a real project | **Not verified yet** |
+| Time, token or cost savings | **Not measured** |
 
 <a name="soon"></a>
 <img src="assets/h-soon.svg" alt="Coming soon" width="100%">
 
 <img src="assets/soon.svg" alt="Coming soon, not built yet: a visual report, one blueprint-team folder, a safe test copy, and release and debugging skills." width="100%">
+
+**Nothing in this section is built yet.** It is the plan, and it may change.
+
+| Planned | What it would mean for you |
+|:--|:--|
+| 🧠 **A team designed for your project** | Read your code or your product requirements, then propose the roles and skills that project needs. Reuse the agents and skills you already have where they are good |
+| 📁 **One `blueprint-team/` folder** | The team lives in one place, and the files each app needs are generated from it. Your existing files are not touched while you try it |
+| 🧹 **Repository care skill** | Checks branches, commit messages, stray files and releases, and recommends cleanups for you to approve |
+| 🌐 **More apps** | Google Gemini, xAI Grok and apps that reach many models through OpenRouter. First step: find out what each app supports |
+| ▶️ **The launcher runs the checks itself** | Test results come from the launcher, not from the assistant's report |
+| 🚦 **Risk levels** | Work on logins, payments, databases or deploys is recognized and sent to the stronger process without anyone having to remember |
+| 📊 **Visual report page** | One page showing what your project has, what conflicts and what is missing |
+| 🧪 **Safe test copy** | Try the team on a copy of your project, without your secrets |
+| ↩️ **Adopt with backup and restore** | Move the team into the real project, and undo it if needed |
+| 🧰 **Release and debugging skills** | Proposed, not yet confirmed |
+| 🏷️ **Tagged releases** | Versions you can name, with notes on what changed |
 
 <details>
 <summary>🛠️ <b>Developer view</b></summary>
@@ -89,6 +179,7 @@ These are written instructions, not locks. To really block an action, use your a
 | [`scripts/sync-team.py`](scripts/sync-team.py) | Builds and checks the templates |
 | [`scripts/check-memory.py`](scripts/check-memory.py) | Keeps project documents small |
 | [`scripts/check-installed.py`](scripts/check-installed.py) | Detects changed installed files |
+| [`scripts/job.py`](scripts/job.py) | The job launcher: start, finish and update |
 | [Per-user launcher](docs/ADOPTION.md) | [Preview, run and check jobs](docs/GUIDE.md#start-and-finish-a-job) |
 
 Run these from this folder. The second line installs the launcher for your user account, and the third needs it.
