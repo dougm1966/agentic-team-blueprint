@@ -53,6 +53,8 @@ Do not run existing hooks, install dependencies, invoke unknown skills or agents
 | ADD | Missing required capability |
 | DEFER | Evidence, permission or runtime verification is insufficient |
 
+Open the report with the paths the owner allowed the audit to read and the paths it did not read. Then give one scorecard line per area in the table above: PASS, WATCH, FAIL or NOT READ, with the main reason.
+
 Every item gets an evidence-backed recommendation, rationale, risk, dependencies, proposed paths and verification method. Mark unknowns separately from confirmed defects. Group repetitive inventory entries only when each original path remains traceable.
 
 ## 5. Present migration plan; stop for approval

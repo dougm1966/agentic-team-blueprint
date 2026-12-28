@@ -4,7 +4,16 @@ A loop is work the team repeats the same way each time: something starts it, one
 
 This page is an index. It lists the loops the Blueprint already has and points to the file that owns each rule. It adds no rules. If this page and the owning file differ, the owning file is right.
 
-Every loop is described with the same fields: **trigger**, **owner**, **gate** and **stop condition**. A new loop must fill in all four and name the file that owns it.
+Every loop answers six questions, and the file that owns it states all six:
+
+1. **Trigger:** what starts it.
+2. **Owner:** the one role accountable.
+3. **Steps:** what happens, in order.
+4. **Gate:** what must pass, and who checks it. The checker is not the one who did the work.
+5. **Record:** what is written down, and where.
+6. **Stop:** when it stops and asks the owner.
+
+The table shows four of the six for quick reference. Some existing loops do not yet state all six; closing those gaps is a rule change that waits for the owner.
 
 | Loop | Trigger | Owner | Gate | Stop condition | Owning file |
 |---|---|---|---|---|---|

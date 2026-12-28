@@ -79,6 +79,11 @@ Owner decided. Not built; this guides the design.
 - Owner approved: stop and ask the owner after three failures for the same cause.
 - Owner approved: the audit reads the source of a skill, hook or automatic command before recommending it be kept or copied, and reports briefly what it does and any risk.
 
+## Audit scope and scorecard, and the loop shape (2026-12-28)
+
+- Owner approved: the audit report states the paths the owner allowed it to read and the paths it did not read, and opens with a scorecard: PASS, WATCH, FAIL or NOT READ for each area.
+- Owner approved: every loop answers six questions: trigger, owner, steps, gate, record and stop. Filling gaps in existing loops is a rule change and needs the owner's approval of the wording.
+
 ## Repository care skill (2026-12-28)
 
 - Owner approved: repository care is a skill, not a sixth role. The lead uses it at closing, beside the merge rule above, and any role may be given it. It is optional: add it with `init --skill repository-care`. It reports and recommends only; deleting a branch or repository, changing visibility, force-pushing or rewriting history needs the owner's explicit yes each time.

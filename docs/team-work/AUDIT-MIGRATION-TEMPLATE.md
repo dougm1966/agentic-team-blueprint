@@ -4,6 +4,7 @@
 **Status:** READ-ONLY DISCOVERY / PROPOSED / AUTHORIZED / BLOCKED / VERIFIED  
 **Target root, repository, branch, HEAD, dirty paths and worktrees:**  
 **Owner authorization, exclusions and evidence date:**  
+**Paths the owner allowed the audit to read, and paths it did not read:**  
 
 ## Executive summary
 
@@ -12,6 +13,23 @@
 - Priority problems:
 - Unknown or inaccessible areas:
 - Recommended next action:
+
+## Scorecard
+
+One line per area. PASS: fine as it is. WATCH: works, but something needs a look. FAIL: fix before relying on it. NOT READ: outside the allowed paths or inaccessible.
+
+| Area | Result | Main reason, with the inventory ID |
+|---|---|---|
+| Actual application | | |
+| Agents | | |
+| Skills | | |
+| Instructions | | |
+| Hooks and automation | | |
+| Models and tools | | |
+| Memory | | |
+| Security | | |
+| Documentation | | |
+| Third-party assets | | |
 
 ## Inventory and recommendations
 
