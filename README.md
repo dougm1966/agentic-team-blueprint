@@ -99,7 +99,7 @@ You are the **owner**. You approve scope, routing and every consequential step.
 | 🤫 **Secrets** | Claude jobs cannot read `.env` files. Variables that look like secrets are removed before a job starts | Launcher |
 | ⚡ **Small tasks fast lane** | The lead makes a small, low-risk change itself. One fresh checker still checks it | Written rule |
 | 🔁 **Either app can lead** | Say "Switch lead to Claude" or "Switch lead to Codex" | Written rule |
-| 🧠 **A team that learns** | Workers report wrong instructions. Rule changes wait for your approval | Written rule |
+| 🧠 **A team that learns** | A six-step learning loop on every task: report a wrong instruction, collect it in a lessons queue, classify it, fix it in the one file that owns the rule, have someone else check the fix, close it. Rule changes wait for your approval. It learns from your project's own work, not from the internet | Written rule |
 | 🗂️ **Memory that stays small** | Size limits on the documents every session reads | Check script |
 | 🧬 **One source for both apps** | Roles and skills are written once and generated for Claude Code and Codex | Check script |
 | 📦 **Merged and pushed** | Finished work is reported, and a merge is recommended at a good stopping point | Written rule |
