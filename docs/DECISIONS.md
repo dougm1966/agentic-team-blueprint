@@ -47,4 +47,4 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 
 ## Merging finished work (2026-12-28)
 
-- Owner approved: finished work is merged into the main branch and pushed, not left on a branch. At closing the lead reports unmerged and unpushed commits and asks for the merge and push. See AGENTS.md.
+- Owner approved: finished work does not pile up on a branch. At closing the lead reports unmerged and unpushed commits. It recommends a merge and push only at a good stopping point, not after every task, and warns when finished work has waited. The owner decides. See AGENTS.md.
