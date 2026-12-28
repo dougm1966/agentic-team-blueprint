@@ -1,6 +1,6 @@
 # Framework execution checklist
 
-- [ ] ATB-003 — Claude [independently re-checked](team-work/ATB-004/REVIEW-FOLLOWUPS-2.md) `683fb28` and cleared it to merge. Next, the Claude lead acknowledges the [handoff](team-work/HANDOFF.md) and merges `job-start-and-finish-checks` into `main` locally with the [documented limits](team-work/ATB-004/REVIEW-FINAL.md). Separate follow-ups from the [earlier fixes](team-work/ATB-003/RESULT.md) remain outside this merge task. Count unclear reviewer verdicts as failures, cover more secret variable names, refuse unlisted Codex agents that change access and allow a bug fix to record its earlier failing test.
+- [ ] ATB-003 follow-ups — Count unclear reviewer verdicts as failures, cover more secret variable names, refuse unlisted Codex agents that change access and allow a bug fix to record its earlier failing test. See the [earlier fixes](team-work/ATB-003/RESULT.md).
 - [ ] ATB-004 [N-1](team-work/ATB-004/REVIEW-FOLLOWUPS-2.md) (low, next change) — Extend the `.venv` exception in `scripts/job.py` to `venv`. A job creating `venv/.gitignore` outside its owned paths should return `outside: []`, while `vendor/package/.gitignore` must still stop the job.
 
 - [ ] Review specification.

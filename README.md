@@ -26,6 +26,8 @@ Have an old project with messy notes? The assistant **looks first**, tells you w
 <a name="start"></a>
 <img src="assets/h-start.svg" alt="Start in 3 steps" width="100%">
 
+**You need:** Git, Python 3.11 or newer, and Claude Code or Codex. Security work and security reviews always run on Claude Code, so Codex alone covers ordinary work only. On Windows, use PowerShell.
+
 **1.** 📥 Get a copy, in its own folder:
 
 ```shell
@@ -41,6 +43,8 @@ Initialize the Agentic Team Blueprint for this project.
 Investigate read-only first and follow the onboarding guide.
 Ask for approval before changing files.
 ```
+
+**Then** ✅ approve each setup step as it asks. The assistant looks at your project first, then installs the job launcher once for your user account, copies the team files into the project, and asks which model each role uses. The exact commands are in the [setup steps](docs/ADOPTION.md).
 
 <a name="team"></a>
 <img src="assets/h-team.svg" alt="Your team" width="100%">
@@ -66,6 +70,8 @@ Ask for approval before changing files.
 - 🗂️ **Memory that stays small:** status is a picture of now, not a diary
 - 🛑 **You stay in charge:** deploying, deleting and spending need your yes
 
+These are written instructions, not locks. To really block an action, use your app's own permission settings. Switching leads and the audit of an old project have not been tested on a real project yet.
+
 <a name="soon"></a>
 <img src="assets/h-soon.svg" alt="Coming soon" width="100%">
 
@@ -85,15 +91,16 @@ Ask for approval before changing files.
 | [`scripts/check-installed.py`](scripts/check-installed.py) | Detects changed installed files |
 | [Per-user launcher](docs/ADOPTION.md) | [Preview, run and check jobs](docs/GUIDE.md#start-and-finish-a-job) |
 
+Run these from this folder. The second line installs the launcher for your user account, and the third needs it.
+
 ```shell
 python -I -S -B scripts/sync-team.py
+python -I -S -B scripts/sync-team.py --install-launcher
 python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory
 python -m unittest discover -s tests -v
 ```
 
 **Skills:** team governance, engineering quality, security and privacy review, independent verification, living documentation, UI accessibility review, existing-project audit.
-
-These rules are instructions, not locks. To block an action, use your app's permission settings.
 
 Read the [📚 full guide](docs/GUIDE.md) for limits, formats and test evidence.
 

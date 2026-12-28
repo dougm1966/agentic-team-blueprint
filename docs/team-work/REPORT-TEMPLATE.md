@@ -23,4 +23,6 @@ Findings / required repairs / unverified items / blockers:
 
 Doc/skill fixes found (`None` if none; else file, wrong text, proposed text, evidence, class):
 
+Unmerged or unpushed work (branch and commits, or `None`) and the owner's decision:
+
 Next action and stop:

@@ -41,6 +41,10 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 
 - Owner approved a shared launcher, non-overwriting init, paired-role and skill checks, report and independent review gates, and a manual 75% usage cutoff. See [job checks](GUIDE.md#start-and-finish-a-job).
 - Require the project's team rules before dispatch. Use `user,project` to load Claude project agents and skills. Exclude local settings. Accept only `permissions.deny` and `permissions.ask` string lists in shared settings. Treat environment and Claude settings changes as outside the job's scope, even when Git ignores them.
-- Security review fixes, awaiting recheck: refuse Codex for every role on security work, refuse Codex project settings outside a short list, hash everything in owned paths, require a recorded finish for every started review and IDs in every report, and refuse tools inside the project. Pass the environment on without names that look like secrets, because an exact list was not proven to keep sign-in and project tests working.
+- Security review fixes, re-checked and cleared in ATB-004: refuse Codex for every role on security work, refuse Codex project settings outside a short list, hash everything in owned paths, require a recorded finish for every started review and IDs in every report, and refuse tools inside the project. Pass the environment on without names that look like secrets, because an exact list was not proven to keep sign-in and project tests working.
 - Keep job evidence private. Check website uploads and public files for team material before release.
 - Keep shipped hashes separate from approvals. Replace only approved copies that match the shipped file except for the role model ID. Save planned hashes before replacement so a retry can finish exact writes. The owner records both hashes after a hand merge. Keep project instructions, routing, policy and records under manual control.
+
+## Merging finished work (2026-12-28)
+
+- Owner approved: finished work is merged into the main branch and pushed, not left on a branch. At closing the lead reports unmerged and unpushed commits and asks for the merge and push. See AGENTS.md.
