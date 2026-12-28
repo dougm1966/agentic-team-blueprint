@@ -67,6 +67,7 @@ Owner decided. Not built; this guides the design.
 
 - Look first, switch later, always. The Blueprint builds the new team in its own folder and takes over nothing. The switch happens only when the owner asks for it.
 - The project's existing agents and skills are never edited. Good ones are copied into the Blueprint folder, renamed, and only the copy is changed to follow Blueprint rules.
-- The Blueprint decides what the project needs. The core roles (manager, architect, builder, security reviewer, verifier) are always included, even when the project already has its own.
+- The Blueprint decides what the project needs. The core roles (manager, architect, builder, security reviewer, verifier) are always included.
+- Where the project already has its own version of a core role, the new team has one such role, not two: the copy of the project's own, keeping the best of it and adapted to Blueprint rules.
 - The owner gets a side-by-side comparison of what they had and what was built, as an HTML page.
 - At the switch, old agents are parked, not deleted, so the switch can be undone.
