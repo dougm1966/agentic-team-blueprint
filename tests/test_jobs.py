@@ -88,6 +88,15 @@ class Jobs(unittest.TestCase):
         locate = patch.object(job, "locate", side_effect=lambda name: self.tools.get(name))
         locate.start()
         self.addCleanup(locate.stop)
+        self.check_exits = {}
+        self.checked = []
+        checker = patch.object(job, "run_check", side_effect=self.fake_check)
+        checker.start()
+        self.addCleanup(checker.stop)
+
+    def fake_check(self, root, line, tool):
+        self.checked.append(line)
+        return self.check_exits.get(line, 0)
 
     def write(self, name, content):
         path = self.root / name
@@ -293,6 +302,52 @@ class Jobs(unittest.TestCase):
         self.assertIn("Read,Grep,Glob,Bash", command)
         self.assertIn("Bash(python -m unittest)", command)
         self.assertIn(b"team-verifier.md", options["input"])
+
+    def test_launcher_reruns_approved_checks(self):
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        self.write("brief.md", "not cross-model\nCheck: git status\nCheck: pytest")
+        self.start(tool="claude")
+        self.assertEqual(self.checked, ["git status", "pytest"])
+        record = job.load(job.folder(self.root, "T1", "build") / "exit.json")
+        self.assertEqual(record["checks"], [{"command": "git status", "exit": 0}, {"command": "pytest", "exit": 0}])
+        self.assertFalse(record["failed"])
+        # The report claims a pass. The launcher's own result decides.
+        for name, code in (("fails", 1), ("missing", None)):
+            self.check_exits["pytest"] = code
+            self.start(name, tool="claude")
+            record = job.load(job.folder(self.root, "T1", name) / "exit.json")
+            self.assertEqual(record["checks"][1], {"command": "pytest", "exit": code})
+            self.assertTrue(record["failed"])
+            self.assertFalse((job.folder(self.root, "T1", name) / "complete.json").exists())
+            self.finish(name, error="saved a failing report")
+
+    def test_no_checks_rerun_without_a_grant_or_after_a_failed_job(self):
+        self.write("brief.md", "not cross-model\nCheck: git status")
+        self.start()
+        self.assertEqual(self.checked, [])
+        self.assertEqual(job.load(job.folder(self.root, "T1", "build") / "exit.json")["checks"], [])
+        self.write("docs/team-work/README.md", self.guide.replace("Codex", "Claude"))
+        self.exit = 1
+        self.start("crashed", tool="claude", error="failed with exit code 1")
+        self.assertEqual(self.checked, [])
+
+    def test_run_check_uses_the_resolved_program_and_reports_what_it_cannot_start(self):
+        seen = []
+
+        def run(command, **options):
+            seen.append((command, options))
+            return subprocess.CompletedProcess(command, 3)
+
+        patch.stopall()
+        with patch.object(job, "locate", side_effect=lambda name: self.tools.get(name)), \
+                patch.object(job.subprocess, "run", side_effect=run):
+            self.assertEqual(job.run_check(self.root, "git diff --check", "claude"), 3)
+            self.assertEqual(seen[0][0], [str(Path(self.tools["git"]).absolute()), "diff", "--check"])
+            self.assertEqual(seen[0][1]["cwd"], self.root)
+            self.assertIsNone(job.run_check(self.root, "no-such-program-here test", "claude"))
+            self.tools["git"] = str(self.root / "git")
+            self.assertIsNone(job.run_check(self.root, "git status", "claude"))
+        self.assertEqual(len(seen), 1)
 
     def test_enabled_mcp_and_malformed_output(self):
         self.ignore_overrides = True

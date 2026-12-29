@@ -2,6 +2,10 @@
 
 Versions follow MAJOR.MINOR.PATCH. While the version starts with 0, any release may change how the Blueprint works. Read the notes before updating a project.
 
+## Unreleased
+
+- The launcher reruns a Claude Code job's `Check:` commands itself after the job returns. A check that fails, or that the launcher cannot start, fails the job whatever its report says. Codex jobs are not covered yet. Tested with a stand-in, not on a live job.
+
 ## 0.1.0 (2026-12-28)
 
 First numbered release.

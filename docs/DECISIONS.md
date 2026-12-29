@@ -86,6 +86,11 @@ Owner decided. Not built; this guides the design.
 - Owner approved, to close four gaps: a bug fix stops if its test cannot be made to fail first; the brief links to the architect's report; each provider refusal is recorded in the task's result; the repository-care report goes in the task's result.
 - Noted for later: the launcher could refuse to finish a bug-fix job when the before-fix proof is missing.
 
+## Launcher reruns checks (2026-12-28)
+
+- Owner asked for written rules to become automatic. First step: the launcher reruns a Claude job's approved `Check:` commands and fails the job on a failed or unstartable check.
+- Still to do: the same for Codex jobs, proof that a bug-fix test failed first, and recognizing risky work from the files changed.
+
 ## Repository care skill (2026-12-28)
 
 - Owner approved: repository care is a skill, not a sixth role. The lead uses it at closing, beside the merge rule above, and any role may be given it. It is optional: add it with `init --skill repository-care`. It reports and recommends only; deleting a branch or repository, changing visibility, force-pushing or rewriting history needs the owner's explicit yes each time.

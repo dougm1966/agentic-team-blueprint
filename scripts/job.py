@@ -445,6 +445,37 @@ def grants_checks(job: dict) -> bool:
     return job["tool"] == "claude" and "Bash" in command[command.index("--tools") + 1].split(",")
 
 
+def approved_checks(job: dict) -> list[str]:
+    """The exact commands this job was granted, read from its own saved command."""
+    if not grants_checks(job):
+        return []
+    command = job["command"]
+    granted = command[command.index("--allowedTools") + 1:command.index("--disallowedTools")]
+    return [rule[5:-1] for rule in granted if rule.startswith("Bash(")]
+
+
+def run_check(root: Path, line: str, tool: str) -> int | None:
+    """Run one approved check. None means the launcher could not start it."""
+    words = line.split()
+    # Check lines hold only fixed words and plain paths, so a Windows script wrapper is safe here.
+    found = locate(words[0]) or shutil.which(words[0])
+    try:
+        return subprocess.run([outside_project(words[0], found, root), *words[1:]], cwd=root,
+                              env=job_environment(tool), stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def run_checks(root: Path, job: dict) -> list[dict]:
+    """Rerun the approved checks so the result does not rest on the job's own report."""
+    results = []
+    for line in approved_checks(job):
+        results.append({"command": line, "exit": run_check(root, line, job["tool"])})
+        print(f"Launcher check: {line} -> exit {results[-1]['exit']}", flush=True)
+    return results
+
+
 def ledger(path: Path, digest: str) -> Path | None:
     """Name the note, kept outside the project, that says the launcher wrote these bytes."""
     if not RECORD.search(path.as_posix()):
@@ -1390,10 +1421,13 @@ def launch(root: Path, args: argparse.Namespace, run: ExitStack) -> None:
             records_before["open"][name] = started
             save(index, records_before, replace=True)
             notes = check_notes(root) if mode == "check" else None
-    result = None
+    result = checks = None
     try:
         result = subprocess.run(job["command"], input=job["prompt"].encode("utf-8"),
                                 cwd=root, env=job_environment(job["tool"], report=True), stdout=subprocess.PIPE)
+        if result.returncode == 0:
+            # Before the scope snapshot, so files a check writes count against this job.
+            checks = run_checks(root, job)
     finally:
         # Even a failed launch must record its scope result. Scan application files
         # first so a gate during that scan cannot go unnoticed at return.
@@ -1419,11 +1453,14 @@ def launch(root: Path, args: argparse.Namespace, run: ExitStack) -> None:
                         fenced = re.fullmatch(rb"\s*```json\s+(.*?)\s*```\s*", result.stdout, re.S | re.I)
                         saved = fenced[1] if fenced and code == 0 else result.stdout
                         publish(report, saved, replace=report.relative_to(root).as_posix() in records)
-                        failed = output_failed(saved)
+                        # A check the launcher could not finish or start fails the job.
+                        failed = output_failed(saved) or (code == 0 and (
+                            checks is None or any(check["exit"] != 0 for check in checks)))
                 finally:
                     end = local(root, (directory / "exit.json").relative_to(root).as_posix())
                     save(end, {"exit": code, "ended": time.time_ns(), "outside": outside,
-                               "failed": failed, "security": job["security"], "records": records}, replace=True)
+                               "failed": failed, "security": job["security"], "records": records,
+                               "checks": checks}, replace=True)
                     if outside is not None and "outside notes/expected.json" not in records:
                         state = load(index)
                         del state["open"][name]

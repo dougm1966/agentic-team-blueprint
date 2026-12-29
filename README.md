@@ -122,7 +122,7 @@ You are the **owner**. You approve scope, routing and every consequential step.
 **Not enforced:**
 
 - **Written rules are instructions, not locks.** To really block an action, use your app's own permission settings.
-- Test results in a report are what the assistant says it ran. The launcher does not rerun them yet.
+- For a Claude Code job with `Check:` commands, the launcher reruns those commands itself and fails the job if one fails. For Codex jobs, and for tests not named as `Check:` commands, results are still what the assistant says it ran.
 - The launcher is not a security sandbox. Read the [trust model](docs/GUIDE.md#trust-model) before relying on it.
 
 ## 🧩 Which apps it works with
@@ -162,7 +162,7 @@ The Blueprint depends on the app, not the model inside it. Support for more apps
 | 🧠 **A team designed for your project** | Read your code or your product requirements, then propose the roles and skills that project needs. Reuse the agents and skills you already have where they are good |
 | 📁 **One `blueprint-team/` folder** | The team lives in one place, and the files each app needs are generated from it. Your existing files are not touched while you try it |
 | 🌐 **More apps** | Google Gemini, xAI Grok and apps that reach many models through OpenRouter. First step: find out what each app supports |
-| ▶️ **The launcher runs the checks itself** | Test results come from the launcher, not from the assistant's report |
+| ▶️ **The launcher runs the checks for Codex jobs too** | Today it reruns them for Claude Code jobs only |
 | 🚦 **Risk levels** | Work on logins, payments, databases or deploys is recognized and sent to the stronger process without anyone having to remember |
 | 📊 **Visual report page** | One page showing what your project has, what conflicts and what is missing |
 | 🧪 **Safe test copy** | Try the team on a copy of your project, without your secrets |
