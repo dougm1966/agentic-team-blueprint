@@ -143,7 +143,7 @@ The Blueprint depends on the app, not the model inside it. Support for more apps
 |:--|:--|
 | Launcher, checks and updates | 250+ automated tests, run on every push. They use real Git and a stand-in for the model |
 | Generated roles and skills match their source | Checked on every push |
-| In use on real projects | Installed in four of the author's own projects, each with task records, handoffs and lessons. No independent results yet |
+| In use on real projects | Team files found in ten of the author's own projects, at different stages of setup. Five have the full setup with the launcher; nine have task records. No independent results yet |
 | A real launcher job in Claude Code | One recorded job on a real project. The launcher found a file written outside the job's allowed files and marked the job failed |
 | A real launcher job in Codex | **Not verified yet** |
 | Switching the lead between apps | **Not verified yet** |
