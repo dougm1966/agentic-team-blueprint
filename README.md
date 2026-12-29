@@ -16,7 +16,7 @@
 </div>
 
 > [!NOTE]
-> 🚧 **Early version, honestly labeled.** The rules, the job launcher and its 250+ automated tests work. Running a real job end to end inside Claude Code or Codex has **not been verified yet**. Every claim below says whether it is enforced, written or planned.
+> 🚧 **Early version, honestly labeled (0.1.0).** The rules are in use on the author's own projects. The job launcher has 250+ automated tests and one recorded job on a real project; launcher jobs in Codex have **not been verified yet**. Every claim below says whether it is enforced, written or planned. See the [changelog](CHANGELOG.md).
 
 ## 👋 What is it?
 
@@ -143,9 +143,11 @@ The Blueprint depends on the app, not the model inside it. Support for more apps
 |:--|:--|
 | Launcher, checks and updates | 250+ automated tests, run on every push. They use real Git and a stand-in for the model |
 | Generated roles and skills match their source | Checked on every push |
-| A real job inside Claude Code or Codex | **Not verified yet** |
+| In use on real projects | Installed in four of the author's own projects, each with task records, handoffs and lessons. No independent results yet |
+| A real launcher job in Claude Code | One recorded job on a real project. The launcher found a file written outside the job's allowed files and marked the job failed |
+| A real launcher job in Codex | **Not verified yet** |
 | Switching the lead between apps | **Not verified yet** |
-| The audit and migration on a real project | **Not verified yet** |
+| The audit and migration on a real project | Existing projects were adopted. Whether each followed the full written audit was **not checked** |
 | Time, token or cost savings | **Not measured** |
 
 <a name="soon"></a>
@@ -166,7 +168,6 @@ The Blueprint depends on the app, not the model inside it. Support for more apps
 | 🧪 **Safe test copy** | Try the team on a copy of your project, without your secrets |
 | ↩️ **Adopt with backup and restore** | Move the team into the real project, and undo it if needed |
 | 🧰 **Release and debugging skills** | Proposed, not yet confirmed |
-| 🏷️ **Tagged releases** | Versions you can name, with notes on what changed |
 
 ## 💡 Ideas this is built on
 

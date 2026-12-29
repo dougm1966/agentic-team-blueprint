@@ -1,0 +1,28 @@
+# Changelog
+
+Versions follow MAJOR.MINOR.PATCH. While the version starts with 0, any release may change how the Blueprint works. Read the notes before updating a project.
+
+## 0.1.0 (2026-12-28)
+
+First numbered release.
+
+### What is in it
+
+- Five roles (manager, architect, builder, security reviewer, verifier) and eight skills, written once and generated for Claude Code and Codex.
+- A job launcher that starts each helper with limited access, compares the project before and after, and refuses to finish a job that was not independently checked.
+- A small-tasks fast lane: the lead makes a small, low-risk change and one fresh checker checks it.
+- A six-step learning loop, and a loops page that lists every repeating loop with its trigger, owner, gate and stop condition.
+- Testing rules: test what users can observe, choose tests by risk, never weaken a test to pass. For risky work a separate job writes the acceptance tests.
+- A security app setting. It ships as Claude and can be changed.
+- Claude jobs cannot read `.env` files.
+- A read-only audit of an existing project, with a scorecard and a statement of what it was allowed to read.
+- An optional repository-care skill.
+- Automatic checks on every push.
+
+### Known limits
+
+- Written rules are instructions, not locks.
+- Test results in a report are what the assistant says it ran. The launcher does not rerun them yet.
+- Launcher jobs in Codex have not been verified on a real project.
+- Every project gets the same team. A team designed for the project is planned and not built.
+- Tested on Windows only.
