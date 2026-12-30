@@ -14,3 +14,4 @@
 Historical tasks: see the knowledge index and individual task records. Do not append completed tasks here.
 
 Each item requires authorized scope; do not automatically proceed. This is framework work, not the task queue for adopted projects.
+- [ ] ATB-008: exact setup preview and the setup skill's remaining corrections. Brief written; not started.
