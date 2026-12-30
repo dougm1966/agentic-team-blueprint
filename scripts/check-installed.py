@@ -10,7 +10,9 @@ import re
 import sys
 import tomllib
 
-ROLES = ("manager", "architect", "builder", "security-reviewer", "verifier", "auditor")
+# A project may add the Auditor later. Until it does, the five core roles are a complete team.
+CORE_ROLES = ("manager", "architect", "builder", "security-reviewer", "verifier")
+ROLES = (*CORE_ROLES, "auditor")
 ROLE_SKILLS = {"team-governance", "living-documentation"}
 TEAM = "docs/team-work"
 MANIFEST = "team-manifest.json"
@@ -349,7 +351,7 @@ def job_context(root: Path, directory: Path):
                          "The owner must decide how to recover it.") from exc
 
 
-def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
+def team(root: Path, manifest: Path, requested: list[str] = (), role: str = "") -> dict:
     """Check the approved baseline, paired roles and all declared skills."""
     root = root.resolve()
     approved = manifest_files(root, manifest)
@@ -364,7 +366,7 @@ def team(root: Path, manifest: Path, requested: list[str] = ()) -> dict:
     roles = {}
     skills = set(requested)
     for tool, suffix in (("claude", ".md"), ("codex", ".toml")):
-        names = {f"team-{role}" for role in ROLES}
+        names = {f"team-{name}" for name in (*CORE_ROLES, *([role] if role else []))}
         names.update(Path(rel).stem for rel in approved
                      if Path(rel).parent == Path(f".{tool}/agents") and rel.endswith(suffix))
         check_extra_agents(root, tool, suffix, names)

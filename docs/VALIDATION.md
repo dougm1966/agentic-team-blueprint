@@ -13,7 +13,7 @@ Job execution uses fake CLI responses. The native discovery test runs the instal
 
 ## Memory safeguards
 
-- Run `python -m unittest discover -s tests -v` and `python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory` from the repository root.
+- Run `python -m unittest discover -s tests -v` and `python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory` from the repository root.
 - Verify repeated completions keep status short, preserve task history, remove completed queue entries and maintain a current handoff.
 - Verify oversize files, missing files, completed queue entries and history headings cause failure; verify checks never write files. Test tracked documents with Windows and Unix user paths, redacted paths and web links. Fail without echoing personal data.
 - Check actual agent retrieval and budget estimates; verify no bulk historical loading. The static checker alone cannot prove these behaviors.

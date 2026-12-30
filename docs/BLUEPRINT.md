@@ -27,9 +27,9 @@
 2. If decisions remain open, use staged design prompts; otherwise use a self-contained goal prompt.
 3. Manager writes a brief with exact scope, sources, role, model, ownership, checks, stop criteria and approvals.
 4. Parallel inexpensive discovery; architect resolves hard questions; security design review when applicable.
-5. Preview and run delegated jobs with the [outside launcher](GUIDE.md#trust-model) from the project root. Use the Builder row for ordinary work and the Claude Security builder row for `--security yes`. Both use the team-builder role. The builder implements authorized paths and tests major pieces incrementally.
+5. Hand out each brief directly to a fresh helper. If the project has turned the optional launcher on, preview and run delegated jobs with the [outside launcher](GUIDE.md#trust-model) from the project root instead. Use the Builder row for ordinary work and the Claude Security builder row for `--security yes`. Both use the team-builder role. The builder implements authorized paths and tests major pieces incrementally.
 6. Use fresh Claude sessions for security reviews and security verification. For ordinary blended verification use the other app. Label same-tool reviews "not cross-model".
-7. The launcher compares Git working files at job start and return. The manager reconciles findings and checks reports with the outside launcher’s finish command. Reviews track owned content, including deletions. Repeat stale reviews after edits.
+7. The manager reconciles findings and compares each result and the changed files with its brief. With the launcher on, it compares Git working files at job start and return, and the manager checks reports with its finish command. Reviews track owned content, including deletions. Repeat stale reviews after edits.
 8. Update canonical records, report what passed/failed/unchecked, request separate approval for consequential actions, stop.
 
 Exception: under the small tasks rule in [AGENTS.md](../AGENTS.md), the active lead may make a small, low-risk change itself. One fresh checker still checks it.

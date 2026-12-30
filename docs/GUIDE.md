@@ -130,10 +130,10 @@ Full steps: [docs/ONBOARDING.md](ONBOARDING.md) and [docs/ADOPTION.md](ADOPTION.
    Keep `.agents/skills/` even for a Claude-only project. It holds the full text of each installed skill.
 3. Replace every `MODEL_ID_REQUIRED` with a model your app really supports.
 4. Fill in [docs/PROJECT-POLICY.md](PROJECT-POLICY.md): stack, environments, protected actions and test commands.
-5. Keep routing `UNSET` until approved and verified. Review the hashes in `team-manifest.json` and run the [installed check](INSTALLED-CHECK.md).
+5. Never guess an `UNSET` setting; ask the owner. Review the hashes in `team-manifest.json` and run the [installed check](INSTALLED-CHECK.md).
 6. Verify role loading and real host permissions, then approve one harmless pilot task.
 
-Use [init](ADOPTION.md) to copy missing files, list conflicts and write the initial manifest. For an existing installation, run `python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root PATH --preview` from the project root. Follow the [update instructions](ADOPTION.md#update-an-installed-project) to review replacements and merge project rules by hand.
+Use [init](ADOPTION.md) to copy missing files, list conflicts and write the initial manifest. For an existing installation, run `python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root PATH --preview` from the project root. Follow the [update instructions](ADOPTION.md#update-an-installed-project) to review replacements and merge project rules by hand.
 
 </details>
 
@@ -181,7 +181,8 @@ flowchart TD
 | Architect | Advises on hard design and security choices | Change files or hand out work |
 | Builder | Makes the approved change and tests it | Certify its own work |
 | Security and privacy reviewer | Reviews the design and the real changes for risk | Fix what it reviews |
-| Verifier | Checks the result against what you asked for, starting fresh | Fix the code it checks |
+| Verifier | Checks the result against what you asked for, starting fresh, on a different model from the builder | Fix the code it checks |
+| Auditor | Checks, when you ask or on your schedule, whether the team followed the rules, and reports to you and the lead together | Change files or approve a build |
 
 The most important idea: **the one who builds is not the one who approves.**
 
@@ -198,6 +199,7 @@ Roles are defined once in [canonical/roles.json](../canonical/roles.json), with 
 | builder | not set (inherits) |
 | security-reviewer | `Read, Grep, Glob, Skill` |
 | verifier | `Read, Grep, Glob, Bash, Skill` |
+| auditor | `Read, Grep, Glob, Skill` |
 
 - The launcher gives Claude builders and verifiers Bash only for the [checks named in the brief](#start-and-finish-a-job). Limit the shell with host permissions too.
 - The launcher sets Codex sandbox and approval options. Check the actual host before use.
@@ -301,6 +303,8 @@ Only the owner changes them. The launcher accepts `blended` and `single-app` rou
 </details>
 
 ## Start and finish a job
+
+**This section applies only when a project has turned the optional launcher on** (`LAUNCHER: ON` in its team guide). With the launcher off, the lead hands each helper a written brief, starts it fresh, and a verifier on a different model checks the result against the brief. Setup, updates and the closing checks run through `scripts/setup.py` in the Blueprint folder and need no launcher.
 
 ### Trust model
 
@@ -474,7 +478,7 @@ flowchart LR
 | `docs/team-work/HANDOFF.md` | 100 | 10000 |
 
 ```shell
-python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory
+python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
 ```
 
 It only reads. It fails on a missing, empty or oversized file, a finished checkbox left in the active checklist, or a task-history heading in the status file. It also flags absolute user-folder paths in tracked documents. Check new and staged evidence yourself for names and machine details. Use `<repo>` for local paths. It warns at 80% of a limit. Change limits in [memory-limits.json](../memory-limits.json). Use `--root` to check another project folder.
@@ -533,9 +537,9 @@ You need Python 3.11 or newer. On some systems the command is `python3`. After [
 
 ```shell
 python -I -S -B scripts/sync-team.py
-python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory
+python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
 python -m unittest discover -s tests -v
-python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-installed --help
+python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --help
 ```
 
 No extra packages are needed.

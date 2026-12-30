@@ -647,6 +647,29 @@ class Jobs(unittest.TestCase):
         self.finish("check", error="reported blockers")
         self.finish(error="Open blocking findings")
 
+    def test_five_role_project_without_auditor_still_builds_and_finishes(self):
+        for name in [name for name in self.files if "team-auditor" in name or "blueprint-audit" in name]:
+            (self.root / name).unlink()
+            del self.files[name]
+        self.assertEqual(sum("team-auditor" in name for name in self.files), 0)
+        guide = "\n".join(line for line in self.guide.splitlines() if not line.startswith("| Auditor |")) + "\n"
+        self.assertNotIn("Auditor |", guide)
+        self.approve("docs/team-work/README.md", guide)
+        self.start()
+        self.start("check", "verifier", "build")
+        self.finish("check")
+        self.finish()
+        self.start("audit", "auditor", skill="engineering-quality", error="Install and approve the")
+
+    def test_security_reviewer_may_share_the_builder_model(self):
+        guide = self.guide.replace("Reviewer | Claude | test-model-review", "Reviewer | Claude | test-model")
+        name = ".claude/agents/team-security-reviewer.md"
+        self.approve(name, (self.root / name).read_bytes().replace(b"test-model-review", b"test-model"))
+        self.approve("docs/team-work/README.md", guide)
+        self.start()
+        self.assertIn("Job returned", self.start("sec", "security-reviewer", "build", tool="claude",
+                                                 skill="security-privacy-review"))
+
     def test_stale_before_and_after_review(self):
         self.start()
         self.start("check", "verifier", "build")
@@ -1445,13 +1468,13 @@ class Jobs(unittest.TestCase):
         guide = (ROOT / "docs/ADOPTION.md").read_text(encoding="utf-8").split("## Update an installed project")[1]
         steps = ["Finish every review", "then finish the job it reviewed",
                  "1. Stop all launchers", "move those `docs/team-work/*/jobs` folders", "carry unresolved findings forward",
-                 "2. With owner approval", "scripts/sync-team.py --install-launcher",
-                 'python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\\Projects\\MyProject" --preview\n',
+                 "2. With owner approval", "scripts/sync-team.py --check",
+                 'python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\\Projects\\MyProject" --preview\n',
                  "run the printed `init` command", "add their hashes to `team-manifest.json` and preview again",
                  "3. Review the plan", "4. Apply the reviewed plan",
-                 'python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\\Projects\\MyProject"\n',
-                 'python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-installed --root . --manifest team-manifest.json',
-                 'python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory', "commit"]
+                 'python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\\Projects\\MyProject"\n',
+                 'python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . --manifest team-manifest.json',
+                 'python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory', "commit"]
         for step in steps:
             self.assertIn(step, guide)
             guide = guide.split(step, 1)[1]

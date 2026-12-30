@@ -1,28 +1,40 @@
 # Set up a project
 
 1. Use Python 3.11+ and a separate Blueprint copy. For existing or uncertain projects, complete the [read-only audit](EXISTING-PROJECT-AUDIT.md) and get the owner's approval for the migration first.
-2. Get approval for the per-user installation. Use a clean, reviewed Blueprint commit outside the target project. Close launchers on **all** projects sharing this installation. On Windows use PowerShell only. Replace the two folder paths below. Stop if a check fails or the installer prints a different commit than the owner approved.
+2. Use a clean, reviewed Blueprint commit in its own folder, outside the target project. Nothing is installed on your user account. On Windows use PowerShell. Replace the two folder paths below, and use your Blueprint folder wherever a command says `<Blueprint folder>`. Stop if a check fails.
 
    ```powershell
    Set-Location "C:\Projects\agentic-team-blueprint"
    python -I -S -B scripts/sync-team.py --check
-   python -I -S -B scripts/sync-team.py --install-launcher
    Set-Location "C:\Projects\MyProject"
-   python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" init --root "C:\Projects\MyProject"
+   python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root "C:\Projects\MyProject"
    ```
 
 3. Review skipped files. Init warns if an existing `CLAUDE.md` exceeds the project's line or byte limit. It lists missing default ignore entries for `docs/team-work/.jobs.lock`, `docs/team-work/*/jobs/`, `__pycache__/` and `*.pyc`. Check equivalent patterns and exceptions before merging changes by hand. Job snapshots require a Git working tree.
-4. Fill in `docs/PROJECT-POLICY.md`. Replace `MODEL_ID_REQUIRED` in both agent folders with supported IDs. Set the approved lead, route and role table in `docs/team-work/README.md`. Use the Builder row for ordinary work. Set Security builder to Claude with the exact model from `.claude/agents/team-builder.md`. Security builds also require a fresh Claude security reviewer and a separate Claude verifier. Leave dispatch on hold until the owner approves the exact models.
+4. Fill in `docs/PROJECT-POLICY.md`. Replace `MODEL_ID_REQUIRED` in both agent folders with supported IDs. Set the approved lead, route and role table in `docs/team-work/README.md`. Use the Builder row for ordinary work. Set Security builder to Claude with the exact model from `.claude/agents/team-builder.md`. Security builds also require a fresh Claude security reviewer and a separate Claude verifier. With the launcher on, leave dispatch on hold until the owner approves the exact models. With it off, the model rows may stay UNSET; see the team guide.
 5. Inspect `team-manifest.json`. The [installed check](INSTALLED-CHECK.md) prints any missing team rules for a custom `AGENTS.md`. Keep the project's own instructions and merge those rules with owner approval. For each approved change or merge, including `AGENTS.md`, enter the lowercase SHA-256 hash under `files` using forward slashes.
 
    ```powershell
    Set-Location "C:\Projects\MyProject"
    (Get-FileHash docs/team-work/README.md -Algorithm SHA256).Hash.ToLowerInvariant()
-   python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-installed --root . --manifest team-manifest.json
-   python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory
+   python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . --manifest team-manifest.json
+   python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
    ```
 
-6. Verify native role loading and host permissions before an approved [pilot](GUIDE.md#start-and-finish-a-job).
+6. Verify native role loading and host permissions before an approved pilot task.
+
+That is a complete setup. `LAUNCHER: OFF` in `docs/team-work/README.md` is the default: the lead hands out written briefs, a fresh verifier on a different model checks each result, and the closing checks run through `setup.py`.
+
+## Optional: the job launcher
+
+The launcher starts each helper with limited access, compares the project before and after, and refuses to finish a job without a passing independent check. Turn it on only if you want that. With owner approval, close launchers on **all** projects sharing the installation, install it once for your user account, then set `LAUNCHER: ON` in the team guide and choose the exact model for every routing row:
+
+```powershell
+Set-Location "C:\Projects\agentic-team-blueprint"
+python -I -S -B scripts/sync-team.py --install-launcher
+```
+
+Stop if the installer prints a different commit than the owner approved. Then follow [Start and finish a job](GUIDE.md#start-and-finish-a-job). The launcher also accepts `init`, `update`, `check-installed` and `check-memory`, the same as `setup.py`.
 
 The installer refuses a destination inside the Blueprint or a folder with a team manifest. It verifies the generated templates, copies the launcher, helpers and setup files to `$HOME/.agentic-team/launcher/v1` and writes `hashes.json` last. Every outside command checks the installed hashes. Reinstall from a known-good, idle Blueprint if verification fails. Never approve a changed runtime by editing the hash list. With an absolute `AGENTIC_TEAM_HOME` override, substitute that folder for `$HOME/.agentic-team` throughout. Keep it outside every project. See the [trust model](GUIDE.md#trust-model).
 
@@ -44,14 +56,15 @@ Finish every review for a job, then finish the job it reviewed. Use a trusted ou
 
    Projects from before this release have job records without launcher notes. With owner approval, move those `docs/team-work/*/jobs` folders to a backup outside the project before applying the update, and carry unresolved findings forward. Keep records with matching project notes in place. Never manufacture notes. If required originals were lost, follow the [owner-approved fresh start](GUIDE.md#owner-approved-fresh-start).
 
-2. With owner approval, install from a clean, reviewed, idle Blueprint. On Windows use PowerShell only. Replace the example paths. Stop on any failure. The installer refuses changes reported by Git. Check the printed commit against the approved revision before continuing to the project preview. The Blueprint uses the outside launcher too. Keep its source scripts intact. Only adopted projects use the replacement steps.
+2. With owner approval, work from a clean, reviewed Blueprint folder. On Windows use PowerShell. Replace the example paths. Stop on any failure. A project that uses the optional launcher reinstalls it first, as described under [Optional: the job launcher](#optional-the-job-launcher), and may run the same commands through it.
+
+   **Adding the Auditor to a five-role project.** A five-role project keeps working as it is. To add the Auditor, run `init` again from the project root: it skips every existing file and adds only what is missing. Review the two new agent files and the two `blueprint-audit` skill files, set their model, add their hashes under `files` in `team-manifest.json`, add an Auditor row to the routing table, and add `LAUNCHER: OFF` under `SECURITY APP` in the team guide. Choose a verifier model different from the builder's, and an Auditor model different from the manager's.
 
    ```powershell
    Set-Location "C:\Projects\agentic-team-blueprint"
    python -I -S -B scripts/sync-team.py --check
-   python -I -S -B scripts/sync-team.py --install-launcher
    Set-Location "C:\Projects\MyProject"
-   python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\Projects\MyProject" --preview
+   python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\Projects\MyProject" --preview
    ```
 
    If preview says `living-documentation` is missing, run the printed `init` command with owner approval, review the two new files, add their hashes to `team-manifest.json` and preview again. Compare `.agents/skills/living-documentation/SKILL.md` and `.claude/skills/living-documentation/SKILL.md` with the full canonical skill. Init skips existing files and leaves the manifest unchanged. Review skipped copies too. Put each approved lowercase SHA-256 hash under `files` using the method in setup step 5. The same rule applies to any missing required skill.
@@ -89,7 +102,7 @@ After approval, apply the same plan with the preview flag removed.
 
 ```powershell
 Set-Location "C:\Projects\MyProject"
-python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\Projects\MyProject"
+python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\Projects\MyProject"
 ```
 
 Automatic replacements refresh both hashes. If interrupted, rerun preview and apply from the same Blueprint copy. The manifest keeps the planned hashes in `pending` until the update finishes. Only an exact match, including the selected model, counts as a finished write. Other edits stay in place for review. Keep the manifest under owner control and never edit the pending entries.
@@ -100,8 +113,8 @@ After reviewing a hand merge, the owner can record both the local copy and the B
 
 ```powershell
 Set-Location "C:\Projects\MyProject"
-python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\Projects\MyProject" --record-merge scripts/job.py --preview
-python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" update --root "C:\Projects\MyProject" --record-merge scripts/job.py
+python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\Projects\MyProject" --record-merge scripts/job.py --preview
+python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\Projects\MyProject" --record-merge scripts/job.py
 ```
 
 This approves the named files exactly as they are and records their original Blueprint hashes. It only writes the manifest. Future updates can replace exact copies, including roles with just a model selection. Custom content still needs a hand merge when the Blueprint changes.
@@ -110,8 +123,8 @@ After the update and any approved merges, run both checks in the installed proje
 
 ```powershell
 Set-Location "C:\Projects\MyProject"
-python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-installed --root . --manifest team-manifest.json
-python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory
+python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . --manifest team-manifest.json
+python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
 ```
 
 Once both pass, review the changes and, with owner approval, commit the updated files and manifest together before starting new jobs.

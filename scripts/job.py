@@ -170,13 +170,15 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
         raise ValueError("Set an approved lead and single-app or blended route. UNSET blocks dispatch.")
     if fallback not in ("on", "off"):
         raise ValueError("Set SINGLE-APP FALLBACK to ON or OFF.")
-    required = {*installed.ROLES, "security builder"}
+    required = {*installed.CORE_ROLES, "security builder"}
     rows = {}
     for name, columns in installed.routing_rows(guide):
         if name in rows or len(columns) != 4:
             raise ValueError(f"Fix the routing row for {name}.")
         rows[name] = (columns[1].lower(), columns[2])
-    if set(rows) != required or any(
+    # The Auditor row counts only for an Auditor job, so a five-role project keeps working.
+    rows = {name: row for name, row in rows.items() if name != "auditor" or role == "auditor"}
+    if set(rows) - {"auditor"} != required or role not in {*rows, "builder"} or any(
             app not in ("codex", "claude") or not MODEL_ID.fullmatch(value)
             or value.upper() in ("UNSET", "MODEL_ID_REQUIRED") for app, value in rows.values()):
         raise ValueError("Model not chosen yet: ask the owner. Set the approved tool and exact model for every row, "
@@ -1240,7 +1242,7 @@ def returned(directory: Path) -> dict:
 
 def review_route(job: dict, target: dict) -> None:
     check_security_tool(job)
-    if job["model"].casefold() == target["model"].casefold():
+    if job["role"] == "verifier" and job["model"].casefold() == target["model"].casefold():
         raise ValueError("Use an independent reviewer with a different model from the builder.")
     if job["tool"] != target["tool"]:
         return
@@ -1329,7 +1331,9 @@ def earlier_blockers(root: Path, job: dict) -> set[str]:
 
 def prepare(root: Path, args: argparse.Namespace, active: dict) -> dict:
     program("git", root)
-    roles = installed.team(root, local(root, installed.MANIFEST), args.skill)
+    if args.role == "auditor" and "blueprint-audit" not in args.skill:
+        args.skill = [*args.skill, "blueprint-audit"]
+    roles = installed.team(root, local(root, installed.MANIFEST), args.skill, args.role)
     role_path, model, required = roles[args.tool, f"team-{args.role}"]
     check_security_tool(vars(args) | {"route": routing(root, None, "", "", "")})
     skills = sorted(required | set(args.skill))

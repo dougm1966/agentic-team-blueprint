@@ -4,12 +4,14 @@ ACTIVE LEAD: UNSET
 ACTIVE ROUTE: UNSET
 SINGLE-APP FALLBACK: ON
 SECURITY APP: Claude
+LAUNCHER: OFF
 
 - Only owner changes these.
 - Choose Claude, Codex or approved adapter as lead.
-- Launcher routes are blended or single-app. The security app rule applies to both.
+- Routes are blended or single-app. The security app rule applies to both.
 - SECURITY APP is the one app that does all security work and every security review. It ships as Claude because Codex has flagged security reviews. The owner may name another supported app (Claude or Codex).
-- UNSET blocks work dispatch.
+- LAUNCHER is OFF unless the owner turns it ON. OFF: the lead hands each helper a written brief directly, starts it in a fresh session and checks the result and the changed files against the brief. ON: every delegated job goes through the installed launcher, which limits access and checks the result. Launcher steps in any team document apply only when ON.
+- Never guess an UNSET setting. Ask the owner for the lead once and record it. With the launcher OFF, model rows may stay UNSET: the lead uses the models its app offers, gives the verifier a different model from the builder, and names the app and model each helper used in the result. With the launcher ON, UNSET rows stop its jobs.
 - Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.
 - Only these lines are the current setting. Handoff notes are history and do not set the lead.
@@ -55,8 +57,8 @@ SECURITY APP: Claude
 - Outgoing lead may read only unless newly assigned.
 
 - Task records: docs/team-work/<task-id>/BRIEF.md, RESULT.md, REVIEW.md, VERIFICATION.md, evidence/ as needed.
-- For delegated work, open `docs/GUIDE.md` from the separate Blueprint folder and find “Start and finish a job”. Check usage manually before each helper. At 75% of a tool's window, stop starting helpers on that tool.
-- Record the task's security classification before dispatch. Use one classification across jobs. The launcher accepts single-app and blended routes. Label single-app work and same-tool security reviews "not cross-model".
+- For delegated work with the launcher ON, open `docs/GUIDE.md` from the separate Blueprint folder and find “Start and finish a job”. With it OFF, use the brief template in the Blueprint folder (`docs/team-work/BRIEF-TEMPLATE.md`) and keep the brief, result, review and verification in the task folder. Check usage manually before each helper. At 75% of a tool's window, stop starting helpers on that tool.
+- Record the task's security classification before dispatch. Use one classification across jobs. Label single-app work and same-tool security reviews "not cross-model".
 - Fast lane stays manual. Only the active lead can skip the separate builder brief, security review and separate reports for eligible small tasks. Never use it for security work. Keep the fresh verifier, evidence, documentation and closing checks in AGENTS.md. No launcher flag skips review.
 - Maintain one queue.
 - Lessons in LESSONS.md; major policy/routing changes need approval.
@@ -64,7 +66,7 @@ SECURITY APP: Claude
 
 ## Completion gate
 
-- [ ] Review new, staged and changed documents and evidence for personal names, paths and machine details. Keep logs short, use `<repo>` for the repository folder and run `python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory` before closing.
+- [ ] Review new, staged and changed documents and evidence for personal names, paths and machine details. Keep logs short, use `<repo>` for the repository folder and run the memory check before closing: `python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory` from the project root. If the Blueprint folder is not available, compare the files with `memory-limits.json` by hand and say so in the result.
 
 - [ ] For a website release, inspect the upload list and public files. Exclude .claude, .codex, .agents, docs, scripts/job.py, team-manifest.json, memory-limits.json and all other team files. Stop if any could be uploaded or served.
 
@@ -84,4 +86,4 @@ SECURITY APP: Claude
 
 ## Installed permissions and configuration gate
 
-Before dispatch and when managed files change, open `docs/INSTALLED-CHECK.md` from the separate Blueprint folder. Verify actual host restrictions. Keep the approved manifest under owner control. Stop if an expected boundary cannot be established.
+Before the first job and when managed files change, open `docs/INSTALLED-CHECK.md` from the separate Blueprint folder. Verify actual host restrictions. Keep the approved manifest under owner control. Stop if an expected boundary cannot be established.

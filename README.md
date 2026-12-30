@@ -25,7 +25,7 @@ A kit that makes an AI coding assistant work the way a careful senior engineerin
 It comes in two layers:
 
 - **Written rules** that any assistant can follow: look before changing, stay in scope, prove the work, keep the project's records current.
-- **A job launcher** that enforces the rules that matter most. It starts each helper with limited access, compares the project before and after, and refuses to finish a job that was not independently checked.
+- **An optional job launcher** that enforces the rules that matter most, for people who want stricter checks. It starts each helper with limited access, compares the project before and after, and refuses to finish a job that was not independently checked.
 
 It needs no paid service of its own and no extra packages. The launcher is plain Python.
 
@@ -64,7 +64,7 @@ Investigate read-only first and follow the onboarding guide.
 Ask for approval before changing files.
 ```
 
-**Then** ✅ approve each setup step as it asks. The assistant looks at your project first, then installs the job launcher once for your user account, copies the team files into the project, and asks which model each role uses. The exact commands are in the [setup steps](docs/ADOPTION.md).
+**Then** ✅ approve each setup step as it asks. The assistant looks at your project first, copies the team files into the project, and asks which model each role uses. Nothing else is installed. The job launcher is an optional extra you can [turn on later](docs/ADOPTION.md#optional-the-job-launcher). The exact commands are in the [setup steps](docs/ADOPTION.md).
 
 <a name="team"></a>
 <img src="assets/h-team.svg" alt="Your team" width="100%">
@@ -111,7 +111,7 @@ You are the **owner**. You approve scope, routing and every consequential step.
 <a name="enforced"></a>
 ## 🧱 What is enforced, and what is not
 
-**Enforced by the launcher, for jobs it starts:**
+**Enforced by the launcher, if you turn it on, for jobs it starts:**
 
 - A job cannot start while the lead, the route or a model is unset.
 - Read-only roles get read-only access. Shell commands are limited to the exact checks named in the brief.
@@ -196,19 +196,19 @@ The Blueprint started as a different project and was rebuilt around one idea: an
 | [`scripts/sync-team.py`](scripts/sync-team.py) | Builds and checks the templates |
 | [`scripts/check-memory.py`](scripts/check-memory.py) | Keeps project documents small |
 | [`scripts/check-installed.py`](scripts/check-installed.py) | Detects changed installed files |
-| [`scripts/job.py`](scripts/job.py) | The job launcher: start, finish and update |
+| [`scripts/setup.py`](scripts/setup.py) | Sets up, updates and checks a project from this folder. No launcher needed |
+| [`scripts/job.py`](scripts/job.py) | The optional job launcher: start, finish and update |
 | [Per-user launcher](docs/ADOPTION.md) | [Preview, run and check jobs](docs/GUIDE.md#start-and-finish-a-job) |
 
-Run these from this folder. The second line installs the launcher for your user account, and the third needs it.
+Run these from this folder. None of them needs the launcher. To install the optional launcher, see [setup](docs/ADOPTION.md#optional-the-job-launcher).
 
 ```shell
 python -I -S -B scripts/sync-team.py
-python -I -S -B scripts/sync-team.py --install-launcher
-python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" check-memory
+python -I -S -B scripts/setup.py check-memory
 python -m unittest discover -s tests -v
 ```
 
-**Skills:** team governance, engineering quality, security and privacy review, independent verification, living documentation, UI accessibility review, existing-project audit, repository care.
+**Skills:** team governance, engineering quality, security and privacy review, independent verification, living documentation, blueprint audit, UI accessibility review, existing-project audit, repository care.
 
 Read the [📚 full guide](docs/GUIDE.md) for limits, formats and test evidence.
 
