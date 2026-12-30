@@ -64,7 +64,9 @@ Investigate read-only first and follow the onboarding guide.
 Ask for approval before changing files.
 ```
 
-**Then** ✅ approve each setup step as it asks. The assistant looks at your project first, copies the team files into the project, and asks which model each role uses. Nothing else is installed. The job launcher is an optional extra you can [turn on later](docs/ADOPTION.md#optional-the-job-launcher). The exact commands are in the [setup steps](docs/ADOPTION.md).
+**Then** ✅ approve each setup step as it asks. The assistant looks at your project first, copies the team files into the project, and asks which model each role uses. Nothing else is installed. The job launcher is an optional extra you can [turn on later](docs/ADOPTION.md#optional-the-job-launcher).
+
+**Prefer a skill?** Copy the folder [`skills/blueprint-setup`](skills/blueprint-setup/SKILL.md) into your app's personal skills folder (`~/.claude/skills/` for Claude Code; for Codex, the skills folder its documentation names). Keep this repository as a separate folder too, because the skill runs its setup script. Reopen your app, open your project and say *“Set up the Blueprint in this project.”* The skill is a draft and has not been tried on a real project. The exact commands are in the [setup steps](docs/ADOPTION.md).
 
 <a name="team"></a>
 <img src="assets/h-team.svg" alt="Your team" width="100%">

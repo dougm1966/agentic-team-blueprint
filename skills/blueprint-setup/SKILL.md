@@ -1,87 +1,99 @@
 ---
 name: blueprint-setup
-description: Set up or update the Agentic Team Blueprint in the current project. Use when the owner says "set up the Blueprint in this project", "add the agent team here" or "update the Blueprint team". Looks first, proposes a short list, waits for a yes, then adds the team's roles, skills and rules. Works in Claude Code and Codex.
+description: Set up or update the Agentic Team Blueprint in the current project. Use when the owner says "set up the Blueprint in this project", "add the agent team here" or "update the Blueprint team". Looks at the project first, asks a few questions, shows one list, waits for one yes, then adds a team suited to the project. Works in Claude Code and Codex.
 ---
 
 # Set up the Blueprint in this project
 
-DRAFT. Not yet reviewed or tried on a real project.
+DRAFT. Not yet tried on a real project.
 
-You are setting up a small AI team in the owner's project: six roles, nine skills and written rules. The owner approves every change. Speak plainly and keep lists short.
+You are giving the owner's project a small AI team with written rules. The owner may not be a programmer: ask few questions, use plain words, show one clear list and wait for one yes.
 
 ## Rules that never bend
 
-- Look first, change nothing. Nothing is written, moved or deleted until the owner says yes to the exact list.
-- Never overwrite or delete the project's own agents, skills, instructions or records. Setup skips files that exist.
-- Never install the job launcher or anything else on the user account. The launcher is an optional extra the owner can ask for later.
+- Look first. Write, move or delete nothing until the owner says yes to the exact list.
+- Never overwrite or delete the project's own agents, skills, instructions or records. Never edit a file setup skipped without a separate yes for that merge.
+- Never install the job launcher or other software on the user account. The launcher is an optional extra the owner can ask for later.
 - Never read or print secrets, such as `.env` files or app settings that hold keys.
-- Never guess a setting. Ask the owner.
+- Never guess a setting. Ask.
 
-## 1. Find the two folders
+## 1. Check the tools and find the two folders
 
+- Confirm Git and Python 3.11 or newer run on this computer. If not, stop and say what is missing.
 - The project is the folder the owner has open. Confirm its path.
-- The Blueprint folder is a separate copy of the `agentic-team-blueprint` repository, outside the project. If you cannot find one, ask the owner where it is. If they have none, ask before cloning it into a folder outside the project.
-- Stop if the project folder is inside the Blueprint folder, or the other way round.
+- The Blueprint folder is a separate, complete copy of the `agentic-team-blueprint` repository, outside the project. If there is none, ask before cloning one. It must be a clean Git checkout: `git status --short` there prints nothing. From that folder run `python -I -S -B scripts/sync-team.py --check`. Stop if either check fails.
+- On Windows use PowerShell and start each group of commands with `Set-Location` to the folder they run in.
 
-## 2. Look, without changing anything
+## 2. Look at the project, changing nothing
 
-Record what is there:
-
+- What is it? Read the README, the main source folders, the dependency files and the test setup. For an empty project, ask what it will be.
 - Is it a Git repository? Are there uncommitted changes?
-- `team-manifest.json` at the project root. If present, the Blueprint is already installed: this is an update.
-- Existing `AGENTS.md`, `CLAUDE.md`, `.claude/agents`, `.claude/skills`, `.codex/agents`, `.agents/skills`, and any other team or agent files.
-- Which apps the owner uses here: Claude Code, Codex or both.
+- Is the Blueprint already here? Look at `team-manifest.json` and the team files together (`AGENTS.md`, `docs/team-work/`, `.claude/agents`, `.codex/agents`, `.agents/skills`).
+- Does it have its own agents, skills or instruction files?
 
-## 3. Tell the owner what you found and what you propose
+Then choose one path:
 
-One short list:
+- **Empty or brand new project:** go to step 3.
+- **Blueprint installed and its files agree with the manifest:** this is an update. Go to step 6.
+- **Anything else** (existing code, instructions, agents, skills or team records; a damaged or partial Blueprint; or you are unsure): follow `docs/EXISTING-PROJECT-AUDIT.md` in the Blueprint folder first. Show the owner its report and get a yes for the exact changes before changing anything. Keep what is useful in what they already have. Then continue at step 3 with the approved plan.
 
-- No team yet: the files setup will add, and the existing files it will leave alone.
-- Blueprint already installed: run the update preview (step 5) and show its list. Files marked "Merge by hand" keep the project's own content.
-- A different team already here: say what exists, that setup adds the Blueprint beside it and changes none of it, and that combining the two is a separate job the owner can ask for (the Blueprint's `docs/EXISTING-PROJECT-AUDIT.md`).
+## 3. Ask the owner, in one go
 
-Then ask: "Shall I go ahead with exactly this list?" Wait for a yes.
+1. Which apps do you use here: Claude Code, Codex or both? Which one leads?
+2. Which model should each role use? Offer a recommendation to approve, so they need not know the roles: a strong model for the manager, architect, reviewer and verifier, and a cheaper one for the builder.
+3. What needs your approval in this project, and how are its tests run?
 
-## 4. New setup, after the yes
+Work out the rest yourself and say it in the list:
 
-Run from the project root. Use the real Blueprint path in place of `<Blueprint folder>`.
+- **One app:** route `single-app`. The verifier uses a stronger model than the builder. Security work is done by the app named as `SECURITY APP`, which ships as Claude, so a Codex-only owner must approve naming Codex there, or security work waits.
+- **Both apps:** route `blended`. Put the verifier in the other app from the builder and the Auditor in the other app from the lead. Security work goes to the security app.
+- **Optional skills that fit this project.** Every project gets six roles and six skills. Recommend each of these only where it fits, and say why: `ui-accessibility-review` for a project with screens or pages; `repository-care` for a repository other people will see; `existing-project-audit` for a project that had its own team. The Blueprint does not yet design custom roles. Say so, and list the project's own agents and skills that stay in use.
+
+## 4. Show one list and wait for a yes
+
+Show: files to be added, files that exist and will be skipped, every setting and model you will record, the optional skills and why, `git init` if needed, and the hash entries that will change in `team-manifest.json`. Ask: "Shall I make exactly these changes?" Wait.
+
+## 5. Set up
+
+From the project root, with the real Blueprint path. Add `--skill NAME` once for each approved optional skill.
 
 ```shell
 git init
 python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root .
 ```
 
-Skip `git init` if the project is already a repository. Then:
+Skip `git init` in an existing repository. Then record the approved choices:
 
-1. Ask the owner three things: which app leads (Claude or Codex), whether they use both apps (blended) or one (single-app), and which model each role uses in each app they use.
-2. Record the answers: the lead and route lines at the top of `docs/team-work/README.md`; the model line in each role file under `.claude/agents` or `.codex/agents`; the same models in the guide's table.
-3. Help the owner fill in `docs/PROJECT-POLICY.md`: the stack, the test commands, what needs approval.
-4. For every listed file you changed, put its new hash under `files` in `team-manifest.json`:
+1. At the top of `docs/team-work/README.md`: the lead, the route and, if approved, the security app. In its table: the app and model for each role.
+2. The model line in each role file of the apps in use: `.claude/agents` for Claude, `.codex/agents` for Codex. Leave the other app's files as they are.
+3. `docs/PROJECT-POLICY.md`: the stack, the test commands and what needs approval.
+4. For every listed file you changed, its new hash under `files` in `team-manifest.json`:
 
    ```shell
    python -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" docs/team-work/README.md
    ```
 
-## 5. Update, after the yes
+Go to step 7.
+
+## 6. Update
+
+Follow "Update an installed project" in the Blueprint's `docs/ADOPTION.md` from its first step. In short: confirm no work is in progress, keep a backup the owner can restore (a commit is enough), and note the project's `LAUNCHER` setting so it stays as it is. Run the preview, which writes nothing, and explain what it lists:
 
 ```shell
 python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root . --preview
-python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root .
 ```
 
-Show the preview before the second command. For files marked "Merge by hand", follow "Update an installed project" in the Blueprint's `docs/ADOPTION.md`, with the owner.
+Applying the update writes a lock file in the project and one small guard file under `~/.agentic-team/records/` on the user account. Say so in the list and get a yes before running the same command without `--preview`. Files marked "Merge by hand" keep the project's content; merge them with the owner. If the project uses the launcher and it needs reinstalling, stop and get a separate yes.
 
-## 6. Check, then report
+## 7. Check, then report
 
 ```shell
 python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . --manifest team-manifest.json
 python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
 ```
 
-Both must say PASS. If one fails, show the owner the message and stop.
+Both must say PASS. Read every warning and `OPEN` line: models for an app the owner does not use may stay unset; anything else is unfinished. Ask the owner to confirm their app lists the team roles (in Claude Code, `/agents`).
 
-Report in a few lines: what was added, what was left alone, what the owner still has to decide, and that nothing is committed. Ask before committing the team files. Do not start any task.
+Report in a few lines: what was added, what was left alone, what is unverified or still to decide, and that nothing is committed. Do not call the team ready while a required setting or check is open. Ask before committing. Do not start any task.
 
-## How work runs afterwards
-
-The lead follows the project's `AGENTS.md` and `docs/team-work/README.md`. A whole job, step by step, is in "A job by hand" in the Blueprint's `docs/GUIDE.md`.
+Afterwards the lead follows the project's `AGENTS.md` and `docs/team-work/README.md`. One whole job, step by step, is "A job by hand" in the Blueprint's `docs/GUIDE.md`.
