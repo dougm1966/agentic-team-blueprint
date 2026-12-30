@@ -2,4 +2,4 @@
 
 Received 2026-12-30, Claude lead: the owner's instruction to bring the Auditor and independent checking onto `main` without a mandatory launcher.
 
-[ATB-007](ATB-007/RESULT.md) is committed on `main` locally and not pushed. Five independent reviews are in its folder; a recheck of the answers to the fifth is pending. No transfer is open. N-1 (`venv`) and the ATB-003 follow-ups remain in the [checklist](../EXECUTION-CHECKLIST.md). The [documented limits](../GUIDE.md#trust-model) still apply.
+[ATB-007](ATB-007/RESULT.md) is committed on `main` locally and not pushed. Six independent reviews are in its folder; a recheck of the answers to the sixth is pending. No transfer is open. N-1 (`venv`) and the ATB-003 follow-ups remain in the [checklist](../EXECUTION-CHECKLIST.md). The [documented limits](../GUIDE.md#trust-model) still apply.
