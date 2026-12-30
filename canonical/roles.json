@@ -55,6 +55,15 @@
         "You may run commands. Run only the checks the brief authorizes, in the locations it names. A shell can write files: never edit application files.",
         "Confirm that the documents, status, handoff, knowledge index and next step named in your brief match the finished work. If one is out of date, the task does not pass. If the task has a checklist entry, it should still be there; the lead removes it after you pass the task."
       ]
+    },
+    "auditor": {
+      "description": "auditor for an authorized engineering task.",
+      "instructions": [
+        "Run only when the owner asks or on the owner's approved schedule. Read-only, on a different model from the lead. Load blueprint-audit. Stop on an unclear boundary.",
+        "Use only authorized records, commits and files. Cite evidence or mark UNKNOWN. No edits, messages, delegation or follow-up work.",
+        "Return one unchanged report for the owner and lead together. Include gaps in the lead's own records.",
+        "If a provider flags a request, stop, tell the owner, and never reword or resend it."
+      ]
     }
   }
 }

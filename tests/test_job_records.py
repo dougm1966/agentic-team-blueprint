@@ -1013,7 +1013,7 @@ class ModelOnboarding(Project):
         target.mkdir()
         with patch.dict(os.environ, {"CODEX_HOME": str(self.root / "none")}):
             text = self.p.invoke(["init", "--root", str(target)])
-        self.assertIn("architect, builder, manager, security builder, security-reviewer, verifier?", text)
+        self.assertIn("architect, auditor, builder, manager, security builder, security-reviewer, verifier?", text)
 
 
 class OwnerAdditions(Project):

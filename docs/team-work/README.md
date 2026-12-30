@@ -32,11 +32,13 @@ SECURITY APP: Claude
 | Builder | UNSET | UNSET | economical bounded implementation |
 | Security builder | Claude | UNSET | security work with the existing team-builder role |
 | Security & Privacy Reviewer | UNSET | UNSET | independent reviewer |
-| Verifier | UNSET | UNSET | independent acceptance |
+| Verifier | UNSET | UNSET | independent acceptance on a different model from Builder |
+| Auditor | UNSET | UNSET | evidence check on a different model from Manager |
 
 - Set Security builder to the security app and the exact model in that app's team-builder file (.claude/agents/team-builder.md for Claude). Set both review rows to approved models on the security app for security work. These rules apply whichever app leads. The launcher refuses every other app for every role with --security yes. An architect job then needs the security app in the Architect row, and a manager job needs the security app as lead.
 - Choose the other app for blended verification of ordinary work. Use Claude for an ordinary build only when Builder names Claude.
-- Reviewer and verifier start fresh and do not edit application code.
+- Reviewer and verifier start fresh and do not edit application code. The verifier uses a different model from the builder.
+- The Auditor runs when the owner asks or on the owner's schedule, loads blueprint-audit, and gives one report to owner and lead together. It never edits or approves a build.
 - If the other application is unavailable, follow the single-app fallback setting. Never fall back silently.
 - Same builder never certifies own work.
 - Escalate hard questions to architect.

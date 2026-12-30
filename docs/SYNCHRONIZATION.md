@@ -4,7 +4,7 @@
 |---|---|
 | AGENTS.md | Universal engineering contract |
 | CLAUDE.md | Thin Claude entry point |
-| canonical/roles.json | Five model-independent roles |
+| canonical/roles.json | Six model-independent roles |
 | canonical/skills/ | Shared skill source. Codex gets full copies in .agents/skills. Claude preloads team-governance and living-documentation in full and gets pointers for the rest |
 | templates/claude/ and templates/codex/ | Generated platform adapters |
 | docs/team-work/README.md | Owner-approved routing |
@@ -32,4 +32,4 @@ Before completing a change to team instructions, roles, skills or adapters, revi
 
 Register a new format adapter in scripts/sync-team.py. Map the same roles and skills into the platform's documented schema. Check instruction precedence, supported models, tool permissions and credential handling; add fixtures and native smoke tests. No model or provider is mandatory. Generic conversational adoption remains available without a native adapter. This is not a cross-platform execution engine.
 
-The Blueprint keeps all eight skills. [Init](ADOPTION.md#what-init-copies) copies five by default and adds selected extras in pairs. Regeneration refuses unexpected templates and linked or escaping managed paths during preflight. Use trusted, quiet directories. See [platform compatibility](PLATFORM-COMPATIBILITY.md) for adapter-specific controls.
+The Blueprint keeps all nine skills. [Init](ADOPTION.md#what-init-copies) copies six by default and adds selected extras in pairs. Regeneration refuses unexpected templates and linked or escaping managed paths during preflight. Use trusted, quiet directories. See [platform compatibility](PLATFORM-COMPATIBILITY.md) for adapter-specific controls.

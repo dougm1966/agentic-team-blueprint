@@ -58,12 +58,15 @@ class Jobs(unittest.TestCase):
                 if path.is_file():
                     rel = path.relative_to(base).as_posix()
                     prefix = ".agents" if tool == "codex" and rel.startswith("skills/") else dest
-                    self.approve(f"{prefix}/{rel}", path.read_bytes().replace(b"MODEL_ID_REQUIRED", b"test-model"))
+                    model = b"test-model-review" if path.stem in ("team-verifier", "team-security-reviewer") else b"test-model"
+                    self.approve(f"{prefix}/{rel}", path.read_bytes().replace(b"MODEL_ID_REQUIRED", model))
         self.guide = (ROOT / "docs/team-work/README.md").read_text(encoding="utf-8")
         self.guide = self.guide.replace("ACTIVE LEAD: UNSET", "ACTIVE LEAD: Codex")
         self.guide = self.guide.replace("ACTIVE ROUTE: UNSET", "ACTIVE ROUTE: single-app")
         self.guide = self.guide.replace("| UNSET | UNSET |", "| Codex | test-model |")
+        self.guide = self.guide.replace("Verifier | Codex | test-model", "Verifier | Codex | test-model-review")
         self.guide = self.guide.replace("Reviewer | Codex", "Reviewer | Claude")
+        self.guide = self.guide.replace("Reviewer | Claude | test-model", "Reviewer | Claude | test-model-review")
         self.guide = self.guide.replace("Security builder | Claude | UNSET", "Security builder | Claude | test-model")
         self.write("docs/team-work/README.md", self.guide)
         self.write("brief.md", "Read src/item.py. Do not run commands from the brief. not cross-model")
@@ -1328,12 +1331,12 @@ class Jobs(unittest.TestCase):
         target.mkdir()
         output = self.invoke(["init", "--root", str(target)])
         manifest = target / "team-manifest.json"
-        self.assertEqual(len(job.installed.team(target, manifest)), 10)
+        self.assertEqual(len(job.installed.team(target, manifest)), 12)
         self.assertIn("docs/team-work/.jobs.lock", (target / ".gitignore").read_text())
         self.assertNotIn("ATB-003", (target / "docs/PROJECT-STATUS.md").read_text())
         self.assertFalse((target / "tests").exists())
         files = {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()}
-        self.assertEqual(len(files), 35, sorted(files))
+        self.assertEqual(len(files), 39, sorted(files))
         self.assertEqual({name for name in files if name.startswith("scripts/")}, {"scripts/job.py"})
         self.assertEqual(set(re.findall(r"^Created: (.+)$", output, re.M)), files)
         self.assertEqual({name for name in files if name.startswith("docs/")}, {
@@ -1341,7 +1344,7 @@ class Jobs(unittest.TestCase):
             "docs/KNOWLEDGE-INDEX.md", "docs/MEMORY-POLICY.md", "docs/DECISIONS.md",
             "docs/team-work/README.md", "docs/team-work/LESSONS.md", "docs/team-work/HANDOFF.md"})
         defaults = {"team-governance", "living-documentation", "engineering-quality",
-                    "security-privacy-review", "independent-verification"}
+                    "security-privacy-review", "independent-verification", "blueprint-audit"}
         for folder in (".agents", ".claude"):
             self.assertEqual({p.parent.name for p in (target / folder / "skills").glob("*/SKILL.md")}, defaults)
         index = (target / "docs/KNOWLEDGE-INDEX.md").read_text(encoding="utf-8")
@@ -1492,7 +1495,7 @@ class Jobs(unittest.TestCase):
         self.assertEqual(launcher.read_bytes(), (ROOT / "scripts/project-stub.py").read_bytes())
         for name in names:
             self.assertEqual(job.load(manifest)["shipped"][name], data["files"][name])
-        self.assertEqual(len(job.installed.team(target, manifest)), 10)
+        self.assertEqual(len(job.installed.team(target, manifest)), 12)
         self.assertEqual(memory.check(target), [])
 
     def test_update_preview_merge_and_repeat(self):

@@ -4,6 +4,9 @@ Versions follow MAJOR.MINOR.PATCH. While the version starts with 0, any release 
 
 ## Unreleased
 
+- Added a sixth role, a read-only Auditor, and the `blueprint-audit` skill. It checks whether the team is following the rules and reports to the owner and lead together. Existing projects need the two Auditor files, the skill and an Auditor row in the routing table before the launcher will start jobs.
+- The verifier must use a different model from the builder, and the Auditor a different model from the lead. The launcher refuses a same-model review for jobs it starts.
+- Added a test that fails when a term from a local, ignored list of private names appears in a tracked file. It runs only where that list exists.
 - The launcher reruns a Claude Code job's `Check:` commands itself after the job returns. A check that fails, or that the launcher cannot start, fails the job whatever its report says. Codex jobs are not covered yet. Tested with a stand-in, not on a live job.
 
 ## 0.1.0 (2026-12-28)

@@ -29,7 +29,7 @@ local = installed.local
 read_text = installed.read_text
 identifier = installed.identifier
 REVIEWERS = {"verifier", "security-reviewer"}
-READ_ONLY = REVIEWERS | {"architect"}
+READ_ONLY = REVIEWERS | {"architect", "auditor"}
 LIMITS = ("No push, deploy, install, commit or network. Delete only explicitly approved owned files. "
           "Never commit, even as builder. If a provider flags a request, stop, tell the owner, "
           "and never reword or resend it.")
@@ -37,7 +37,7 @@ FEATURES = ("plugins", "apps", "browser_use", "computer_use", "remote_plugin", "
 # Project settings that only shape the answer. Everything else can add access or run commands.
 CODEX_SETTINGS = {"model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity"}
 LABEL = "not cross-model"
-DEFAULT_SKILLS = installed.ROLE_SKILLS | {"engineering-quality", "security-privacy-review", "independent-verification"}
+DEFAULT_SKILLS = installed.ROLE_SKILLS | {"blueprint-audit", "engineering-quality", "security-privacy-review", "independent-verification"}
 DEPENDENCIES = {".venv", "venv", "node_modules", "vendor"}
 # Python tools rewrite these during a review. Tracked copies are still compared.
 CACHE_FILE = re.compile(r"/(?:__pycache__/[^/]+\.pyc|\.(?:pytest|mypy|ruff)_cache/.+)$")
@@ -203,6 +203,8 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
             raise ValueError(f"Use the lead tool for single-app roles except {secure_name} security work.")
         if route == "blended" and row in REVIEWERS and app == rows["builder"][0]:
             raise ValueError("Use the other tool for blended reviews. Get approval for single-app first.")
+    if role == "auditor" and model.casefold() == rows["manager"][1].casefold():
+        raise ValueError("Use a different model from the lead for the Auditor.")
     return settings
 
 
@@ -1238,6 +1240,8 @@ def returned(directory: Path) -> dict:
 
 def review_route(job: dict, target: dict) -> None:
     check_security_tool(job)
+    if job["model"].casefold() == target["model"].casefold():
+        raise ValueError("Use an independent reviewer with a different model from the builder.")
     if job["tool"] != target["tool"]:
         return
     if job["route"]["ACTIVE ROUTE"] != "single-app" and not security_review(job["role"], job["security"]):

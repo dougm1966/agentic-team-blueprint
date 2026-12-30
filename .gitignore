@@ -3,6 +3,7 @@
 !.env.example
 /secrets/
 /private/
+/docs/private/
 /scratch/
 *.log
 __pycache__/

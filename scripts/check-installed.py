@@ -10,7 +10,7 @@ import re
 import sys
 import tomllib
 
-ROLES = ("manager", "architect", "builder", "security-reviewer", "verifier")
+ROLES = ("manager", "architect", "builder", "security-reviewer", "verifier", "auditor")
 ROLE_SKILLS = {"team-governance", "living-documentation"}
 TEAM = "docs/team-work"
 MANIFEST = "team-manifest.json"

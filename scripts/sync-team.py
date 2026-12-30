@@ -13,13 +13,13 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLES = {"manager", "architect", "builder", "security-reviewer", "verifier"}
+ROLES = {"manager", "architect", "builder", "security-reviewer", "verifier", "auditor"}
 # Restricted Claude tool lists; unlisted roles inherit all tools. Skill lets a role load skills per job.
-CLAUDE_TOOLS = {"architect": "Read, Grep, Glob, Skill", "security-reviewer": "Read, Grep, Glob, Skill",
+CLAUDE_TOOLS = {"auditor": "Read, Grep, Glob, Skill", "architect": "Read, Grep, Glob, Skill", "security-reviewer": "Read, Grep, Glob, Skill",
                 "verifier": "Read, Grep, Glob, Bash, Skill"}
 # Every role requires these skills. Claude preloads full copies in this order.
 PRELOADED = ("team-governance", "living-documentation")
-REQUIRED_SKILLS = {"engineering-quality", "existing-project-audit", "independent-verification", "living-documentation", "repository-care", "security-privacy-review", "team-governance", "ui-accessibility-review"}
+REQUIRED_SKILLS = {"blueprint-audit", "engineering-quality", "existing-project-audit", "independent-verification", "living-documentation", "repository-care", "security-privacy-review", "team-governance", "ui-accessibility-review"}
 
 def safe_path(root, path):
     for p in [path, *path.parents]:
@@ -52,6 +52,8 @@ def codex(role, item):
     body = f"Required skills: {', '.join(PRELOADED)}\n" + "\n".join(item["instructions"])
     values = {"name": "team-" + role, "description": item["description"],
               "model": "MODEL_ID_REQUIRED", "developer_instructions": body}
+    if role == "auditor":
+        values["sandbox_mode"] = "read-only"
     text = "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in values.items())
     if tomllib.loads(text) != values:
         raise ValueError("TOML round-trip failed")

@@ -27,6 +27,7 @@ The table shows four of the six for quick reference.
 | Handoff | A lead or worker hands work on | Sender and receiver | The receiver confirms in writing what it received | No confirmation: the handoff is not done | docs/team-work/README.md |
 | Provider refusal | An app's provider flags a request | Whoever sent it | None | Always: stop, tell the owner, never reword or resend | AGENTS.md |
 | Existing-project audit | Adopting into an existing or uncertain project | Lead, read-only | The owner approves the migration report | No approval: change nothing | docs/EXISTING-PROJECT-AUDIT.md |
+| Usage audit | The owner asks, or the owner's schedule | Auditor | One evidence report for owner and lead together, on a different model from the lead | Missing authority, unclear evidence boundary or the same model as the lead | [Auditor brief](team-work/AUDITOR-BRIEF.md) |
 | Repository care | Closing, when the skill is installed | Lead | A report with recommendations | Deleting, changing visibility or rewriting history needs the owner's yes each time | canonical/skills/repository-care/SKILL.md |
 
 These loops are written rules. The launcher enforces parts of the full-team task loop for jobs it starts; see "Start and finish a job" in docs/GUIDE.md.

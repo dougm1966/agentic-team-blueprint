@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="Agentic Team Blueprint: a manager, architect, builder, reviewer and verifier wearing name badges" width="100%">
+<img src="assets/banner.svg" alt="Agentic Team Blueprint: team members wearing name badges" width="100%">
 
 [![Checks](https://github.com/dougm1966/agentic-team-blueprint/actions/workflows/checks.yml/badge.svg)](https://github.com/dougm1966/agentic-team-blueprint/actions/workflows/checks.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ffd84d?style=for-the-badge)](LICENSE)
@@ -29,7 +29,7 @@ It comes in two layers:
 
 It needs no paid service of its own and no extra packages. The launcher is plain Python.
 
-**Today every project gets the same team:** five roles and a set of eight skills, some of them optional. The team files go into your project's `.claude/` and `.codex/` folders, because that is where those apps look for them. A team designed for your project, kept in one folder, is [planned](#soon) and not built.
+**Today every project gets the same team:** six roles and a set of nine skills, some of them optional. The team files go into your project's `.claude/` and `.codex/` folders, because that is where those apps look for them. A team designed for your project, kept in one folder, is [planned](#soon) and not built.
 
 ## 😩 The problems it is built for
 
@@ -75,7 +75,8 @@ Ask for approval before changing files.
 | 📐 | **Architect** | Advises on hard choices. Called before a new module, a data model change or a second failed review | Changes files |
 | 🔨 | **Builder** | Makes the approved change | Approves its own work |
 | 🔒 | **Reviewer** | Looks for security and privacy risk | Fixes what it reviews |
-| ✅ | **Verifier** | Checks the result with fresh eyes | Edits the code it checks |
+| ✅ | **Verifier** | Checks the result with fresh eyes, on a different model from the builder | Edits the code it checks |
+| 🔎 | **Auditor** | Checks, when you ask or on your schedule, whether the team is following the rules, and reports to you and the lead together | Edits files or approves builds |
 
 You are the **owner**. You approve scope, routing and every consequential step.
 
@@ -92,7 +93,7 @@ You are the **owner**. You approve scope, routing and every consequential step.
 | 🔍 **Look before you change** | A read-only audit of an existing project and a migration plan you approve | Written rule |
 | 🧭 **Bounded jobs** | Every job has a brief, named files it may change, allowed checks and a stopping point | Launcher |
 | ✋ **One writer at a time** | Two jobs cannot own overlapping files | Launcher |
-| 🕵️ **Independent checking** | A job cannot finish without a separate, passing verifier job. Self-review is refused | Launcher |
+| 🕵️ **Independent checking** | A job cannot finish without a separate, passing verifier job on a different model from the builder. Self-review is refused | Launcher |
 | 🧪 **Honest testing** | Test what users can observe, pick the test by risk, never weaken a test to pass. Bug fixes save proof the bug existed | Written rule |
 | 🛡️ **Protected acceptance tests** | For risky work a separate job writes the tests, and the builder's job stops if it changes them | Launcher, when set up that way |
 | 🔒 **Security work** | A security job needs both a security reviewer and a verifier, on the app you name for security | Launcher |
@@ -101,7 +102,7 @@ You are the **owner**. You approve scope, routing and every consequential step.
 | 🔁 **Either app can lead** | Say "Switch lead to Claude" or "Switch lead to Codex" | Written rule |
 | 🧠 **A team that learns** | A six-step learning loop on every task: report a wrong instruction, collect it in a lessons queue, classify it, fix it in the one file that owns the rule, have someone else check the fix, close it. Rule changes wait for your approval. It learns from your project's own work, not from the internet | Written rule |
 | 🗂️ **Memory that stays small** | Size limits on the documents every session reads | Check script |
-| 🔄 **Named loops** | Eleven repeating loops, each with a trigger, an owner, a gate and a stop condition, [listed on one page](docs/LOOPS.md) | Written rule |
+| 🔄 **Named loops** | Twelve repeating loops, each with a trigger, an owner, a gate and a stop condition, [listed on one page](docs/LOOPS.md) | Written rule |
 | 🧬 **One source for both apps** | Roles and skills are written once and generated for Claude Code and Codex | Check script |
 | 📦 **Merged and pushed** | Finished work is reported, and a merge is recommended at a good stopping point | Written rule |
 | 🧹 **Repository care** | An optional skill checks branches, commit messages, stray files and releases, and recommends cleanups for you to approve | Written rule |

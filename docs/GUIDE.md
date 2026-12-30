@@ -155,7 +155,7 @@ Use [init](ADOPTION.md) to copy missing files, list conflicts and write the init
 
 ## Meet the team
 
-A **role** is a job with limits. There are five. You are the owner, above all of them.
+A **role** is a job with limits. There are six. You are the owner, above all of them.
 
 ```mermaid
 flowchart TD
@@ -164,6 +164,9 @@ flowchart TD
     M --> B["BUILDER: makes the change"]
     M --> S["SECURITY AND PRIVACY REVIEWER: looks for risk"]
     M --> V["VERIFIER: checks that it works"]
+    O --> U["AUDITOR: checks the team follows the rules"]
+    U --> O
+    U --> M
     A --> M
     B --> S
     B --> V
@@ -208,7 +211,7 @@ See [docs/PLATFORM-COMPATIBILITY.md](PLATFORM-COMPATIBILITY.md). That review com
 
 A **skill** is a short instruction file that a role loads when a job needs it.
 
-Init copies the first five skills below. Add others with `init --skill NAME` as described in [setup](ADOPTION.md#what-init-copies).
+Init copies the first six skills below. Add others with `init --skill NAME` as described in [setup](ADOPTION.md#what-init-copies).
 
 | Skill | What it covers |
 | :--- | :--- |
@@ -217,6 +220,7 @@ Init copies the first five skills below. Add others with `init --skill NAME` as 
 | [Security and privacy review](../canonical/skills/security-privacy-review/SKILL.md) | Permissions, data movement, secrets, risks |
 | [Independent verification](../canonical/skills/independent-verification/SKILL.md) | Checking results with evidence |
 | [Living documentation](../canonical/skills/living-documentation/SKILL.md) | Current records, memory upkeep, the learning loop |
+| [Blueprint audit](../canonical/skills/blueprint-audit/SKILL.md) | Comparing what the team did with the project's records |
 | [UI accessibility review](../canonical/skills/ui-accessibility-review/SKILL.md) | Keyboard use, focus, labels, contrast, screen sizes |
 | [Existing-project audit](../canonical/skills/existing-project-audit/SKILL.md) | Reading an old setup and planning changes |
 | [Repository care](../canonical/skills/repository-care/SKILL.md) | Branches, commit messages, stray files, releases; recommends cleanups for the owner to approve |
@@ -244,7 +248,7 @@ flowchart TD
 | :--- | :--- |
 | [AGENTS.md](../AGENTS.md) | The engineering contract for every assistant |
 | [CLAUDE.md](../CLAUDE.md) | A short Claude entry point |
-| [canonical/roles.json](../canonical/roles.json) | Five roles (`schema_version` 1) |
+| [canonical/roles.json](../canonical/roles.json) | Six roles (`schema_version` 1) |
 | `canonical/skills/*/SKILL.md` | Skill text |
 | `templates/` | Generated files. Do not edit them by hand. |
 
@@ -258,7 +262,7 @@ What the check does:
 
 - Compares every generated file with what the sources would produce. Windows line endings are ignored.
 - Fails on missing, changed or unexpected template files.
-- Requires all eight skills and exactly five roles, and re-reads the generated TOML.
+- Requires all nine skills and exactly six roles, and re-reads the generated TOML.
 
 ```shell
 python -I -S -B scripts/sync-team.py

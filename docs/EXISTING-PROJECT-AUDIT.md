@@ -35,7 +35,7 @@ Do not run existing hooks, install dependencies, invoke unknown skills or agents
 
 - Identify the application's genuine technical needs before recommending specialized agents or skills.
 - For every recommendation, cite the actual configuration and supporting source paths, headings, lines or revision. Distinguish source evidence from test and live evidence.
-- Map useful existing capabilities to the five canonical responsibilities. Specialized roles may remain as bounded extensions; do not force every specialist into a generic role or introduce another manager.
+- Map useful existing capabilities to the six canonical responsibilities. Specialized roles may remain as bounded extensions; do not force every specialist into a generic role or introduce another manager.
 - Check instruction precedence, missing skill links, incompatible model identifiers, duplicated responsibilities, overlapping writers, hooks with inappropriate shells or paths, and contradictory authority claims.
 - Detect oversized current-state documents and task-log contamination. Preserve all historical evidence before proposing consolidation.
 - Do not infer runtime functionality or skill effectiveness merely from file presence. If unavailable, mark NOT VERIFIED and explain the required check.

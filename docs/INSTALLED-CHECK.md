@@ -34,7 +34,7 @@ The checker and job launcher require the project's own `AGENTS.md` to contain th
 
 While a role has no chosen model, the passing check also prints `OPEN: model not chosen yet: ask the owner` with the question to ask. To suggest an answer it reads one `model` line from Codex's own settings without opening Claude settings. Dispatch stays blocked.
 
-The checker requires five paired roles and checks manifest-listed extra role pairs, declared skills and recorded job skills. It searches agent subfolders and reads the name inside each file. It refuses links, unclear names and any repeat of a team role name, and notes other project agents. It compares exact bytes against the approved manifest. Review drift before any approved baseline update. Inspect other unlisted files, native loading, model availability and permission precedence separately.
+The checker requires six paired roles and checks manifest-listed extra role pairs, declared skills and recorded job skills. It searches agent subfolders and reads the name inside each file. It refuses links, unclear names and any repeat of a team role name, and notes other project agents. It compares exact bytes against the approved manifest. Review drift before any approved baseline update. Inspect other unlisted files, native loading, model availability and permission precedence separately.
 
 ## Permission validation
 

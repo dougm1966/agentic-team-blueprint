@@ -139,6 +139,7 @@ CASES = {
             ("Match the approved lead", "Manager | Codex", "Manager | Claude"),
             ("Use the lead tool", "Verifier | Codex", "Verifier | Claude"),
             ("Use the other tool", "single-app", "blended"),
+            ("different model from the lead", "auditor", "lead"),
         ],
     },
     ("Start refused", "Correct the named option, brief or settings file. Wait for active jobs. "
@@ -176,6 +177,7 @@ CASES = {
             ("Only reviewers", "builder"), ("Only reviewers", "verifier"),
             ("Self-review refused", "self"), ("exact owned paths", "paths"),
             ("Set --review", "unknown"), ("different tool", "blended"),
+            ("different model from the builder", "same"),
             ("already started", "duplicate"), ("wait for it", "preview"),
         ],
         "spelling": [("Use the existing spelling", "one"), ("differ only by case", "two")],
@@ -832,12 +834,19 @@ class RefusalAdvice(unittest.TestCase):
                 if before == "architect":
                     broken = approved
                     approved = approved.replace("Architect | Codex", "Architect | Claude")
+        elif after == "lead":
+            args = dict(role=before, skill="blueprint-audit")
+            broken = approved
+            approved = approved.replace("Auditor | Codex | test-model", "Auditor | Codex | audit-model")
         else:
             broken = approved.replace(before, after)
         p.approve(GUIDE, broken)
         text = p.start(error=message, **args)
         self.named(text, MANIFEST)
         p.approve(self.named(text, GUIDE), approved)
+        if after == "lead":
+            name = ".codex/agents/team-auditor.toml"
+            p.approve(name, (self.root / name).read_bytes().replace(b"test-model", b"audit-model"))
         self.retry(**args)
 
     def preflight(self, message, kind):
@@ -966,6 +975,14 @@ class RefusalAdvice(unittest.TestCase):
                 # The build used Codex. The owner restores the actual builder row and selects Claude.
                 p.write(GUIDE, p.guide.replace("single-app", "blended").replace("Verifier | Codex", "Verifier | Claude"))
                 args["tool"] = "claude"
+            elif kind == "same":
+                name = ".codex/agents/team-verifier.toml"
+                original = (self.root / name).read_bytes()
+                p.write(GUIDE, p.guide.replace("test-model-review", "test-model"))
+                p.approve(name, original.replace(b"test-model-review", b"test-model"))
+                p.start(error=message, **args)
+                p.write(GUIDE, p.guide)
+                p.approve(name, original)
             else:
                 bad = {"self": {"name": "build"}, "verifier": {"review": None},
                        "paths": {"own": "src/item.py"}, "unknown": {"review": "unknown"}}[kind]

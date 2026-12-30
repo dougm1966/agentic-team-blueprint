@@ -7,6 +7,10 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 - Additional platform adapters remain unresolved.
 - No third-party skill code incorporated.
 
+## Auditor and different-model checking (2026-12-30)
+
+The owner approved a sixth role, a read-only Auditor that reports to owner and lead together, and two model rules: the verifier uses a different model from the builder, and the Auditor a different model from the lead. The launcher stays optional and nothing requires jobs to go through it. For jobs it starts, the launcher enforces both model rules. A project with only one model cannot meet the verifier rule; whether to allow a recorded same-model exception is an open owner decision.
+
 ## Learning loop and operations (2026-12-12)
 
 - Owner approved: learning loop for skills and roles, single-app fallback (default ON) within the Claude-only security rule, skill loading for restricted roles, shared-skill pointers for Claude, and a shell for the Claude verifier.
@@ -72,7 +76,7 @@ Owner decided. Not built; this guides the design.
 - The same holds for everything the project already has: other agents, skills and automatic commands. Combine the best of theirs with the best of the Blueprint's, so all of it works under Blueprint rules.
 - The owner gets a side-by-side comparison of what they had and what was built, as an HTML page.
 - At the switch, old agents are parked, not deleted, so the switch can be undone.
-- Keep the designed team small. Every project gets the five core roles and the standard skills. A role is added only for lasting work the project really has; a workflow, a skill or a one-off helper covers the rest. Each added role names the project evidence that calls for it.
+- Keep the designed team small. Every project gets the six core roles and the standard skills. A role is added only for lasting work the project really has; a workflow, a skill or a one-off helper covers the rest. Each added role names the project evidence that calls for it.
 
 ## Three-failure stop and skill review (2026-12-28)
 
