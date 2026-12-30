@@ -128,7 +128,7 @@ CASES = {
             ("Set one ACTIVE LEAD", "ACTIVE LEAD:", "LEAD:"),
             ("Set an approved lead", "LEAD: Codex", "LEAD: UNSET"),
             ("FALLBACK to ON or OFF", "FALLBACK: ON", "FALLBACK: maybe"),
-            ("Single-app checking is off", "FALLBACK: ON", "FALLBACK: OFF"),
+            ("Use --fallback usage only", "usage", "usage"),
             ("Set one SECURITY APP", "SECURITY APP: Claude", "SECURITY APP: Grok"),
             ("Fix the routing row", "Builder | Codex", "Builder | | Codex"),
             ("exact model", "test-model", "UNSET"),
@@ -840,6 +840,10 @@ class RefusalAdvice(unittest.TestCase):
             args = dict(role=before, skill="blueprint-audit")
             broken = approved
             approved = approved.replace("Auditor | Codex | test-model", "Auditor | Codex | audit-model")
+        elif after == "usage":
+            args = dict(fallback="usage")
+            broken = approved
+            approved = approved.replace("ROUTE: single-app", "ROUTE: blended").replace("Verifier | Codex", "Verifier | Claude")
         elif after == "other":
             args = dict(role=before, skill="blueprint-audit")
             broken = (approved.replace("ROUTE: single-app", "ROUTE: blended").replace("Verifier | Codex", "Verifier | Claude")

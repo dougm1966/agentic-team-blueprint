@@ -63,8 +63,6 @@ class Jobs(unittest.TestCase):
         self.guide = (ROOT / "docs/team-work/README.md").read_text(encoding="utf-8")
         self.guide = self.guide.replace("ACTIVE LEAD: UNSET", "ACTIVE LEAD: Codex")
         self.guide = self.guide.replace("ACTIVE ROUTE: UNSET", "ACTIVE ROUTE: single-app")
-        self.assertIn("SINGLE-APP FALLBACK: OFF", self.guide)  # ships off; these tests opt in
-        self.guide = self.guide.replace("SINGLE-APP FALLBACK: OFF", "SINGLE-APP FALLBACK: ON")
         self.guide = self.guide.replace("| UNSET | UNSET |", "| Codex | test-model |")
         self.guide = self.guide.replace("Verifier | Codex | test-model", "Verifier | Codex | test-model-review")
         self.guide = self.guide.replace("Reviewer | Codex", "Reviewer | Claude")
@@ -663,23 +661,64 @@ class Jobs(unittest.TestCase):
         self.finish()
         self.start("audit", "auditor", skill="engineering-quality", error="Install and approve the")
 
-    def test_same_provider_checking_is_refused_unless_the_owner_opts_in(self):
+    def test_two_app_project_needs_the_other_provider_unless_one_is_out_of_usage(self):
         """Different models from one provider are not independent."""
-        self.approve("docs/team-work/README.md", self.guide.replace("FALLBACK: ON", "FALLBACK: OFF"))
-        self.start(error="Single-app checking is off")
+        guide = "docs/team-work/README.md"
         blended = self.guide.replace("ROUTE: single-app", "ROUTE: blended")
-        self.approve("docs/team-work/README.md", blended)
+        self.approve(guide, blended)
         self.start(error="Use the other tool for blended reviews")
         blended = blended.replace("Verifier | Codex", "Verifier | Claude")
         audit = blended.replace("Auditor | Codex | test-model", "Auditor | Codex | audit-model")
         name = ".codex/agents/team-auditor.toml"
         self.approve(name, (self.root / name).read_bytes().replace(b"test-model", b"audit-model"))
-        self.approve("docs/team-work/README.md", audit)
+        self.approve(guide, audit)
         self.start("audit", "auditor", skill="blueprint-audit", error="Give the Auditor the other tool")
-        self.approve("docs/team-work/README.md", blended)
+        self.approve(guide, blended)
         self.start()
+        self.assertNotIn(job.REASON, job.load(job.folder(self.root, "T1", "build") / "job.json")["route"])
         self.start("check", "verifier", "build", error="Match the approved lead, tool and model")
-        self.assertIn("Job returned", self.start("check", "verifier", "build", tool="claude"))
+        # The other app is out of usage: only the owner's fallback setting allows the remaining app.
+        self.approve(guide, blended.replace("FALLBACK: ON", "FALLBACK: OFF"))
+        self.start("check", "verifier", "build", fallback="usage", error="Use --fallback usage only")
+        self.approve(guide, self.guide)
+        self.start("check", "verifier", "build", fallback="usage", error="Use --fallback usage only")
+        self.approve(guide, blended)
+        self.start("check", "verifier", "build", fallback="usage", security="yes", error="STOP")
+        text = self.start("check", "verifier", "build", fallback="usage")
+        self.assertIn("Tell the owner now", text)
+        saved = job.load(job.folder(self.root, "T1", "check") / "job.json")
+        self.assertEqual((saved["route"][job.REASON], saved["label"]), (job.USAGE, job.LABEL))
+        self.finish("check")
+        self.finish()
+
+    def test_one_app_project_records_why_no_other_provider_checked(self):
+        self.start()
+        self.start("check", "verifier", "build")
+        for name in ("build", "check"):
+            saved = job.load(job.folder(self.root, "T1", name) / "job.json")
+            self.assertEqual((saved["route"][job.REASON], saved["label"]), (job.ONE_APP, job.LABEL))
+
+    def test_saved_same_provider_review_counts_only_with_a_saved_reason(self):
+        def record(role="verifier", model="b", route="blended", security="no", **extra):
+            settings = {"ACTIVE ROUTE": route, "SINGLE-APP FALLBACK": "on", "SECURITY APP": "claude", **extra}
+            return {"role": role, "tool": "codex", "model": model, "security": security, "route": settings}
+        target = record("builder", "a")
+        with self.assertRaisesRegex(ValueError, "different tool for blended review"):
+            job.review_route(record(), target)
+        with self.assertRaisesRegex(ValueError, "different tool for blended review"):
+            job.review_route(record(**{job.REASON: job.USAGE, "SINGLE-APP FALLBACK": "off"}), target)
+        with self.assertRaisesRegex(ValueError, "different model from the builder"):
+            job.review_route(record(model="a", **{job.REASON: job.USAGE}), target)
+        for review, reason in ((record(**{job.REASON: job.USAGE}), job.USAGE), (record(route="single-app"), job.ONE_APP)):
+            job.review_route(review, target)
+            self.assertEqual((review["route"][job.REASON], review["label"]), (reason, job.LABEL))
+        review = record()
+        job.review_route(review, record("builder", "a", **{job.REASON: job.USAGE}))
+        self.assertEqual(review["route"][job.REASON], job.USAGE)
+        secure = {"tool": "claude", "security": "yes"}
+        review = record("security-reviewer") | secure
+        job.review_route(review, target | secure)
+        self.assertEqual(review["route"][job.REASON], job.SECURITY_APP)
 
     def test_security_reviewer_may_share_the_builder_model(self):
         guide = self.guide.replace("Reviewer | Claude | test-model-review", "Reviewer | Claude | test-model")

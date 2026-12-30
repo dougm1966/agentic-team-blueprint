@@ -5,6 +5,7 @@ This entry point never starts a job. Starting jobs with access limits is what th
 launcher is for; see docs/GUIDE.md.
 """
 import importlib
+import subprocess
 import sys
 from pathlib import Path
 
@@ -21,6 +22,10 @@ def main() -> int:
     if any((folder / "team-manifest.json").exists() for folder in (HERE, *HERE.parents)):
         print("STOP: Run setup from a separate Blueprint folder, not from inside a project.", file=sys.stderr)
         return 1
+    if action in ("init", "update"):
+        state = subprocess.run(["git", "-C", str(HERE.parent), "status", "--porcelain"], capture_output=True, text=True)
+        if state.returncode or state.stdout.strip():
+            print("WARNING: This Blueprint folder is not a clean Git commit. Set up from a clean, reviewed commit.")
     sys.path.insert(0, str(HERE))
     installed = importlib.import_module("check-installed")
     command = f'python -I -S -B "{Path(__file__).resolve()}"'

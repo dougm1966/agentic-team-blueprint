@@ -37,6 +37,8 @@ FEATURES = ("plugins", "apps", "browser_use", "computer_use", "remote_plugin", "
 # Project settings that only shape the answer. Everything else can add access or run commands.
 CODEX_SETTINGS = {"model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity"}
 LABEL = "not cross-model"
+REASON = "SAME-APP REASON"  # recorded with each job that another provider did not check
+ONE_APP, USAGE, SECURITY_APP = "one app", "other app out of usage", "security app"
 DEFAULT_SKILLS = installed.ROLE_SKILLS | {"blueprint-audit", "engineering-quality", "security-privacy-review", "independent-verification"}
 DEPENDENCIES = {".venv", "venv", "node_modules", "vendor"}
 # Python tools rewrite these during a review. Tracked copies are still compared.
@@ -145,18 +147,18 @@ def check_security_tool(job: dict) -> None:
                          f"but a security manager job needs a {name} lead.")
 
 
-def routing(root: Path, role: str, tool: str, model: str, security: str) -> dict:
+def routing(root: Path, role: str, tool: str, model: str, security: str, fallback: str | None = None) -> dict:
     guide = read_text(local(root, GUIDE))
     try:
         if role is None:
             return {"SECURITY APP": security_app(guide)}
-        return check_route(guide, role, tool, model, security)
+        return check_route(guide, role, tool, model, security, fallback)
     except ValueError as exc:
         raise ValueError(f"{exc} Check {GUIDE} with the owner. After any approved edit, "
                          f"update its hash in {installed.MANIFEST} if listed.") from None
 
 
-def check_route(guide: str, role: str, tool: str, model: str, security: str) -> dict:
+def check_route(guide: str, role: str, tool: str, model: str, security: str, reason: str | None = None) -> dict:
     settings = {}
     for key in ("ACTIVE LEAD", "ACTIVE ROUTE", "SINGLE-APP FALLBACK"):
         values = re.findall(rf"^{key}: (.+)$", guide, re.M)
@@ -170,9 +172,10 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
         raise ValueError("Set an approved lead and single-app or blended route. UNSET stops launcher jobs.")
     if fallback not in ("on", "off"):
         raise ValueError("Set SINGLE-APP FALLBACK to ON or OFF.")
-    if route == "single-app" and fallback != "on":
-        raise ValueError("Single-app checking is off, so another provider must check the work. Only the owner "
-                         "may set SINGLE-APP FALLBACK: ON; its results are labelled 'not cross-model'.")
+    usage = reason == "usage"
+    if usage and (route != "blended" or fallback != "on" or security == "yes"):
+        raise ValueError("Use --fallback usage only on a blended route with SINGLE-APP FALLBACK: ON, when the other app "
+                         "is out of usage. Security work waits for the security app.")
     required = {*installed.CORE_ROLES, "security builder"}
     rows = {}
     for name, columns in installed.routing_rows(guide):
@@ -198,7 +201,7 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
             if rows[row][0] != secure:
                 raise ValueError(f"Set the {row} to {secure_name} for --security yes.")
     selected = "security builder" if role == "builder" and security == "yes" else role
-    if rows["manager"][0] != lead or rows[selected] != (tool, model):
+    if rows["manager"][0] != lead or (rows[selected] != (tool, model) and not usage):
         raise ValueError(f"Match the approved lead, tool and model for {selected}.")
     for row, (app, _) in rows.items():
         if row == "security builder" or security_review(row, security) or (
@@ -212,6 +215,8 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
             raise ValueError("Give the Auditor the other tool from the lead. Get approval for single-app first.")
     if role == "auditor" and model.casefold() == rows["manager"][1].casefold():
         raise ValueError("Use a different model from the lead for the Auditor.")
+    if route == "single-app" or usage:
+        settings[REASON] = USAGE if usage else ONE_APP
     return settings
 
 
@@ -1251,9 +1256,15 @@ def review_route(job: dict, target: dict) -> None:
         raise ValueError("Use an independent reviewer with a different model from the builder.")
     if job["tool"] != target["tool"]:
         return
-    if job["route"]["ACTIVE ROUTE"] != "single-app" and not security_review(job["role"], job["security"]):
+    # Same provider on both sides. Each record carries the settings saved when its job started.
+    out_of_usage = any(saved["route"].get(REASON) == USAGE and saved["route"].get("SINGLE-APP FALLBACK") == "on"
+                       for saved in (job, target))
+    secure = security_review(job["role"], job["security"])
+    if job["route"]["ACTIVE ROUTE"] != "single-app" and not secure and not out_of_usage:
         raise ValueError(f"Use a different tool for blended review. Check --tool against {GUIDE} with the owner.")
     job["label"] = LABEL
+    job["route"].setdefault(REASON, ONE_APP if job["route"]["ACTIVE ROUTE"] == "single-app"
+                            else SECURITY_APP if secure else USAGE)
 
 
 def review_target(root: Path, job: dict) -> None:
@@ -1363,9 +1374,11 @@ def prepare(root: Path, args: argparse.Namespace, active: dict) -> dict:
                security=args.security, review=args.review)
     check_stops(root, args.task, active)
     check_ownership(root, job)
-    job["route"] = routing(root, args.role, args.tool, model, args.security)
-    if job["route"]["ACTIVE ROUTE"] == "single-app":
+    job["route"] = routing(root, args.role, args.tool, model, args.security, args.fallback)
+    if job["route"].get(REASON):
         job["label"] = LABEL
+    if job["route"].get(REASON) == USAGE:
+        print("Fallback in use: the other app is out of usage. Tell the owner now and switch back when it returns.")
     review_target(root, job)
     if job.get("label") and LABEL not in brief.lower():
         raise ValueError(f"Label the brief 'not cross-model'. Edit {args.brief}.")
@@ -1856,7 +1869,8 @@ def init(root: Path, extra: list[str]) -> None:
     if question:
         print(question)
     print("Review skipped files, set the lead and approve the final manifest before the first job. "
-          "Exact models are required only for launcher jobs.")
+          "Put a real model in each role file before that role's first job. "
+          "The model table must be complete only for launcher jobs.")
 
 
 def replace_approved(root: Path, name: str, digest: str, content: bytes) -> None:
@@ -2052,6 +2066,7 @@ def main() -> int:
     launch.add_argument("--brief", required=True)
     launch.add_argument("--security", choices=["yes", "no"], required=True)
     launch.add_argument("--review", type=identifier)
+    launch.add_argument("--fallback", choices=["usage"], help="the other app is out of usage")
     launch.add_argument("--run", action="store_true")
     close.add_argument("--report")
     args = parser.parse_args()

@@ -1,6 +1,6 @@
 # ATB-007 result
 
-Task: bring the Auditor role and the different-model rule onto `main` without a mandatory launcher, then answer the independent [review](REVIEW.md) and its [recheck](REVIEW-2.md).
+Task: bring the Auditor role and the different-model rule onto `main` without a mandatory launcher, then answer the independent [review](REVIEW.md) its [recheck](REVIEW-2.md) and the [third check](REVIEW-3.md).
 
 Built by the Claude lead directly. No helper was started. The owner approved the task in the lead's session on 2026-12-30.
 
@@ -8,7 +8,7 @@ Built by the Claude lead directly. No helper was started. The owner approved the
 
 - A sixth role, the read-only Auditor, and the `blueprint-audit` skill.
 - The verifier uses a different provider's app from the builder, and the Auditor a different provider's app from the lead. The launcher enforces both for jobs it starts.
-- Same-provider checking needs `SINGLE-APP FALLBACK: ON`, which now ships `OFF`, or the security app rule. It uses a fresh session on a different model and the label "not cross-model".
+- A project with one app, or a two-app project whose other app is out of usage (`SINGLE-APP FALLBACK: ON`, launcher flag `--fallback usage`), checks with the same provider in a fresh session on a different model. The report is labelled "not cross-model" and the launcher records the reason. Security work stays on the security app.
 - The launcher is optional and off by default (`LAUNCHER: OFF` in the team guide). Launcher steps in the roles, skills and team documents apply only when it is on.
 - `scripts/setup.py` sets up, updates and checks a project from the Blueprint folder. Nothing is installed on the user account.
 - A five-role project keeps working. The Auditor files and routing row are needed only for an Auditor job.
@@ -32,14 +32,26 @@ Built by the Claude lead directly. No helper was started. The owner approved the
 | Medium: Auditor upgrade omitted the guide's hash | Fixed in [adoption](../../ADOPTION.md#update-an-installed-project); the upgrade test follows those steps |
 | Medium: tests weakened or incomplete | Launcher-on upgrade order test restored beside the launcher-off one; upgrade test starts from the files of commit `fb1fa4e` |
 
+## Third check findings and answers
+
+| Finding | Answer |
+|---|---|
+| High: a saved same-provider check counted without permission | The owner then decided that a one-app project always works this way, so the single-app route no longer needs the fallback. A saved same-provider check on a blended route counts only with a saved out-of-usage reason and the fallback saved as on; tested directly |
+| High: the by-hand example | Rewritten in the order AGENTS.md requires, with acceptance tests, review, documents before the check, and how models are named while a table row is unset |
+| Medium: no warning for existing projects | Upgrade note added to adoption and the changelog. No setting needs changing |
+| Medium: wording scan missed three sentences | Scan now separates conditional wording from a requirement; the three sentences are test cases |
+
+## Newcomer walkthrough
+
+An agent that had not seen this work followed the README, setup and "A job by hand" on a throwaway project. Setup and both checks ran first time with no launcher. It reported 6 places it was stopped, 11 guesses and 6 contradictions. Answered: setup preconditions and hash steps, the drift message, the project notice file, a warning when the Blueprint folder is not a clean commit, and a by-hand job that names every file, prompt and command. The walkthrough was not repeated after these fixes.
+
 ## Not done or not checked
 
-- The single-app fallback and the security exception follow the lead's reading of the owner's words. The owner has not yet confirmed them in this session.
-- Existing projects that use one app must set `SINGLE-APP FALLBACK: ON` themselves; the launcher refuses their jobs until then if it is `OFF`.
+- "A stronger model than the builder's" is a written rule. The launcher can only check that the two models differ.
+- With the launcher off, nothing records which reason applied except the brief and the report.
 - The upgrade test needs commit `fb1fa4e` in the checkout's history and skips without it. The CI checkout now fetches full history for it.
 
 - Launcher-off work is a written process. No script checks that a fresh verifier on another provider's app really ran.
-- Init still copies the refusal notice `scripts/job.py` into a project. It names the launcher.
 - The longer reference pages (trust model, installed checks, memory policy, validation) still describe launcher behavior in detail; each now applies only with the launcher on.
 - Nothing was run on a live model. The setup test uses a throwaway Git folder.
 - The banner image still draws five figures.

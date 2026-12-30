@@ -11,17 +11,18 @@
    ```
 
 3. Review skipped files. Init warns if an existing `CLAUDE.md` exceeds the project's line or byte limit. It lists missing default ignore entries for `docs/team-work/.jobs.lock`, `docs/team-work/*/jobs/`, `__pycache__/` and `*.pyc`. Check equivalent patterns and exceptions before merging changes by hand. Job snapshots require a Git working tree.
-4. Fill in `docs/PROJECT-POLICY.md`. Replace `MODEL_ID_REQUIRED` in both agent folders with supported IDs. Set the approved lead, route and role table in `docs/team-work/README.md`. Use the Builder row for ordinary work. Set Security builder to Claude with the exact model from `.claude/agents/team-builder.md`. Security builds also require a fresh Claude security reviewer and a separate Claude verifier. With the launcher on, leave dispatch on hold until the owner approves the exact models. With it off, the model rows may stay UNSET; see the team guide.
-5. Inspect `team-manifest.json`. The [installed check](INSTALLED-CHECK.md) prints any missing team rules for a custom `AGENTS.md`. Keep the project's own instructions and merge those rules with owner approval. For each approved change or merge, including `AGENTS.md`, enter the lowercase SHA-256 hash under `files` using forward slashes.
+4. Fill in `docs/PROJECT-POLICY.md`. Replace `MODEL_ID_REQUIRED` in both agent folders with supported IDs. Set the approved lead, route and role table in `docs/team-work/README.md`. Use the Builder row for ordinary work. Set Security builder to Claude with the exact model from `.claude/agents/team-builder.md`. Security builds also require a fresh Claude security reviewer and a separate Claude verifier. Two different things hold models. The role files are read by the apps, so each needs a real model before that role's first job, launcher or not. The role table in the team guide records the same choices: with the launcher on it must be complete and owner-approved before any job; with it off a row may stay UNSET for now, as long as each task brief names the app and model actually used.
+5. Inspect `team-manifest.json`. The [installed check](INSTALLED-CHECK.md) prints any missing team rules for a custom `AGENTS.md`. Keep the project's own instructions and merge those rules with owner approval. For each approved change or merge, including `AGENTS.md`, enter the lowercase SHA-256 hash under `files` using forward slashes. Editing the team guide or a role file in step 4 makes the installed check report drift until you enter that file's new hash here. The second line below prints the same hash on any system.
 
    ```powershell
    Set-Location "C:\Projects\MyProject"
    (Get-FileHash docs/team-work/README.md -Algorithm SHA256).Hash.ToLowerInvariant()
+   python -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" docs/team-work/README.md
    python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . --manifest team-manifest.json
    python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
    ```
 
-6. Verify native role loading and host permissions before an approved pilot task.
+6. Verify native role loading and host permissions before an approved pilot task. With the owner's approval, commit the installed team files, so that `git status` later shows only a task's own changes.
 
 That is a complete setup. `LAUNCHER: OFF` in `docs/team-work/README.md` is the default: the lead hands out written briefs, a fresh verifier on a different provider's app checks each result, and the closing checks run through `setup.py`.
 
@@ -59,6 +60,8 @@ Finish every review for a job, then finish the job it reviewed. Use a trusted ou
 2. With owner approval, work from a clean, reviewed Blueprint folder. On Windows use PowerShell. Replace the example paths. Stop on any failure. A project with `LAUNCHER: ON` first reinstalls the launcher from this Blueprint folder with `python -I -S -B scripts/sync-team.py --install-launcher`, checks the printed commit against the approved revision, and may then run the same commands through it; see [Optional: the job launcher](#optional-the-job-launcher).
 
    **Adding the Auditor to a five-role project.** A five-role project keeps working as it is. To add the Auditor, run `init` again from the project root: it skips every existing file and adds only what is missing. Review the two new agent files and the two `blueprint-audit` skill files, set their model, add their hashes under `files` in `team-manifest.json`, and add an Auditor row to the routing table. Keep the project's own launcher setting: under `SECURITY APP` add `LAUNCHER: ON` if the project already uses the launcher, otherwise `LAUNCHER: OFF`. The team guide has now changed, so refresh its hash under `files` in `team-manifest.json` too, then run `check-installed`. Choose a verifier on a different provider's app from the builder, and an Auditor on a different provider's app from the manager.
+
+   **What changes for an existing project.** No setting needs changing. A one-app project (`ACTIVE ROUTE: single-app`) keeps working as before; give its verifier a stronger model than its builder. On a blended route the launcher refuses an Auditor row that names the lead's app. When one app runs out of usage, a blended project with `SINGLE-APP FALLBACK: ON` carries on with the remaining app by adding `--fallback usage` to each launcher job; with `OFF` the work waits.
 
    ```powershell
    Set-Location "C:\Projects\agentic-team-blueprint"

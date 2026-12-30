@@ -2,16 +2,16 @@
 
 ACTIVE LEAD: UNSET
 ACTIVE ROUTE: UNSET
-SINGLE-APP FALLBACK: OFF
+SINGLE-APP FALLBACK: ON
 SECURITY APP: Claude
 LAUNCHER: OFF
 
 - Only owner changes these.
 - Choose Claude, Codex or approved adapter as lead.
-- Routes are blended or single-app. Blended is the standard: the verifier runs on the other provider's app from the builder, and the Auditor on the other provider's app from the lead. Single-app needs `SINGLE-APP FALLBACK: ON`. The security app rule applies to both.
+- Routes are blended or single-app. Blended is the standard: the verifier runs on the other provider's app from the builder, and the Auditor on the other provider's app from the lead. Single-app is for a project with one app only. The security app rule applies to both.
 - SECURITY APP is the one app that does all security work and every security review. It ships as Claude because Codex has flagged security reviews. The owner may name another supported app (Claude or Codex).
 - LAUNCHER is OFF unless the owner turns it ON. OFF: the lead hands each helper a written brief directly, starts it in a fresh session and checks the result and the changed files against the brief. ON: every delegated job goes through the installed launcher, which limits access and checks the result. Launcher steps in any team document apply only when ON.
-- Never guess an UNSET setting. Ask the owner for the lead once and record it. With the launcher OFF, model rows may stay UNSET: the lead uses the models its app offers, runs the verifier on the other provider's app from the builder (same provider only under the fallback or security app rule below), and names the app and model each helper used in the result. With the launcher ON, UNSET rows stop its jobs.
+- Never guess an UNSET setting. Ask the owner for the lead once and record it. With the launcher OFF, an UNSET model row does not stop work: the owner names the app and model for each helper in the task brief, and the result names what was used. A role file still needs a real model in place of MODEL_ID_REQUIRED before a helper is started from it. With the launcher ON, UNSET rows stop its jobs.
 - Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.
 - Only these lines are the current setting. Handoff notes are history and do not set the lead.
@@ -19,14 +19,16 @@ LAUNCHER: OFF
 
 ## When one application is not available
 
-- The fallback ships `OFF`: work that another provider cannot check waits. Only the owner sets `ON`.
-- With `SINGLE-APP FALLBACK: ON`, the available application builds and checks within the security app rule. If the security app is unavailable, hold security work.
-- Reviewer and verifier still start fresh sessions. The builder never certifies its own work.
-- The lead writes "not cross-model" in the brief and the report, meaning not independently checked by another provider, and does not wait.
+- Two apps: one provider always checks the other.
+- If one app runs out of usage and `SINGLE-APP FALLBACK` is `ON`, the lead carries on with the remaining app without asking again, tells the owner at once and switches back when the other app returns. `OFF` holds the work instead. The owner changes this line.
+- One app only: the owner sets `ACTIVE ROUTE: single-app` and the team works this way all the time.
+- In both cases the check runs in a separate fresh session, on a stronger model than the builder's, from the brief's written acceptance checklist. The builder never certifies its own work.
+- The lead writes "not cross-model" and the reason (one app, or other app out of usage) in the brief and the report. It means not independently checked by another provider. With the launcher ON, add `--fallback usage` to each out-of-usage job; the launcher records the reason.
+- Backup models, chosen by the owner for each app working alone (builder, then checker): none recorded. A launcher job takes its model from the remaining app's own role file, so `--fallback usage` works only when that app's builder and verifier files name different models. Otherwise run the job by hand with the backup models named in the brief.
+- Security work stays on the security app and waits if that app is unavailable.
 - If the lead application itself is not available, the owner tells the other application to switch the lead.
-- Set `OFF` to hold the work instead. The owner changes this line.
 
-## Model mapping (complete before execution)
+## Model mapping (complete before launcher jobs)
 
 | Role | Tool/application | Exact supported model | Reason |
 |---|---|---|---|
@@ -39,8 +41,8 @@ LAUNCHER: OFF
 | Auditor | UNSET | UNSET | evidence check on the other provider's app from Manager |
 
 - Set Security builder to the security app and the exact model in that app's team-builder file (.claude/agents/team-builder.md for Claude). Set both review rows to approved models on the security app for security work. These rules apply whichever app leads. The launcher refuses every other app for every role with --security yes. An architect job then needs the security app in the Architect row, and a manager job needs the security app as lead.
-- Choose the other app for blended verification of ordinary work. Use Claude for an ordinary build only when Builder names Claude.
-- Reviewer and verifier start fresh and do not edit application code. The verifier uses the other provider's app from the builder; under the single-app fallback or the security app rule it uses a fresh session on a different model.
+- Choose the other app for blended verification of ordinary work. Use Claude for an ordinary build only when Builder names Claude, or the brief does while that row is UNSET with the launcher OFF.
+- Reviewer and verifier start fresh and do not edit application code. The verifier uses the other provider's app from the builder, except as the section above and the security app rule allow.
 - The Auditor runs when the owner asks or on the owner's schedule, loads blueprint-audit, and gives one report to owner and lead together. It never edits or approves a build.
 - If the other application is unavailable, follow the single-app fallback setting. Never fall back silently.
 - Same builder never certifies own work.

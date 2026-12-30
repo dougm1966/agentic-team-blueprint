@@ -16,6 +16,16 @@ SETUP = ROOT / "scripts" / "setup.py"
 LAUNCHER_STEP = re.compile(r"agentic-team/launcher|outside launcher", re.I)
 CONDITION = re.compile(r"LAUNCHER: ON|launcher is optional|optional launcher|launcher on\b|If AGENTIC_TEAM_HOME", re.I)
 
+BLOCKING = re.compile(r"unset (blocks|stops)|blocks? (work |its )?(dispatch|jobs)|(dispatch|jobs?) (stays?|remains?|is|are) "
+                      r"(blocked|on hold)|dispatch on hold|no dispatch while|keep routing .?unset|"
+                      r"(every|all|each) (delegated )?jobs? (must|goes?) ", re.I)
+WHEN_ON = re.compile(r"LAUNCHER: ON|\bON: |launcher (is )?on\b|launcher jobs|its jobs", re.I)
+
+
+def unconditional(line: str) -> bool:
+    """True for a line that stops work or demands the launcher without saying 'when the launcher is on'."""
+    return bool(BLOCKING.search(line) and not WHEN_ON.search(line))
+
 
 class Project(unittest.TestCase):
     def setUp(self):
@@ -87,27 +97,32 @@ class Instructions(unittest.TestCase):
                         unconditional.append(f"{name}:{number}")
         self.assertEqual(unconditional, [])
 
-    def test_no_shipped_file_says_work_is_blocked_without_naming_the_launcher(self):
-        """With the launcher off, unset model rows must not stop hand-run work anywhere in the shipped files."""
-        blocking = re.compile(r"blocks? (work |its )?(dispatch|jobs)|(dispatch|jobs?) (stays?|remains?|is|are) (blocked|on hold)|"
-                              r"dispatch on hold|no dispatch while|keep routing .?unset", re.I)
-        found = []
-        for name in self.shipped():
-            for number, line in enumerate((ROOT / name).read_text(encoding="utf-8").splitlines(), 1):
-                if blocking.search(line) and "launcher" not in line.lower():
-                    found.append(f"{name}:{number}")
+    def test_no_shipped_file_requires_the_launcher_or_blocks_work_without_it(self):
+        """With the launcher off, nothing in the shipped files may stop hand-run work."""
+        found = [f"{name}:{number}" for name in self.shipped()
+                 for number, line in enumerate((ROOT / name).read_text(encoding="utf-8").splitlines(), 1)
+                 if unconditional(line)]
         self.assertEqual(found, [])
+
+    def test_the_scan_tells_conditional_wording_from_a_requirement(self):
+        for line in ("Without the launcher, UNSET blocks dispatch.", "UNSET stops all jobs.",
+                     "Every job must use the launcher.", "No dispatch while UNSET.", "Dispatch stays blocked."):
+            self.assertTrue(unconditional(line), line)
+        for line in ("UNSET stops launcher jobs.", "With the launcher on, its jobs stay blocked until then.",
+                     "ON: every delegated job goes through the installed launcher.",
+                     "If the team guide says LAUNCHER: ON, every job must use the launcher."):
+            self.assertFalse(unconditional(line), line)
 
     def test_the_front_page_does_not_install_the_launcher(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("--install-launcher", readme)
         guide = (ROOT / "docs/team-work/README.md").read_text(encoding="utf-8")
         self.assertIn("\nLAUNCHER: OFF\n", guide)
-        self.assertIn("\nSINGLE-APP FALLBACK: OFF\n", guide)
 
     def test_the_guide_has_a_whole_job_by_hand(self):
         section = (ROOT / "docs/GUIDE.md").read_text(encoding="utf-8").split("## A job by hand")[1].split("\n## ")[0]
-        for step in ["**Brief.**", "**Build.**", "**Check.**", "other provider's app", "**Finish.**", "setup.py\" check-memory"]:
+        for step in ["**Brief.**", "**Acceptance tests.**", "**Build.**", "**Review.**", "**Documents.**", "**Check.**",
+                     "other provider's app", "stronger model", "**Finish.**", "removes the checklist line", "setup.py\" check-memory"]:
             self.assertIn(step, section)
             section = section.split(step, 1)[1]
 

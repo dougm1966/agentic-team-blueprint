@@ -94,7 +94,7 @@ def model_question(root: Path) -> str | None:
     return (f"OPEN: model not chosen yet: ask the owner. Ask: \"{MODEL_QUESTION}: {', '.join(sorted(names))}?\" "
             f"{suggestion} For Claude, ask plainly. Its settings file can hold secrets and is not opened. "
             f"Record each answer in the model table in {GUIDE} and the model line of each role file, then approve "
-            f"the new hashes in {MANIFEST}. Launcher jobs stay blocked until then. With the launcher off, see the team guide.")
+            f"the new hashes in {MANIFEST}. Launcher jobs stay blocked until then. With the launcher off, the owner names the app and model in each brief meanwhile.")
 
 
 class LinkedPath(ValueError):
@@ -361,7 +361,8 @@ def team(root: Path, manifest: Path, requested: list[str] = (), role: str = "") 
     errors = check(root, manifest)
     if errors:
         raise ValueError("Restore or review the approved copies: " + ", ".join(errors) +
-                         ". Restore missing or changed files from the approved backup. "
+                         ". Restore missing or changed files from the approved backup, or, for an edit the owner approved, "
+                         f"record the file's new hash in {MANIFEST}. "
                          "Remove environment file entries from team-manifest.json with owner approval.")
     roles = {}
     skills = set(requested)
