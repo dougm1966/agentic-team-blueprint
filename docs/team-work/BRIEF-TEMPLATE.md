@@ -18,9 +18,9 @@ Related lessons (copied from LESSONS.md):
 
 Allowed reads, writes (exact owned paths), commands, environment and budget:
 
-On Windows use PowerShell only to launch jobs. For Claude builders and verifiers, list each approved shell check on its own line starting with `Check: `, for example `Check: git diff --check`. These programs run with your rights, outside the launcher's file restrictions. Run such jobs alone. Omit these lines for no Claude shell access. Both tools require any named checks to use supported commands and project-relative paths without parent traversal or links.
+With the launcher ON only: on Windows use PowerShell only to launch jobs. For Claude builders and verifiers, list each approved shell check on its own line starting with `Check: `, for example `Check: git diff --check`. These programs run with your rights, outside the launcher's file restrictions. Run such jobs alone. Omit these lines for no Claude shell access. Both tools require any named checks to use supported commands and project-relative paths without parent traversal or links.
 
-For a bug fix, run the new test before fixing and save the output to `docs/team-work/<task-id>/evidence/before-fix.txt`. List that file and the test file among the builder's allowed writes. If the bug cannot have an automated test, say why in that same file and save the steps and result that show the bug there instead. The verifier reads the saved file and says whether they saw the failure themselves or only the saved output.
+For a bug fix, the job that writes the acceptance tests writes the new test, runs it before the fix and saves the output to `docs/team-work/<task-id>/evidence/before-fix.txt`. The builder may run that test, not edit it. Only under the small tasks rule does the builder write the test, with both files among its allowed writes. If the bug cannot have an automated test, say why in that same file and save the steps and result that show the bug there instead. The verifier reads the saved file and says whether they saw the failure themselves or only the saved output.
 
 Exclusions / dependencies / security applicability and design review:
 
@@ -29,7 +29,7 @@ Exclusions / dependencies / security applicability and design review:
 
 Architecture decisions and boundaries that apply (or `None`) / architect consulted (yes with a link to the architect's report, or no and why):
 
-Acceptance test files written by a separate job and left out of the builder's owned paths (required for work the small tasks rule excludes; else `None`):
+Acceptance test files written by a separate job and left out of the builder's owned paths; the builder may run them, not edit them (required for work the small tasks rule excludes; else `None`):
 
 Documents, checklist entry, status, handoff, knowledge index and next step to update:
 

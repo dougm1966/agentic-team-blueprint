@@ -1,6 +1,6 @@
 # ATB-007 result
 
-Task: bring the Auditor role and the different-model rule onto `main` without a mandatory launcher, then answer the independent [review](REVIEW.md) its [recheck](REVIEW-2.md), the [third check](REVIEW-3.md) and the [fourth](REVIEW-4.md).
+Task: bring the Auditor role and the different-model rule onto `main` without a mandatory launcher, then answer the independent [review](REVIEW.md) its [recheck](REVIEW-2.md), the [third check](REVIEW-3.md), the [fourth](REVIEW-4.md) and the [fifth](REVIEW-5.md).
 
 Built by the Claude lead directly. No helper was started. The owner approved the task in the lead's session on 2026-12-30.
 
@@ -57,6 +57,10 @@ A second fresh agent then did the whole path from an empty folder after the four
 | Medium: older rules after an upgrade | Merge checklist in adoption; the upgrade test applies it |
 | Medium: wording scan | Judges each sentence; mixed-sentence case added |
 | Low: owner's first name, stale records, trailing spaces | Fixed |
+
+## Fifth check
+
+The fifth check passed the code and asked for changes to instructions only: a clear review and a passing verification before finishing, security work verified on the security app, protected tests the builder may run but not edit, staging only the task's files, the fallback named as an exception, and two misleading lines. All are answered in the by-hand job, the brief template and the team guide. The by-hand job was not walked again after these edits.
 
 ## Not done or not checked
 
