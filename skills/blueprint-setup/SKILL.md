@@ -5,7 +5,7 @@ description: Set up or update the Agentic Team Blueprint in the current project.
 
 # Set up the Blueprint in this project
 
-DRAFT. Not yet tried on a real project.
+DRAFT. Followed by test agents on two throwaway projects; not yet tried on a real project or in the Codex app.
 
 You are giving the owner's project a small AI team with written rules. The owner may not be a programmer: ask few questions, use plain words, show one clear list and wait for one yes.
 
@@ -22,7 +22,7 @@ You are giving the owner's project a small AI team with written rules. The owner
 - Confirm Git and Python 3.11 or newer run on this computer. If not, stop and say what is missing.
 - The project is the folder the owner has open. Confirm its path.
 - The Blueprint folder is a separate, complete copy of the `agentic-team-blueprint` repository, outside the project. If there is none, ask before cloning one. It must be a clean Git checkout: `git status --short` there prints nothing. From that folder run `python -I -S -B scripts/sync-team.py --check`. Stop if either check fails.
-- On Windows use PowerShell and start each group of commands with `Set-Location` to the folder they run in.
+- In PowerShell, start each group of commands with `Set-Location` to the folder they run in.
 
 ## 2. Look at the project, changing nothing
 
@@ -40,18 +40,25 @@ Then choose one path:
 ## 3. Ask the owner, in one go
 
 1. Which apps do you use here: Claude Code, Codex or both? Which one leads?
-2. Which model should each role use? Offer a recommendation to approve, so they need not know the roles: a strong model for the manager, architect, reviewer and verifier, and a cheaper one for the builder.
+2. Which model should each role use? Offer a recommendation to approve, so they need not know the roles: a strong model for the manager, architect, security reviewer and verifier; a cheaper one for the builder and security builder; and for the Auditor, with one app, a different model from the manager's.
 3. What needs your approval in this project, and how are its tests run?
 
 Work out the rest yourself and say it in the list:
 
-- **One app:** route `single-app`. The verifier uses a stronger model than the builder. Security work is done by the app named as `SECURITY APP`, which ships as Claude, so a Codex-only owner must approve naming Codex there, or security work waits.
+- **One app:** route `single-app`. The verifier uses a stronger model than the builder. Security work is done by the app named as `SECURITY APP`, which ships as Claude, so a Codex-only owner must approve naming Codex there and in the table's Security builder row, or security work waits.
 - **Both apps:** route `blended`. Put the verifier in the other app from the builder and the Auditor in the other app from the lead. Security work goes to the security app.
 - **Optional skills that fit this project.** Every project gets six roles and six skills. Recommend each of these only where it fits, and say why: `ui-accessibility-review` for a project with screens or pages; `repository-care` for a repository other people will see; `existing-project-audit` for a project that had its own team. The Blueprint does not yet design custom roles. Say so, and list the project's own agents and skills that stay in use.
 
 ## 4. Show one list and wait for a yes
 
-Show: files to be added, files that exist and will be skipped, every setting and model you will record, the optional skills and why, `git init` if needed, and the hash entries that will change in `team-manifest.json`. Ask: "Shall I make exactly these changes?" Wait.
+Show, in plain words:
+
+- What setup adds, about 39 files plus two for each optional skill: `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `memory-limits.json`, `team-manifest.json`, a notice file at `scripts/job.py`, nine documents under `docs/`, six roles each in `.claude/agents` and `.codex/agents`, and six skills each in `.claude/skills` and `.agents/skills`. Setup has no preview, so name these groups.
+- Which of those already exist here. Setup skips them and leaves them unchanged.
+- If the project has its own `AGENTS.md`: that you will add the Blueprint's team rules at the end of it under a new heading, changing none of the owner's wording. The installed check fails without them.
+- Every setting and model you will record, the optional skills and why, and `git init` if needed.
+
+Ask: "Shall I make exactly these changes?" Wait.
 
 ## 5. Set up
 
@@ -66,8 +73,9 @@ Skip `git init` in an existing repository. Then record the approved choices:
 
 1. At the top of `docs/team-work/README.md`: the lead, the route and, if approved, the security app. In its table: the app and model for each role.
 2. The model line in each role file of the apps in use: `.claude/agents` for Claude, `.codex/agents` for Codex. Leave the other app's files as they are.
-3. `docs/PROJECT-POLICY.md`: the stack, the test commands and what needs approval.
-4. For every listed file you changed, its new hash under `files` in `team-manifest.json`:
+3. `docs/PROJECT-POLICY.md`: the lines the owner has answered. Leave the others and its status line as they are, and report the file as unfinished.
+4. An existing `AGENTS.md` that setup skipped: run the installed check from step 7, and add each rule it reports missing, word for word, at the end of the file under a heading such as `## Agentic Team Blueprint rules`.
+5. For every file you changed, its new hash under `files` in `team-manifest.json` (not under `shipped`; add an entry for a merged `AGENTS.md`):
 
    ```shell
    python -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" docs/team-work/README.md
@@ -92,7 +100,7 @@ python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . -
 python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
 ```
 
-Both must say PASS. Read every warning and `OPEN` line: models for an app the owner does not use may stay unset; anything else is unfinished. Ask the owner to confirm their app lists the team roles (in Claude Code, `/agents`).
+Both must say PASS. An `OPEN` line about models lists roles with no model in either app's files and may suggest one; it is only a suggestion. It is fine when the only files still holding `MODEL_ID_REQUIRED` belong to an app the owner does not use. Anything else is unfinished. Ask the owner to confirm their app lists the team roles (in Claude Code, `/agents`).
 
 Report in a few lines: what was added, what was left alone, what is unverified or still to decide, and that nothing is committed. Do not call the team ready while a required setting or check is open. Ask before committing. Do not start any task.
 
