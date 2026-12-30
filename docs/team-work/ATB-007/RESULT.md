@@ -43,7 +43,7 @@ Built by the Claude lead directly. No helper was started. The owner approved the
 
 ## Newcomer walkthrough
 
-An agent that had not seen this work followed the README, setup and "A job by hand" on a throwaway project. Setup and both checks ran first time with no launcher. It reported 6 places it was stopped, 11 guesses and 6 contradictions. Answered: setup preconditions and hash steps, the drift message, the project notice file, a warning when the Blueprint folder is not a clean commit, and a by-hand job that names every file, prompt and command. 
+An agent that had not seen this work followed the README, setup and "A job by hand" on a throwaway project. Setup and both checks ran first time with no launcher. It reported 6 places it was stopped, 11 guesses and 6 contradictions. Answered: setup preconditions and hash steps, the drift message, the project notice file, a warning when the Blueprint folder is not a clean commit, and a by-hand job that names every file, prompt and command.
 A second fresh agent then did the whole path from an empty folder after the fourth review's fixes. Setup and one job completed with every command exiting as expected. It reported 3 instructions it could not follow literally, 9 guesses and 4 contradictions with role files and the brief template; all are answered in the setup steps and the by-hand job. The path was not walked a third time. Commands were run in Git Bash, not PowerShell.
 
 ## Fourth check findings and answers
