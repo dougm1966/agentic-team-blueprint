@@ -24,7 +24,8 @@ WHEN_ON = re.compile(r"LAUNCHER: ON|\bON: |launcher (is )?on\b|launcher jobs|its
 
 def unconditional(line: str) -> bool:
     """True for a line that stops work or demands the launcher without saying 'when the launcher is on'."""
-    return bool(BLOCKING.search(line) and not WHEN_ON.search(line))
+    return any(BLOCKING.search(sentence) and not WHEN_ON.search(sentence)
+               for sentence in re.split(r"(?<=[.!?])\s+", line))
 
 
 class Project(unittest.TestCase):
@@ -106,7 +107,8 @@ class Instructions(unittest.TestCase):
 
     def test_the_scan_tells_conditional_wording_from_a_requirement(self):
         for line in ("Without the launcher, UNSET blocks dispatch.", "UNSET stops all jobs.",
-                     "Every job must use the launcher.", "No dispatch while UNSET.", "Dispatch stays blocked."):
+                     "Every job must use the launcher.", "No dispatch while UNSET.", "Dispatch stays blocked.",
+                     "Every job must use the launcher. With the launcher on, it limits access."):
             self.assertTrue(unconditional(line), line)
         for line in ("UNSET stops launcher jobs.", "With the launcher on, its jobs stay blocked until then.",
                      "ON: every delegated job goes through the installed launcher.",
@@ -154,6 +156,21 @@ class Upgrade(Project):
         self.assertEqual(len(list(agents.iterdir())), 5)
         self.assertIn("different provider's app", (agents / "team-verifier.md").read_text(encoding="utf-8"))
 
+        # The older guide and rules still demand the launcher; the upgrade checklist replaces that wording.
+        guide, rules = self.project / "docs/team-work/README.md", self.project / "AGENTS.md"
+        def stale():
+            files = [guide, rules, *agents.iterdir(), *(self.project / ".agents/skills").rglob("SKILL.md")]
+            return [path.name for path in files for line in path.read_text(encoding="utf-8").splitlines() if unconditional(line)]
+        self.assertIn("README.md", stale())
+        record = json.loads(manifest.read_text(encoding="utf-8"))
+        for path, name in ((guide, "docs/team-work/README.md"), (rules, "AGENTS.md")):
+            path.write_bytes((ROOT / name).read_bytes().replace(b"LAUNCHER: OFF\n", b""))
+            record["files"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+        self.assertEqual(stale(), [])
+        self.assertIn("PASS", self.run_setup("check-installed", "--root", ".", "--manifest", "team-manifest.json"))
+        before = record["files"]
+
         # Add the Auditor by the documented steps.
         created = self.run_setup("init", "--root", ".")
         new = [".claude/agents/team-auditor.md", ".codex/agents/team-auditor.toml",
@@ -164,11 +181,9 @@ class Upgrade(Project):
         self.assertEqual(set(record["files"]) - set(new), set(before))
         for name in new:
             record["files"][name] = hashlib.sha256((self.project / name).read_bytes()).hexdigest()
-        guide = self.project / "docs/team-work/README.md"
         text = guide.read_text(encoding="utf-8")
         self.assertNotIn("LAUNCHER:", text)
-        row = next(line for line in text.splitlines() if line.startswith("| Verifier |"))
-        text = text.replace(row, row + "\n| Auditor | UNSET | UNSET | evidence check |")
+        row = next(line for line in text.splitlines() if line.startswith("| Auditor |"))
         text = text.replace("SECURITY APP: Claude\n", "SECURITY APP: Claude\nLAUNCHER: OFF\n")
         guide.write_text(text, encoding="utf-8", newline="\n")
         manifest.write_text(json.dumps(record), encoding="utf-8")

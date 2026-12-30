@@ -1,4 +1,4 @@
-<!-- Third independent check, of local commit d7a7de5, by a Codex session on a different provider, 2026-12-30. Copied unchanged. -->
+<!-- Third independent check, of local commit d7a7de5, by a Codex session on a different provider, 2026-12-30. Copied; trailing spaces removed. -->
 
 CHANGES NEEDED
 
@@ -6,14 +6,14 @@ CHANGES NEEDED
 
 ## High
 
-**1. Provider independence — NOT FIXED completely.**  
+**1. Provider independence — NOT FIXED completely.**
 `scripts/job.py:173–175,1248–1256,1608`
 
 New jobs correctly refuse same-provider checking without owner approval. However, the finishing check accepts an otherwise valid, previously saved single-app verification with fallback `OFF`. I reproduced this in memory using different models from the same provider.
 
 **Smallest fix:** Check the saved fallback setting in `review_route()` before accepting ordinary same-provider verification. Preserve the security exception.
 
-**2. Launcher-off instructions — NOT FIXED completely.**  
+**2. Launcher-off instructions — NOT FIXED completely.**
 `docs/GUIDE.md:131–134,311–314`, `docs/ADOPTION.md:14`, `docs/team-work/README.md:42,61–63`, `AGENTS.md:29,38`
 
 The original blocking messages are fixed. However, a newcomer following the manual example encounters three problems.
@@ -26,7 +26,7 @@ The original blocking messages are fixed. However, a newcomer following the manu
 
 ## Medium
 
-**3. Five-role upgrade compatibility — FIXED, with an undocumented breaking change.**  
+**3. Five-role upgrade compatibility — FIXED, with an undocumented breaking change.**
 `docs/ADOPTION.md:59–61`, `CHANGELOG.md:8–9`, `scripts/job.py:173–175,1886–1889`
 
 Five-role projects can upgrade without adding the Auditor. The missing guide hash instruction is **FIXED**.
@@ -35,7 +35,7 @@ However, an existing single-app project with fallback `OFF` now refuses even ord
 
 **Smallest fix:** Explicitly explain both cases and require the owner to confirm fallback or choose blended routing before resuming work.
 
-**4. Test coverage — NOT FIXED completely.**  
+**4. Test coverage — NOT FIXED completely.**
 `tests/test_setup.py:78–99`
 
 The scans caught all three original blocking statements. In-memory mutations escaped detection:

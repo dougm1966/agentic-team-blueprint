@@ -684,12 +684,32 @@ class Jobs(unittest.TestCase):
         self.start("check", "verifier", "build", fallback="usage", error="Use --fallback usage only")
         self.approve(guide, blended)
         self.start("check", "verifier", "build", fallback="usage", security="yes", error="STOP")
+        name = ".codex/agents/team-verifier.toml"
+        approved = (self.root / name).read_bytes()
+        self.approve(name, approved.replace(b"test-model-review", b"MODEL_ID_REQUIRED"))
+        self.start("check", "verifier", "build", fallback="usage", error="real model in this app's role file")
+        self.approve(name, approved)
         text = self.start("check", "verifier", "build", fallback="usage")
         self.assertIn("Tell the owner now", text)
         saved = job.load(job.folder(self.root, "T1", "check") / "job.json")
         self.assertEqual((saved["route"][job.REASON], saved["label"]), (job.USAGE, job.LABEL))
         self.finish("check")
         self.finish()
+
+    def test_fallback_switched_off_after_the_build_stops_a_same_provider_check(self):
+        guide = "docs/team-work/README.md"
+        blended = self.guide.replace("ROUTE: single-app", "ROUTE: blended").replace("Verifier | Codex", "Verifier | Claude")
+        claude_builder = blended.replace("| Builder | Codex | test-model", "| Builder | Claude | test-model")
+        self.assertNotEqual(claude_builder, blended)
+        self.approve(guide, blended)
+        self.start(tool="claude", fallback="usage")  # Codex is out of usage, so Claude builds
+        off = blended.replace("FALLBACK: ON", "FALLBACK: OFF")
+        self.approve(guide, off)
+        self.start("check", "verifier", "build", tool="claude", error="different tool for blended review")
+        self.start("check", "verifier", "build", tool="claude", fallback="usage", error="Use --fallback usage only")
+        self.approve(guide, blended)
+        self.start("check", "verifier", "build", tool="claude", error="different tool for blended review")
+        self.assertIn("Job returned", self.start("check", "verifier", "build", tool="claude", fallback="usage"))
 
     def test_one_app_project_records_why_no_other_provider_checked(self):
         self.start()
@@ -712,9 +732,8 @@ class Jobs(unittest.TestCase):
         for review, reason in ((record(**{job.REASON: job.USAGE}), job.USAGE), (record(route="single-app"), job.ONE_APP)):
             job.review_route(review, target)
             self.assertEqual((review["route"][job.REASON], review["label"]), (reason, job.LABEL))
-        review = record()
-        job.review_route(review, record("builder", "a", **{job.REASON: job.USAGE}))
-        self.assertEqual(review["route"][job.REASON], job.USAGE)
+        with self.assertRaisesRegex(ValueError, "different tool for blended review"):  # the builder's reason is not inherited
+            job.review_route(record(), record("builder", "a", **{job.REASON: job.USAGE}))
         secure = {"tool": "claude", "security": "yes"}
         review = record("security-reviewer") | secure
         job.review_route(review, target | secure)

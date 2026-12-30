@@ -1,6 +1,6 @@
 # ATB-007 result
 
-Task: bring the Auditor role and the different-model rule onto `main` without a mandatory launcher, then answer the independent [review](REVIEW.md) its [recheck](REVIEW-2.md) and the [third check](REVIEW-3.md).
+Task: bring the Auditor role and the different-model rule onto `main` without a mandatory launcher, then answer the independent [review](REVIEW.md) its [recheck](REVIEW-2.md), the [third check](REVIEW-3.md) and the [fourth](REVIEW-4.md).
 
 Built by the Claude lead directly. No helper was started. The owner approved the task in the lead's session on 2026-12-30.
 
@@ -43,7 +43,20 @@ Built by the Claude lead directly. No helper was started. The owner approved the
 
 ## Newcomer walkthrough
 
-An agent that had not seen this work followed the README, setup and "A job by hand" on a throwaway project. Setup and both checks ran first time with no launcher. It reported 6 places it was stopped, 11 guesses and 6 contradictions. Answered: setup preconditions and hash steps, the drift message, the project notice file, a warning when the Blueprint folder is not a clean commit, and a by-hand job that names every file, prompt and command. The walkthrough was not repeated after these fixes.
+An agent that had not seen this work followed the README, setup and "A job by hand" on a throwaway project. Setup and both checks ran first time with no launcher. It reported 6 places it was stopped, 11 guesses and 6 contradictions. Answered: setup preconditions and hash steps, the drift message, the project notice file, a warning when the Blueprint folder is not a clean commit, and a by-hand job that names every file, prompt and command. 
+A second fresh agent then did the whole path from an empty folder after the fourth review's fixes. Setup and one job completed with every command exiting as expected. It reported 3 instructions it could not follow literally, 9 guesses and 4 contradictions with role files and the brief template; all are answered in the setup steps and the by-hand job. The path was not walked a third time. Commands were run in Git Bash, not PowerShell.
+
+## Fourth check findings and answers
+
+| Finding | Answer |
+|---|---|
+| High: a verifier inherited the builder's out-of-usage reason | Fixed: the reviewer's own record must hold the reason and the ON setting; test added for the fallback switched off between build and check |
+| High: eight gaps in the by-hand job | Fixed, then walked again by a fresh agent |
+| Medium: backup models | By hand whenever a backup model differs from the role file; the launcher refuses a placeholder model |
+| Medium: one-app project and security review | Team guide says what can finish and what waits |
+| Medium: older rules after an upgrade | Merge checklist in adoption; the upgrade test applies it |
+| Medium: wording scan | Judges each sentence; mixed-sentence case added |
+| Low: owner's first name, stale records, trailing spaces | Fixed |
 
 ## Not done or not checked
 

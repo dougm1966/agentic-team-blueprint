@@ -173,9 +173,11 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str, rea
     if fallback not in ("on", "off"):
         raise ValueError("Set SINGLE-APP FALLBACK to ON or OFF.")
     usage = reason == "usage"
-    if usage and (route != "blended" or fallback != "on" or security == "yes"):
+    if usage and (route != "blended" or fallback != "on" or security == "yes" or not MODEL_ID.fullmatch(model)
+                  or model.upper() in ("UNSET", "MODEL_ID_REQUIRED")):
         raise ValueError("Use --fallback usage only on a blended route with SINGLE-APP FALLBACK: ON, when the other app "
-                         "is out of usage. Security work waits for the security app.")
+                         "is out of usage, and with a real model in this app's role file. Security work waits for "
+                         "the security app.")
     required = {*installed.CORE_ROLES, "security builder"}
     rows = {}
     for name, columns in installed.routing_rows(guide):
@@ -1256,9 +1258,8 @@ def review_route(job: dict, target: dict) -> None:
         raise ValueError("Use an independent reviewer with a different model from the builder.")
     if job["tool"] != target["tool"]:
         return
-    # Same provider on both sides. Each record carries the settings saved when its job started.
-    out_of_usage = any(saved["route"].get(REASON) == USAGE and saved["route"].get("SINGLE-APP FALLBACK") == "on"
-                       for saved in (job, target))
+    # Same provider on both sides. The reviewer's own record must carry the reason and the ON setting saved at its start.
+    out_of_usage = job["route"].get(REASON) == USAGE and job["route"].get("SINGLE-APP FALLBACK") == "on"
     secure = security_review(job["role"], job["security"])
     if job["route"]["ACTIVE ROUTE"] != "single-app" and not secure and not out_of_usage:
         raise ValueError(f"Use a different tool for blended review. Check --tool against {GUIDE} with the owner.")

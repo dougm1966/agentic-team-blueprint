@@ -24,8 +24,8 @@ LAUNCHER: OFF
 - One app only: the owner sets `ACTIVE ROUTE: single-app` and the team works this way all the time.
 - In both cases the check runs in a separate fresh session, on a stronger model than the builder's, from the brief's written acceptance checklist. The builder never certifies its own work.
 - The lead writes "not cross-model" and the reason (one app, or other app out of usage) in the brief and the report. It means not independently checked by another provider. With the launcher ON, add `--fallback usage` to each out-of-usage job; the launcher records the reason.
-- Backup models, chosen by the owner for each app working alone (builder, then checker): none recorded. A launcher job takes its model from the remaining app's own role file, so `--fallback usage` works only when that app's builder and verifier files name different models. Otherwise run the job by hand with the backup models named in the brief.
-- Security work stays on the security app and waits if that app is unavailable.
+- Backup models, chosen by the owner for each app working alone (builder, then checker): none recorded. A launcher job always takes its model from the role file of the app it runs in. If either backup model differs from that app's role file, run the job by hand with the backup models named in the brief, even with the launcher ON.
+- Security work, and the security review every task outside the fast lane needs, stay on the security app and wait if it is unavailable. Meanwhile only fast lane tasks can finish. A project whose one app is not the shipped security app needs the owner to name its app as SECURITY APP, or that work waits.
 - If the lead application itself is not available, the owner tells the other application to switch the lead.
 
 ## Model mapping (complete before launcher jobs)
