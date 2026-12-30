@@ -150,7 +150,10 @@ class Upgrade(Project):
         before = json.loads(manifest.read_text(encoding="utf-8"))["files"]
 
         self.assertIn("Preview only", self.run_setup("update", "--root", ".", "--preview"))
+        self.assertFalse((self.base / "no-launcher").exists())  # the preview wrote nothing outside the project
         self.assertIn("Updating: .claude/agents/team-verifier.md", self.run_setup("update", "--root", "."))
+        outside = [p.name for p in (self.base / "no-launcher").rglob("*") if p.is_file()]
+        self.assertEqual(outside, ["records.guard"])  # the one file the adoption guide discloses
         self.assertIn("PASS", self.run_setup("check-installed", "--root", ".", "--manifest", "team-manifest.json"))
         self.assertIn("PASS", self.run_setup("check-memory"))
         self.assertEqual(len(list(agents.iterdir())), 5)

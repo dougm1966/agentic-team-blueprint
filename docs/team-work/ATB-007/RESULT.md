@@ -10,7 +10,7 @@ Built by the Claude lead directly. No helper was started. The owner approved the
 - The verifier uses a different provider's app from the builder, and the Auditor a different provider's app from the lead. The launcher enforces both for jobs it starts.
 - A project with one app, or a two-app project whose other app is out of usage (`SINGLE-APP FALLBACK: ON`, launcher flag `--fallback usage`), checks with the same provider in a fresh session on a different model. The report is labelled "not cross-model" and the launcher records the reason. Security work stays on the security app.
 - The launcher is optional and off by default (`LAUNCHER: OFF` in the team guide). Launcher steps in the roles, skills and team documents apply only when it is on.
-- `scripts/setup.py` sets up, updates and checks a project from the Blueprint folder. Nothing is installed on the user account.
+- `scripts/setup.py` sets up, updates and checks a project from the Blueprint folder. Setup and the checks write nothing outside the project. Applying an update writes one small guard file under `~/.agentic-team/records/`; an earlier version of this record wrongly said nothing was written there.
 - A five-role project keeps working. The Auditor files and routing row are needed only for an Auditor job.
 - A test fails when a term from a local, ignored list appears in a tracked file.
 

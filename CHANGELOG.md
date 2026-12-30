@@ -4,7 +4,7 @@ Versions follow MAJOR.MINOR.PATCH. While the version starts with 0, any release 
 
 ## Unreleased
 
-- The job launcher is now optional and off by default. A project turns it on with `LAUNCHER: ON` in its team guide. Setup, update and checks run from the Blueprint folder with `scripts/setup.py`; nothing is installed on the user account.
+- The job launcher is now optional and off by default. A project turns it on with `LAUNCHER: ON` in its team guide. Setup, update and checks run from the Blueprint folder with `scripts/setup.py`; setup and the checks write nothing outside the project. Applying an update writes one small guard file under `~/.agentic-team/records/`.
 - Added a sixth role, a read-only Auditor, and the `blueprint-audit` skill. It checks whether the team is following the rules and reports to the owner and lead together. Existing five-role projects keep working; they need the two Auditor files, the skill and an Auditor routing row only to run an Auditor job.
 - One provider checks the other: the verifier uses a different provider's app from the builder, and the Auditor a different provider's app from the lead. A project with one app (`ACTIVE ROUTE: single-app`) keeps working as before. A two-app project whose other app is out of usage may carry on with the remaining app when `SINGLE-APP FALLBACK` is `ON`: add `--fallback usage` to launcher jobs. Such checks use a different model, should use a stronger one, and are labelled "not cross-model"; the launcher records the reason with the job.
 - Upgrade note: no setting needs changing. On a blended route the launcher now refuses an Auditor on the lead's app, and still refuses a verifier on the builder's app, unless `--fallback usage` applies.
