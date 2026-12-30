@@ -6,7 +6,7 @@ Versions follow MAJOR.MINOR.PATCH. While the version starts with 0, any release 
 
 - The job launcher is now optional and off by default. A project turns it on with `LAUNCHER: ON` in its team guide. Setup, update and checks run from the Blueprint folder with `scripts/setup.py`; nothing is installed on the user account.
 - Added a sixth role, a read-only Auditor, and the `blueprint-audit` skill. It checks whether the team is following the rules and reports to the owner and lead together. Existing five-role projects keep working; they need the two Auditor files, the skill and an Auditor routing row only to run an Auditor job.
-- The verifier must use a different model from the builder, and the Auditor a different model from the lead. The launcher refuses a same-model review for jobs it starts.
+- The verifier must use a different provider's app from the builder, and the Auditor a different provider's app from the lead. Same-provider checking needs `SINGLE-APP FALLBACK: ON`, which now ships `OFF`, or the security app rule; it uses a different model and is labelled "not cross-model". The launcher enforces this for jobs it starts.
 - Added a test that fails when a term from a local, ignored list of private names appears in a tracked file. It runs only where that list exists.
 - The launcher reruns a Claude Code job's `Check:` commands itself after the job returns. A check that fails, or that the launcher cannot start, fails the job whatever its report says. Codex jobs are not covered yet. Tested with a stand-in, not on a live job.
 

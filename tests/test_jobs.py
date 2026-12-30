@@ -63,6 +63,8 @@ class Jobs(unittest.TestCase):
         self.guide = (ROOT / "docs/team-work/README.md").read_text(encoding="utf-8")
         self.guide = self.guide.replace("ACTIVE LEAD: UNSET", "ACTIVE LEAD: Codex")
         self.guide = self.guide.replace("ACTIVE ROUTE: UNSET", "ACTIVE ROUTE: single-app")
+        self.assertIn("SINGLE-APP FALLBACK: OFF", self.guide)  # ships off; these tests opt in
+        self.guide = self.guide.replace("SINGLE-APP FALLBACK: OFF", "SINGLE-APP FALLBACK: ON")
         self.guide = self.guide.replace("| UNSET | UNSET |", "| Codex | test-model |")
         self.guide = self.guide.replace("Verifier | Codex | test-model", "Verifier | Codex | test-model-review")
         self.guide = self.guide.replace("Reviewer | Codex", "Reviewer | Claude")
@@ -660,6 +662,24 @@ class Jobs(unittest.TestCase):
         self.finish("check")
         self.finish()
         self.start("audit", "auditor", skill="engineering-quality", error="Install and approve the")
+
+    def test_same_provider_checking_is_refused_unless_the_owner_opts_in(self):
+        """Different models from one provider are not independent."""
+        self.approve("docs/team-work/README.md", self.guide.replace("FALLBACK: ON", "FALLBACK: OFF"))
+        self.start(error="Single-app checking is off")
+        blended = self.guide.replace("ROUTE: single-app", "ROUTE: blended")
+        self.approve("docs/team-work/README.md", blended)
+        self.start(error="Use the other tool for blended reviews")
+        blended = blended.replace("Verifier | Codex", "Verifier | Claude")
+        audit = blended.replace("Auditor | Codex | test-model", "Auditor | Codex | audit-model")
+        name = ".codex/agents/team-auditor.toml"
+        self.approve(name, (self.root / name).read_bytes().replace(b"test-model", b"audit-model"))
+        self.approve("docs/team-work/README.md", audit)
+        self.start("audit", "auditor", skill="blueprint-audit", error="Give the Auditor the other tool")
+        self.approve("docs/team-work/README.md", blended)
+        self.start()
+        self.start("check", "verifier", "build", error="Match the approved lead, tool and model")
+        self.assertIn("Job returned", self.start("check", "verifier", "build", tool="claude"))
 
     def test_security_reviewer_may_share_the_builder_model(self):
         guide = self.guide.replace("Reviewer | Claude | test-model-review", "Reviewer | Claude | test-model")
@@ -1478,6 +1498,20 @@ class Jobs(unittest.TestCase):
         for step in steps:
             self.assertIn(step, guide)
             guide = guide.split(step, 1)[1]
+
+    def test_upgrade_guide_reinstalls_an_enabled_launcher_before_the_preview(self):
+        guide = (ROOT / "docs/ADOPTION.md").read_text(encoding="utf-8")
+        update = guide.split("## Update an installed project")[1]
+        for step in ["1. Stop all launchers", "2. With owner approval", "`LAUNCHER: ON` first reinstalls the launcher",
+                     "scripts/sync-team.py --install-launcher", "checks the printed commit against the approved revision",
+                     'update --root "C:\\Projects\\MyProject" --preview\n', "3. Review the plan", "4. Apply the reviewed plan"]:
+            self.assertIn(step, update)
+            update = update.split(step, 1)[1]
+        optional = guide.split("## Optional: the job launcher")[1].split("\n## ")[0]
+        for step in ["With owner approval", "close launchers on **all** projects", "scripts/sync-team.py --install-launcher",
+                     "Stop if the installer prints a different commit"]:
+            self.assertIn(step, optional)
+            optional = optional.split(step, 1)[1]
 
     def test_update_requires_owner_approval_for_unlisted_role_skills(self):
         target = self.root / "older"

@@ -7,9 +7,9 @@ Framework baseline: one active manager and four specialist roles; project-indepe
 - Additional platform adapters remain unresolved.
 - No third-party skill code incorporated.
 
-## Auditor and different-model checking (2026-12-30)
+## Auditor and other-provider checking (2026-12-30)
 
-The owner approved a sixth role, a read-only Auditor that reports to owner and lead together, and two model rules: the verifier uses a different model from the builder, and the Auditor a different model from the lead. The launcher is optional and off by default: a project turns it on with `LAUNCHER: ON` in its team guide, and every launcher step in the team documents applies only then. Setup, update and the checks run from the Blueprint folder through `scripts/setup.py`. For jobs it starts, the launcher enforces both model rules; the rule does not apply to the security reviewer. A five-role project keeps working until it adds the Auditor. A project with only one model cannot meet the verifier rule; whether to allow a recorded same-model exception is an open owner decision.
+The owner approved a sixth role, a read-only Auditor that reports to owner and lead together, and two independence rules: the verifier uses a different provider's app from the builder, and the Auditor a different provider's app from the lead. A person with one app may still use the Blueprint through `SINGLE-APP FALLBACK: ON`, which ships `OFF`; security work stays on the security app. Both cases use a fresh session on a different model and carry the label "not cross-model". The launcher is optional and off by default: a project turns it on with `LAUNCHER: ON` in its team guide, and every launcher step in the team documents applies only then. Setup, update and the checks run from the Blueprint folder through `scripts/setup.py`. For jobs it starts, the launcher enforces both rules; the different-model check does not apply to the security reviewer. A five-role project keeps working until it adds the Auditor. A project with only one model cannot meet the verifier rule; whether to allow a recorded same-model exception is an open owner decision.
 
 ## Learning loop and operations (2026-12-12)
 

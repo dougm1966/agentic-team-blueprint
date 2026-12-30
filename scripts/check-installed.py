@@ -94,7 +94,7 @@ def model_question(root: Path) -> str | None:
     return (f"OPEN: model not chosen yet: ask the owner. Ask: \"{MODEL_QUESTION}: {', '.join(sorted(names))}?\" "
             f"{suggestion} For Claude, ask plainly. Its settings file can hold secrets and is not opened. "
             f"Record each answer in the model table in {GUIDE} and the model line of each role file, then approve "
-            f"the new hashes in {MANIFEST}. Jobs stay blocked until then.")
+            f"the new hashes in {MANIFEST}. Launcher jobs stay blocked until then. With the launcher off, see the team guide.")
 
 
 class LinkedPath(ValueError):

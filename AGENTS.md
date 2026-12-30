@@ -15,7 +15,7 @@
 - The architect advises on difficult choices. Ask the architect before building when a task adds a module or service, changes a public interface or the data model, adds outside software, reverses a recorded decision, or has failed review twice.
 - Builder implements bounded authorized changes; independent security/privacy reviewer and verifier start fresh, preferably in another model family/application.
 - A same-builder self-check is not independent verification.
-- The verifier uses a different model from the builder, and the Auditor a different model from the lead. If only one model is available, stop and ask the owner.
+- The verifier uses a different provider's app from the builder, and the Auditor a different provider's app from the lead. Same-provider checking needs the owner's SINGLE-APP FALLBACK: ON or the security app rule, a fresh session on a different model and the label "not cross-model". Otherwise stop and ask the owner.
 - The job launcher is optional. Launcher steps in any team document apply only when docs/team-work/README.md says LAUNCHER: ON.
 - Use the Builder row for ordinary builds. With --security yes, use the Security builder row and team-builder role, then a fresh, separate reviewer and verifier. All three use the security app named in the team guide, as do all security reviews. Label same-tool reviews "not cross-model" in the brief and report.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.

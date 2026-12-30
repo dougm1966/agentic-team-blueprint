@@ -181,7 +181,7 @@ flowchart TD
 | Architect | Advises on hard design and security choices | Change files or hand out work |
 | Builder | Makes the approved change and tests it | Certify its own work |
 | Security and privacy reviewer | Reviews the design and the real changes for risk | Fix what it reviews |
-| Verifier | Checks the result against what you asked for, starting fresh, on a different model from the builder | Fix the code it checks |
+| Verifier | Checks the result against what you asked for, starting fresh, on a different provider's app from the builder | Fix the code it checks |
 | Auditor | Checks, when you ask or on your schedule, whether the team followed the rules, and reports to you and the lead together | Change files or approve a build |
 
 The most important idea: **the one who builds is not the one who approves.**
@@ -285,26 +285,43 @@ One app leads, plans and hands out work.
 - If a provider flags a request, stop, tell the owner, and never reword or resend it.
 
 - To switch, tell the assistant "Switch lead to Claude" or "Switch lead to Codex".
-- For ordinary tasks, one app can build and check under the approved fallback. Start fresh and label the work "not cross-model".
+- For ordinary tasks, one app can build and check only if you turn the single-app fallback on; it ships off. Start fresh and label the work "not cross-model".
 - No work is handed out until you have set the lead and the route.
 
 <details><summary>Developer view: routing settings</summary>
 
-The only live settings are three lines at the top of [docs/team-work/README.md](team-work/README.md):
+The only live settings are five lines at the top of [docs/team-work/README.md](team-work/README.md):
 
 ```text
 ACTIVE LEAD: UNSET
 ACTIVE ROUTE: UNSET
-SINGLE-APP FALLBACK: ON
+SINGLE-APP FALLBACK: OFF
+SECURITY APP: Claude
+LAUNCHER: OFF
 ```
 
 Only the owner changes them. The launcher accepts `blended` and `single-app` routes. The same file holds the table of which model does which role. These are rules the assistant follows; no program switches apps for you.
 
 </details>
 
+## A job by hand
+
+This is one whole job with the launcher off, which is the default. `T1` is the task folder name.
+
+1. **Brief.** The lead copies `docs/team-work/BRIEF-TEMPLATE.md` from the Blueprint folder to `docs/team-work/T1/BRIEF.md` in the project and fills in the goal, the files the builder may change, the acceptance checks and the stop conditions. The owner approves it.
+2. **Build.** The lead starts the builder in a fresh session with only this: "You are the team builder. Read `docs/team-work/T1/BRIEF.md` and the files it names. Change only the files it allows. Write what you did and each check you ran, with its result, to `docs/team-work/T1/RESULT.md`." The builder does not commit.
+3. **Check.** The lead starts the verifier fresh, in the other provider's app: "You are the team verifier. Read `docs/team-work/T1/BRIEF.md` and `RESULT.md`. Run the checks yourself. Change no application code. Write PASS or FAIL for each acceptance check to `docs/team-work/T1/VERIFICATION.md`." With one app only, this step needs the owner's `SINGLE-APP FALLBACK: ON`, a different model, and the label "not cross-model" in the brief and the report.
+4. **Finish.** The lead runs `git status --short` and compares the changed files with the brief. On FAIL, the builder fixes and a fresh verifier checks again. On PASS, the lead updates the status and checklist, runs the memory check below from the project root, and asks the owner before committing.
+
+   ```shell
+   python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
+   ```
+
+Nothing automatic confirms these steps happened. The launcher exists for people who want that enforced.
+
 ## Start and finish a job
 
-**This section applies only when a project has turned the optional launcher on** (`LAUNCHER: ON` in its team guide). With the launcher off, the lead hands each helper a written brief, starts it fresh, and a verifier on a different model checks the result against the brief. Setup, updates and the closing checks run through `scripts/setup.py` in the Blueprint folder and need no launcher.
+**This section applies only when a project has turned the optional launcher on** (`LAUNCHER: ON` in its team guide). With the launcher off, the lead hands each helper a written brief, starts it fresh, and a verifier on a different provider's app checks the result against the brief. See [A job by hand](#a-job-by-hand). Setup, updates and the closing checks run through `scripts/setup.py` in the Blueprint folder and need no launcher.
 
 ### Trust model
 

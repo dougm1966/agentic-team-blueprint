@@ -75,7 +75,7 @@ Ask for approval before changing files.
 | 📐 | **Architect** | Advises on hard choices. Called before a new module, a data model change or a second failed review | Changes files |
 | 🔨 | **Builder** | Makes the approved change | Approves its own work |
 | 🔒 | **Reviewer** | Looks for security and privacy risk | Fixes what it reviews |
-| ✅ | **Verifier** | Checks the result with fresh eyes, on a different model from the builder | Edits the code it checks |
+| ✅ | **Verifier** | Checks the result with fresh eyes, on a different provider's app from the builder | Edits the code it checks |
 | 🔎 | **Auditor** | Checks, when you ask or on your schedule, whether the team is following the rules, and reports to you and the lead together | Edits files or approves builds |
 
 You are the **owner**. You approve scope, routing and every consequential step.
@@ -93,7 +93,7 @@ You are the **owner**. You approve scope, routing and every consequential step.
 | 🔍 **Look before you change** | A read-only audit of an existing project and a migration plan you approve | Written rule |
 | 🧭 **Bounded jobs** | Every job has a brief, named files it may change, allowed checks and a stopping point | Launcher |
 | ✋ **One writer at a time** | Two jobs cannot own overlapping files | Launcher |
-| 🕵️ **Independent checking** | A job cannot finish without a separate, passing verifier job on a different model from the builder. Self-review is refused | Launcher |
+| 🕵️ **Independent checking** | A job cannot finish without a separate, passing verifier job. In the standard blended setup the verifier must run on the other provider's app. Same-provider checking needs the owner's opt-in and is labelled "not cross-model". Self-review is refused | Launcher |
 | 🧪 **Honest testing** | Test what users can observe, pick the test by risk, never weaken a test to pass. Bug fixes save proof the bug existed | Written rule |
 | 🛡️ **Protected acceptance tests** | For risky work a separate job writes the tests, and the builder's job stops if it changes them | Launcher, when set up that way |
 | 🔒 **Security work** | A security job needs both a security reviewer and a verifier, on the app you name for security | Launcher |

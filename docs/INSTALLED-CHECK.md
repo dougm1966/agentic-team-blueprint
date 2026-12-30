@@ -32,7 +32,7 @@ python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . -
 
 The checker and job launcher require the project's own `AGENTS.md` to contain the core team rules and have an approved manifest entry. They print the exact missing lines, including the separate Claude Security builder route and fresh Claude review and verification for security work. Preserve project rules, resolve conflicts with the owner and approve the merged hash. The check compares whole lines. A person still needs to review the meaning of surrounding instructions.
 
-While a role has no chosen model, the passing check also prints `OPEN: model not chosen yet: ask the owner` with the question to ask. To suggest an answer it reads one `model` line from Codex's own settings without opening Claude settings. Dispatch stays blocked.
+While a role has no chosen model, the passing check also prints `OPEN: model not chosen yet: ask the owner` with the question to ask. To suggest an answer it reads one `model` line from Codex's own settings without opening Claude settings. Launcher jobs stay blocked. With the launcher off, the model rows may stay unset; see the team guide.
 
 The checker requires the five core paired roles, and the Auditor pair once the project has added it, and checks manifest-listed extra role pairs, declared skills and recorded job skills. It searches agent subfolders and reads the name inside each file. It refuses links, unclear names and any repeat of a team role name, and notes other project agents. It compares exact bytes against the approved manifest. Review drift before any approved baseline update. Inspect other unlisted files, native loading, model availability and permission precedence separately.
 

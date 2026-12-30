@@ -128,6 +128,7 @@ CASES = {
             ("Set one ACTIVE LEAD", "ACTIVE LEAD:", "LEAD:"),
             ("Set an approved lead", "LEAD: Codex", "LEAD: UNSET"),
             ("FALLBACK to ON or OFF", "FALLBACK: ON", "FALLBACK: maybe"),
+            ("Single-app checking is off", "FALLBACK: ON", "FALLBACK: OFF"),
             ("Set one SECURITY APP", "SECURITY APP: Claude", "SECURITY APP: Grok"),
             ("Fix the routing row", "Builder | Codex", "Builder | | Codex"),
             ("exact model", "test-model", "UNSET"),
@@ -140,6 +141,7 @@ CASES = {
             ("Use the lead tool", "Verifier | Codex", "Verifier | Claude"),
             ("Use the other tool", "single-app", "blended"),
             ("different model from the lead", "auditor", "lead"),
+            ("Give the Auditor the other tool", "auditor", "other"),
         ],
     },
     ("Start refused", "Correct the named option, brief or settings file. Wait for active jobs. "
@@ -838,12 +840,21 @@ class RefusalAdvice(unittest.TestCase):
             args = dict(role=before, skill="blueprint-audit")
             broken = approved
             approved = approved.replace("Auditor | Codex | test-model", "Auditor | Codex | audit-model")
+        elif after == "other":
+            args = dict(role=before, skill="blueprint-audit")
+            broken = (approved.replace("ROUTE: single-app", "ROUTE: blended").replace("Verifier | Codex", "Verifier | Claude")
+                      .replace("Auditor | Codex | test-model", "Auditor | Codex | audit-model"))
+            approved = broken.replace("Auditor | Codex", "Auditor | Claude")
+            for name in (".codex/agents/team-auditor.toml", ".claude/agents/team-auditor.md"):
+                p.approve(name, (self.root / name).read_bytes().replace(b"test-model", b"audit-model"))
         else:
             broken = approved.replace(before, after)
         p.approve(GUIDE, broken)
         text = p.start(error=message, **args)
         self.named(text, MANIFEST)
         p.approve(self.named(text, GUIDE), approved)
+        if after == "other":
+            args["tool"] = "claude"
         if after == "lead":
             name = ".codex/agents/team-auditor.toml"
             p.approve(name, (self.root / name).read_bytes().replace(b"test-model", b"audit-model"))

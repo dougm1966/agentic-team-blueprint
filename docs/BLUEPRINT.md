@@ -14,8 +14,8 @@
 | Architect | Read-only hard design, security, migration and contradiction decisions; escalate unresolved policy |
 | Builder | Bounded implementation, focused tests, evidence; one writer per surface |
 | Security & Privacy Reviewer | Independent design and diff review, threat and permission checks; no fixes |
-| Verifier | Fresh independent acceptance, regression and negative tests on a different model from the builder; no fixes |
-| Auditor | Read-only evidence report to owner and lead together, on request or on the owner's schedule, using a different model from the lead |
+| Verifier | Fresh independent acceptance, regression and negative tests on a different provider's app from the builder; no fixes |
+| Auditor | Read-only evidence report to owner and lead together, on request or on the owner's schedule, using a different provider's app from the lead |
 
 - Roles are responsibilities, not a claim that a particular model possesses every skill.
 - Multiple instances of a role are permitted only when useful and safely isolated.

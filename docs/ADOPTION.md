@@ -23,7 +23,7 @@
 
 6. Verify native role loading and host permissions before an approved pilot task.
 
-That is a complete setup. `LAUNCHER: OFF` in `docs/team-work/README.md` is the default: the lead hands out written briefs, a fresh verifier on a different model checks each result, and the closing checks run through `setup.py`.
+That is a complete setup. `LAUNCHER: OFF` in `docs/team-work/README.md` is the default: the lead hands out written briefs, a fresh verifier on a different provider's app checks each result, and the closing checks run through `setup.py`.
 
 ## Optional: the job launcher
 
@@ -56,9 +56,9 @@ Finish every review for a job, then finish the job it reviewed. Use a trusted ou
 
    Projects from before this release have job records without launcher notes. With owner approval, move those `docs/team-work/*/jobs` folders to a backup outside the project before applying the update, and carry unresolved findings forward. Keep records with matching project notes in place. Never manufacture notes. If required originals were lost, follow the [owner-approved fresh start](GUIDE.md#owner-approved-fresh-start).
 
-2. With owner approval, work from a clean, reviewed Blueprint folder. On Windows use PowerShell. Replace the example paths. Stop on any failure. A project that uses the optional launcher reinstalls it first, as described under [Optional: the job launcher](#optional-the-job-launcher), and may run the same commands through it.
+2. With owner approval, work from a clean, reviewed Blueprint folder. On Windows use PowerShell. Replace the example paths. Stop on any failure. A project with `LAUNCHER: ON` first reinstalls the launcher from this Blueprint folder with `python -I -S -B scripts/sync-team.py --install-launcher`, checks the printed commit against the approved revision, and may then run the same commands through it; see [Optional: the job launcher](#optional-the-job-launcher).
 
-   **Adding the Auditor to a five-role project.** A five-role project keeps working as it is. To add the Auditor, run `init` again from the project root: it skips every existing file and adds only what is missing. Review the two new agent files and the two `blueprint-audit` skill files, set their model, add their hashes under `files` in `team-manifest.json`, add an Auditor row to the routing table, and add `LAUNCHER: OFF` under `SECURITY APP` in the team guide. Choose a verifier model different from the builder's, and an Auditor model different from the manager's.
+   **Adding the Auditor to a five-role project.** A five-role project keeps working as it is. To add the Auditor, run `init` again from the project root: it skips every existing file and adds only what is missing. Review the two new agent files and the two `blueprint-audit` skill files, set their model, add their hashes under `files` in `team-manifest.json`, and add an Auditor row to the routing table. Keep the project's own launcher setting: under `SECURITY APP` add `LAUNCHER: ON` if the project already uses the launcher, otherwise `LAUNCHER: OFF`. The team guide has now changed, so refresh its hash under `files` in `team-manifest.json` too, then run `check-installed`. Choose a verifier on a different provider's app from the builder, and an Auditor on a different provider's app from the manager.
 
    ```powershell
    Set-Location "C:\Projects\agentic-team-blueprint"

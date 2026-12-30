@@ -167,9 +167,12 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
     secure = settings["SECURITY APP"] = security_app(guide)
     secure_name = secure.capitalize()
     if lead not in ("codex", "claude") or route not in ("single-app", "blended"):
-        raise ValueError("Set an approved lead and single-app or blended route. UNSET blocks dispatch.")
+        raise ValueError("Set an approved lead and single-app or blended route. UNSET stops launcher jobs.")
     if fallback not in ("on", "off"):
         raise ValueError("Set SINGLE-APP FALLBACK to ON or OFF.")
+    if route == "single-app" and fallback != "on":
+        raise ValueError("Single-app checking is off, so another provider must check the work. Only the owner "
+                         "may set SINGLE-APP FALLBACK: ON; its results are labelled 'not cross-model'.")
     required = {*installed.CORE_ROLES, "security builder"}
     rows = {}
     for name, columns in installed.routing_rows(guide):
@@ -205,6 +208,8 @@ def check_route(guide: str, role: str, tool: str, model: str, security: str) -> 
             raise ValueError(f"Use the lead tool for single-app roles except {secure_name} security work.")
         if route == "blended" and row in REVIEWERS and app == rows["builder"][0]:
             raise ValueError("Use the other tool for blended reviews. Get approval for single-app first.")
+        if route == "blended" and row == "auditor" and app == lead:
+            raise ValueError("Give the Auditor the other tool from the lead. Get approval for single-app first.")
     if role == "auditor" and model.casefold() == rows["manager"][1].casefold():
         raise ValueError("Use a different model from the lead for the Auditor.")
     return settings
@@ -1811,7 +1816,7 @@ def init(root: Path, extra: list[str]) -> None:
     paths = blueprint_files(root, "init", extra)
     files = {
         ".gitignore": ("\n".join(JOB_IGNORES) + "\n").encode(),
-        "docs/PROJECT-STATUS.md": b"# Project status\n\nSet project policy, models and routing before dispatch.\n",
+        "docs/PROJECT-STATUS.md": b"# Project status\n\nSet project policy and the lead before the first job.\n",
         "docs/EXECUTION-CHECKLIST.md": b"# Active work\n",
         "docs/DECISIONS.md": b"# Project decisions\n",
         "docs/team-work/HANDOFF.md": HANDOFF_STUB,
@@ -1850,7 +1855,8 @@ def init(root: Path, extra: list[str]) -> None:
     question = installed.model_question(root)
     if question:
         print(question)
-    print("Review skipped files, set models and routing, and approve the final manifest before dispatch.")
+    print("Review skipped files, set the lead and approve the final manifest before the first job. "
+          "Exact models are required only for launcher jobs.")
 
 
 def replace_approved(root: Path, name: str, digest: str, content: bytes) -> None:

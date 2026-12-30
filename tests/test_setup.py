@@ -1,9 +1,12 @@
 """Setup and checks must work from the Blueprint folder with no launcher installed."""
+import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,7 +17,7 @@ LAUNCHER_STEP = re.compile(r"agentic-team/launcher|outside launcher", re.I)
 CONDITION = re.compile(r"LAUNCHER: ON|launcher is optional|optional launcher|launcher on\b|If AGENTIC_TEAM_HOME", re.I)
 
 
-class Setup(unittest.TestCase):
+class Project(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(dir=os.environ.get("ATB_TEST_USER_TEMP"))
         self.addCleanup(folder.cleanup)
@@ -31,6 +34,8 @@ class Setup(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
+
+class Setup(Project):
     def test_project_is_set_up_and_checked_without_a_launcher(self):
         output = self.run_setup("init", "--root", str(self.project))
         self.assertNotIn("agentic-team/launcher", output.replace("\\", "/"))
@@ -62,20 +67,102 @@ class Setup(unittest.TestCase):
 
 
 class Instructions(unittest.TestCase):
+    def shipped(self):
+        """Every tracked instruction, guide, template and script. Task records and the changelog are history."""
+        names = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
+        keep = [n for n in names if n.endswith((".md", ".json", ".toml", ".py"))
+                and not re.match(r"docs/team-work/ATB-|CHANGELOG\.md|tests/|docs/DECISIONS\.md", n)]
+        self.assertGreater(len(keep), 60)
+        return keep
+
     def test_every_launcher_step_in_the_team_instructions_is_conditional(self):
-        """The files a project receives must not require the launcher."""
-        roles = json.loads((ROOT / "canonical/roles.json").read_text(encoding="utf-8"))["roles"]
-        lines = [(f"roles.json {name}", line) for name, role in roles.items() for line in role["instructions"]]
-        for path in ["AGENTS.md", "CLAUDE.md", "docs/team-work/README.md", "docs/GOAL-PROMPT.md",
-                     *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "canonical/skills").glob("*/SKILL.md"))]:
-            lines += [(path, line) for line in (ROOT / path).read_text(encoding="utf-8").splitlines()]
-        unconditional = [where for where, line in lines if LAUNCHER_STEP.search(line) and not CONDITION.search(line)]
+        """The files a project receives, and the ones an agent reads to set it up, must not require the launcher."""
+        read_by_agents = re.compile(r"AGENTS\.md|CLAUDE\.md|canonical/|templates/|docs/team-work/|"
+                                    r"docs/(ONBOARDING|GOAL-PROMPT|BLUEPRINT|EXISTING-PROJECT-AUDIT)\.md")
+        unconditional = []
+        for name in self.shipped():
+            if read_by_agents.match(name):
+                for number, line in enumerate((ROOT / name).read_text(encoding="utf-8").splitlines(), 1):
+                    if LAUNCHER_STEP.search(line) and not CONDITION.search(line):
+                        unconditional.append(f"{name}:{number}")
         self.assertEqual(unconditional, [])
+
+    def test_no_shipped_file_says_work_is_blocked_without_naming_the_launcher(self):
+        """With the launcher off, unset model rows must not stop hand-run work anywhere in the shipped files."""
+        blocking = re.compile(r"blocks? (work |its )?(dispatch|jobs)|(dispatch|jobs?) (stays?|remains?|is|are) (blocked|on hold)|"
+                              r"dispatch on hold|no dispatch while|keep routing .?unset", re.I)
+        found = []
+        for name in self.shipped():
+            for number, line in enumerate((ROOT / name).read_text(encoding="utf-8").splitlines(), 1):
+                if blocking.search(line) and "launcher" not in line.lower():
+                    found.append(f"{name}:{number}")
+        self.assertEqual(found, [])
 
     def test_the_front_page_does_not_install_the_launcher(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("--install-launcher", readme)
-        self.assertIn("LAUNCHER: OFF", (ROOT / "docs/team-work/README.md").read_text(encoding="utf-8"))
+        guide = (ROOT / "docs/team-work/README.md").read_text(encoding="utf-8")
+        self.assertIn("\nLAUNCHER: OFF\n", guide)
+        self.assertIn("\nSINGLE-APP FALLBACK: OFF\n", guide)
+
+    def test_the_guide_has_a_whole_job_by_hand(self):
+        section = (ROOT / "docs/GUIDE.md").read_text(encoding="utf-8").split("## A job by hand")[1].split("\n## ")[0]
+        for step in ["**Brief.**", "**Build.**", "**Check.**", "other provider's app", "**Finish.**", "setup.py\" check-memory"]:
+            self.assertIn(step, section)
+            section = section.split(step, 1)[1]
+
+
+class Upgrade(Project):
+    """A project made by the earlier public release, upgraded with the current files as the guide describes."""
+    RELEASE = "fb1fa4e"
+
+    def test_five_role_release_upgrades_and_then_adds_the_auditor(self):
+        archive = subprocess.run(["git", "archive", "--format=tar", self.RELEASE], cwd=ROOT, capture_output=True)
+        if archive.returncode:
+            self.skipTest(f"Commit {self.RELEASE} is not in this checkout's history.")
+        old = self.base / "old"
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+            tar.extractall(old, filter="data")
+        code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import job; sys.exit(job.main())")
+        made = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", code, str(old / "scripts"), "init", "--root",
+                               str(self.project)], cwd=self.project, env=self.env, capture_output=True, text=True)
+        self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+        agents = self.project / ".claude/agents"
+        self.assertEqual(len(list(agents.iterdir())), 5)
+        manifest = self.project / "team-manifest.json"
+        before = json.loads(manifest.read_text(encoding="utf-8"))["files"]
+
+        self.assertIn("Preview only", self.run_setup("update", "--root", ".", "--preview"))
+        self.assertIn("Updating: .claude/agents/team-verifier.md", self.run_setup("update", "--root", "."))
+        self.assertIn("PASS", self.run_setup("check-installed", "--root", ".", "--manifest", "team-manifest.json"))
+        self.assertIn("PASS", self.run_setup("check-memory"))
+        self.assertEqual(len(list(agents.iterdir())), 5)
+        self.assertIn("different provider's app", (agents / "team-verifier.md").read_text(encoding="utf-8"))
+
+        # Add the Auditor by the documented steps.
+        created = self.run_setup("init", "--root", ".")
+        new = [".claude/agents/team-auditor.md", ".codex/agents/team-auditor.toml",
+               ".claude/skills/blueprint-audit/SKILL.md", ".agents/skills/blueprint-audit/SKILL.md"]
+        for name in new:
+            self.assertIn(f"Created: {name}", created)
+        record = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(set(record["files"]) - set(new), set(before))
+        for name in new:
+            record["files"][name] = hashlib.sha256((self.project / name).read_bytes()).hexdigest()
+        guide = self.project / "docs/team-work/README.md"
+        text = guide.read_text(encoding="utf-8")
+        self.assertNotIn("LAUNCHER:", text)
+        row = next(line for line in text.splitlines() if line.startswith("| Verifier |"))
+        text = text.replace(row, row + "\n| Auditor | UNSET | UNSET | evidence check |")
+        text = text.replace("SECURITY APP: Claude\n", "SECURITY APP: Claude\nLAUNCHER: OFF\n")
+        guide.write_text(text, encoding="utf-8", newline="\n")
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+        self.run_setup("check-installed", "--root", ".", "--manifest", "team-manifest.json", code=1)
+        record["files"]["docs/team-work/README.md"] = hashlib.sha256(guide.read_bytes()).hexdigest()
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+        checked = self.run_setup("check-installed", "--root", ".", "--manifest", "team-manifest.json")
+        self.assertIn("PASS", checked)
+        self.assertIn("auditor", checked)
 
 
 if __name__ == "__main__":

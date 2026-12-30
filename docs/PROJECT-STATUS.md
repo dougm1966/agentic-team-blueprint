@@ -4,4 +4,4 @@ The job launcher, the start and finish checks and the small tasks rule are merge
 
 Next, the owner chooses the next task. The [documented limits](GUIDE.md#trust-model) still apply. The routing template remains UNSET. No installed project has been upgraded. Install only from a clean, reviewed commit using the [upgrade steps](ADOPTION.md#update-an-installed-project). See the [knowledge index](KNOWLEDGE-INDEX.md).
 
-2026-12-30: [ATB-007](team-work/ATB-007/RESULT.md) adds the Auditor and different-model checking and makes the launcher optional and off by default. Local on `main`, not pushed; independent recheck pending.
+2026-12-30: [ATB-007](team-work/ATB-007/RESULT.md) adds the Auditor and other-provider checking and makes the launcher optional and off by default. Local on `main`, not pushed; independent recheck pending.
