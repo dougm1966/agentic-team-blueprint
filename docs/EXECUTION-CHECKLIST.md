@@ -1,6 +1,7 @@
 # Framework execution checklist
 
-- [ ] Owner decision: publish local `main` as the next version. ATB-007 to ATB-009 are built, reviewed and committed locally, not pushed.
+- [ ] Owner decision: publish local `main` as the next version. Hold until ATB-011 passes: the first update of a real project found faults in the update path.
+- [ ] [ATB-011](team-work/ATB-011/BRIEF.md) — Update an older installation with no hand-typed hashes, and six smaller faults from the first real update. Brief written; not started.
 - [ ] [ATB-010](team-work/ATB-010/BRIEF.md) — An optional automatic test gate for projects that use the Blueprint. Authorized; design first.
 - [ ] [ATB-007](team-work/ATB-007/RESULT.md) — Pass the independent recheck, then the owner decides on the push.
 - [ ] ATB-003 follow-ups — Count unclear reviewer verdicts as failures, cover more secret variable names, refuse unlisted Codex agents that change access and allow a bug fix to record its earlier failing test. See the [earlier fixes](team-work/ATB-003/RESULT.md).
