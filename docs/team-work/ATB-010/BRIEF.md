@@ -42,11 +42,9 @@ Return as text, for the lead to save as `docs/team-work/ATB-010/DESIGN.md`, at m
 
 Stop and report if the design needs the launcher, a secret, or a change to `AGENTS.md` rule lines.
 
-## Part 2 — build (after the lead accepts the design)
+Part 2, the build, is at the end of this brief.
 
-The lead writes `TESTS-BRIEF.md` and the build section of this brief from the accepted design, with the allowed files it names. Tests are written first by a separate job.
-
-## Acceptance checks the design must keep
+## Acceptance checks
 
 | ID | Observable criterion | Evidence |
 |---|---|---|
@@ -69,3 +67,69 @@ The lead writes `TESTS-BRIEF.md` and the build section of this brief from the ac
 ## Review
 
 A fresh Claude session reads this brief, the design, the result and the diff, runs the suite once, and follows the skill on a throwaway project with a real test command, checking that the workflow file it produces is valid and does only what A3 says. Running the workflow on GitHub needs a repository to push to, which needs the owner's yes; until then that part is reported as not checked.
+
+## Part 2 — build, from the accepted design
+
+Status: ON HOLD until the lead session starts it. The design is `DESIGN.md`. The lead accepted its first two recommendations: Python and npm-based Node.js only, and a second, separate approval after the test command is recorded. The third, a live trial on GitHub, waits for the owner's own yes.
+
+Where the work lands: the worker does not commit. Version 0.2.0 stays as it is; this work is kept apart from it until 0.2.0 is published or the owner says otherwise. The lead decides how it is kept apart when it commits.
+
+Worker role / tool / model: team-builder, Codex, the model the lead session names. Tests come first, from `TESTS-BRIEF.md`.
+
+### What to build
+
+1. `init --test-gate` in `scripts/job.py`, off by default, reached through `scripts/setup.py`. It uses init's existing file creation, preview, path safety and skip logic.
+2. It creates one file, `.github/workflows/project-tests.yml`, with one job named `Project tests`, from a template kept in `scripts/job.py`.
+3. The test command comes only from the test-command line of the project's `docs/PROJECT-POLICY.md`. Document that line's exact format in `docs/ADOPTION.md`. Never invent a command, a language version or a package manager.
+4. Two supported cases, on a GitHub-hosted Linux runner: Python (with `requirements.txt` when present) and Node.js with an npm lockfile. Anything else: write nothing and say what the owner must decide.
+5. The workflow file belongs to the project: it is not in `team-manifest.json`, and an update never changes or removes it.
+6. The setup skill asks one more yes-or-no question in plain words, after its four. For a new project it finishes normal setup, records the approved policy, then previews the gate and asks a second yes. The skill stays at 113 lines or fewer; shorten existing wording to make room.
+7. `docs/ADOPTION.md` gets a short section: what the gate does and does not do, how to add it, and the owner's own step to make the check required before merging. README gets one row in its enforcement table and one limit.
+
+### Allowed writes
+
+`scripts/job.py`, `tests/test_refusal_advice.py` (only if a new refusal is added), `skills/blueprint-setup/SKILL.md`, `docs/ADOPTION.md`, `README.md`, `CHANGELOG.md`, `docs/PROJECT-STATUS.md`, `docs/team-work/HANDOFF.md`, `docs/EXECUTION-CHECKLIST.md`.
+
+Not allowed: `tests/test_setup.py` (run it, do not edit it), `scripts/check-installed.py`, `scripts/setup.py`, `AGENTS.md`, `canonical/`, `templates/`, `.github/` of this repository, `docs/private/`, `video/`.
+
+### Commands
+
+From the repository root; in PowerShell start with `Set-Location` to it. Set `AGENTIC_TEAM_HOME` to a scratch folder for manual trials. No network.
+
+- `python -I -S -B scripts/sync-team.py --check`
+- `python -B scripts/check-memory.py --root .`
+- Full suite, one run, not split, with the `claude` and `codex` programs removed from `PATH`: `python -B -m unittest discover -s tests`
+
+### Added acceptance checks
+
+| ID | Observable criterion | Evidence |
+|---|---|---|
+| B1 | A test command that is empty, spans more than one line, or contains `${{` is refused; nothing is written and the message says why | test |
+| B2 | The command appears in the workflow exactly as recorded, as an indented literal block, for commands containing quotes, `&&`, `#` and `:` | test |
+| B3 | A Python project gets a Python setup step and, only when `requirements.txt` exists, an install step. A Node.js project with `package-lock.json` gets a Node setup step and `npm ci` | test |
+| B4 | A project that is neither, or has both, or has a Node project without an npm lockfile: nothing is written and the message names the decision the owner must make | test |
+| B5 | A different existing workflow that already runs the recorded test command is reported and nothing is written | test |
+| B6 | Running `init --test-gate` a second time reports the file as existing and changes nothing | test |
+| B7 | After `update`, an owner-edited `project-tests.yml` is byte-identical and is not listed in the manifest | test |
+| B8 | The workflow contains none of: `secrets.`, `pull_request_target`, a `permissions` entry other than `contents: read`, `curl` or `wget` piped to a shell. It sets `persist-credentials: false` on checkout and a job timeout | test reading the file |
+| B9 | `check-installed` prints the same result for a project with and without the workflow | test |
+
+### GitHub facts not confirmed offline
+
+Mark each of these in the result as confirmed or not, and write the owner-facing text so it does not depend on an unconfirmed one:
+
+- The current major versions of the checkout, Python-setup and Node-setup actions. Use the versions this repository's own `.github/workflows/checks.yml` already uses where it has them; mark any other as unconfirmed.
+- Whether the owner's GitHub plan allows required checks on a private repository.
+- The exact menu names for making a check required. Describe the step in general words ("in the repository's settings, under branch rules, require the check named Project tests") and say the names may differ.
+- Whether the required check is matched by job name or by workflow name.
+- That a failing run actually blocks a merge. Not shown until a live trial.
+
+The README and `docs/ADOPTION.md` must say the gate has not been run on GitHub yet.
+
+### Boundaries and stop conditions
+
+As in the first part of this brief. Also stop and report if a check in `tests/test_setup.py` seems wrong, if the design cannot be followed without a file outside the allowed list, or if the same failure comes back three times.
+
+### Return
+
+As text, for the lead to save as `docs/team-work/ATB-010/RESULT.md`: a dated line naming this brief, what changed per check, every command with its result, each GitHub fact marked confirmed or not, anything not done or not checked.
