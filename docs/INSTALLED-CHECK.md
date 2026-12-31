@@ -19,11 +19,11 @@ For a missing manifest, follow [recovery](ADOPTION.md#recover-an-installation) f
 }
 ```
 
-Include every adopted managed instruction, role, skill and relevant configuration file. After a model substitution, change only `files`. The optional `shipped` map holds original Blueprint hashes before customization. Each entry must name a file in `files` and use 64 lowercase hexadecimal digits. After a reviewed hand merge, use [update --record-merge](ADOPTION.md#update-an-installed-project) to refresh both hashes for the named file.
+Include every adopted managed instruction, role, skill and relevant configuration file. The optional `shipped` map holds original Blueprint hashes before customization. Each entry must name a file in `files` and use 64 lowercase hexadecimal digits. During an update, use [update --record-merge](ADOPTION.md#update-an-installed-project) for each approved model change or hand merge. It records the reviewed file and the current Blueprint version.
 
 Keep the approved manifest in version control or another trusted owner-controlled location. A temporary `pending` map pairs each planned installed hash with its Blueprint hash. Installed checks and jobs stop until you rerun the interrupted update. Never recreate, edit or approve a pending manifest. Never regenerate a manifest to silence drift or include secrets.
 
-Include both sets of role files, both skill trees, scripts, routing and merged instructions. Every managed role, including each approved extra role, must declare both `team-governance` and `living-documentation`. Use a Claude block-style `skills` list and a Codex `developer_instructions` line such as `Required skills: team-governance, living-documentation`. Both skills need approved, nonempty copies under `.agents/skills/` and `.claude/skills/`. A missing declaration or copy stops the installed check, preview and start. Passing `--skill` cannot repair an incomplete role. See [upgrade steps](ADOPTION.md#update-an-installed-project).
+Include both sets of role files, both skill trees, scripts, routing and merged instructions. Every managed role, including each approved extra role, must declare both `team-governance` and `living-documentation`. Use a Claude block-style `skills` list and a Codex `developer_instructions` line such as `Required skills: team-governance, living-documentation`. Both skills need approved, nonempty copies under `.agents/skills/` and `.claude/skills/`. A missing declaration or copy stops the installed check and launcher jobs. Use the [update preview](ADOPTION.md#update-an-installed-project) to find missing copies. Passing `--skill` cannot repair an incomplete role.
 
 Run from the adopted project root using Python 3.11+:
 ```shell
@@ -32,7 +32,9 @@ python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . -
 
 The checker and job launcher require the project's own `AGENTS.md` to contain the core team rules and have an approved manifest entry. They print the exact missing lines, including the Security builder route and separate fresh review and verification for security work on the owner-approved `SECURITY APP`. Preserve project rules, resolve conflicts with the owner and approve the merged hash. The check compares whole lines. A person still needs to review the meaning of surrounding instructions.
 
-The check skips an unused app's role files only if the model table has rows and every app entry is Claude or Codex, ignoring case. Otherwise it checks both. An unset choice or a checked placeholder can trigger `OPEN: model not chosen yet` and name the role.
+The team guide needs one `ACTIVE ROUTE` line set to `blended`, `single-app` or `UNSET`. Any other value fails the installed check.
+
+With a complete model table, a placeholder triggers `OPEN: model not chosen yet` only for a role in the app its row names. Either builder row selects that app's `team-builder` file. The check lists unused placeholders together on one line. An unused role cannot take over when the other app runs out of usage until the owner approves a real model for that file. An unset, incomplete or unreadable table makes the check look at every role file in both apps. All files still undergo the same integrity checks.
 
 The check can print PASS alongside that question. Review all warnings and OPEN items. To suggest an answer the checker reads one `model` line from Codex's own settings without opening Claude settings. With the launcher on, its jobs wait for complete routing. With the launcher off, the owner names the app and model in each brief meanwhile. See the team guide.
 

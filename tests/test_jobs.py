@@ -1543,14 +1543,25 @@ class Jobs(unittest.TestCase):
                     job.installed.check(target, manifest)
 
     def test_upgrade_guide_orders_review_job_update_and_checks(self):
-        guide = (ROOT / "docs/ADOPTION.md").read_text(encoding="utf-8").split("## Update an installed project")[1]
-        steps = ["Finish every review", "then finish the job it reviewed",
-                 "1. Stop all launchers", "move those `docs/team-work/*/jobs` folders", "carry unresolved findings forward",
-                 "2. With owner approval", "scripts/sync-team.py --check",
+        guide = (ROOT / "docs/ADOPTION.md").read_text(encoding="utf-8")
+        update = guide.split("## Update an installed project")[1].split("\n## ")[0]
+        self.assertNotIn("run the printed `init` command", update)
+        no_manual_hashes = "No one needs to type or paste a hash."
+        self.assertNotRegex(update.replace(no_manual_hashes, ""),
+                            r"(?i)\b(?:add|enter|type|paste|copy|insert|write)\b[^.\n]*\bhash(?:es)?\b")
+        steps = ["reviewed Blueprint revision the owner approved", "## Update an installed project",
+                 "Finish every review", "then finish the job it reviewed",
+                 "1. Stop all launchers", "Preserve a recoverable backup",
+                 "move those `docs/team-work/*/jobs` folders", "carry unresolved findings forward",
+                 "2. With owner approval", "Check `git rev-parse HEAD` against the approved revision",
+                 "scripts/sync-team.py --check",
                  'python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\\Projects\\MyProject" --preview\n',
-                 "run the printed `init` command", "add their hashes to `team-manifest.json` and preview again",
-                 "3. Review the plan", "4. Apply the reviewed plan",
+                 no_manual_hashes, "3. Review the plan with the owner",
+                 "Get separate approval for each hand merge", "4. Apply the reviewed plan",
+                 "After approval, apply the same plan",
                  'python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\\Projects\\MyProject"\n',
+                 "After reviewing a hand merge", "--record-merge scripts/job.py --preview",
+                 "--record-merge scripts/job.py\n", "After the update and any approved merges",
                  'python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . --manifest team-manifest.json',
                  'python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory', "commit"]
         for step in steps:
@@ -1575,43 +1586,87 @@ class Jobs(unittest.TestCase):
         target = self.root / "older"
         target.mkdir()
         setup = ["init", "--root", str(target)]
-        self.invoke(setup)
         manifest = target / "team-manifest.json"
-        data = job.load(manifest)
         names = [f"{folder}/skills/living-documentation/SKILL.md" for folder in (".agents", ".claude")]
-        for name in names:
-            (target / name).unlink()
-            del data["files"][name], data["shipped"][name]
         launcher = target / "scripts/job.py"
-        launcher.write_bytes(b"old launcher")
-        data["files"]["scripts/job.py"] = data["shipped"]["scripts/job.py"] = hashlib.sha256(b"old launcher").hexdigest()
-        manifest.write_text(json.dumps(data))
+        save = job.save
+
+        def older_install(path, data):
+            # A fresh init passes the same dictionary for both lists.
+            data["shipped"] = data["shipped"].copy()
+            for name in names:
+                (target / name).unlink()
+                del data["files"][name], data["shipped"][name]
+            launcher.write_bytes(b"old launcher")
+            data["files"]["scripts/job.py"] = data["shipped"]["scripts/job.py"] = hashlib.sha256(b"old launcher").hexdigest()
+            save(path, data)
+
+        with patch.object(job, "save", older_install):
+            self.invoke(setup)
+        mixed = self.root / "edited"
+        shutil.copytree(target, mixed)
         before = manifest.read_bytes()
         update = ["update", "--root", str(target)]
-        for flags in (["--preview"], []):
-            output = self.invoke(update + flags, error="living-documentation")
-            self.assertIn(f'{job.launcher_command()} init --root "{target}"', output)
-            self.assertIn(f'{job.launcher_command()} update --root "{target}" --preview', output)
-            self.assertIn("team-manifest.json", output)
-            self.assertEqual(manifest.read_bytes(), before)
-            self.assertEqual(launcher.read_bytes(), b"old launcher")
-            for name in names:
-                self.assertIn(name, output)
-                self.assertFalse((target / name).exists())
-        output = self.invoke(setup)
+
+        def snapshot(project=target):
+            return {path: path.read_bytes() if path.is_file() else None
+                    for folder in (project, Path(os.environ["AGENTIC_TEAM_LEDGER"]))
+                    for path in folder.rglob("*")}
+
+        def assert_unchanged(project):
+            current = snapshot(project)
+            changed = [path.name for path in original.keys() | current.keys()
+                       if path not in original or path not in current or original[path] != current[path]]
+            self.assertEqual(changed, [])
+
+        unreviewed = self.root / "unreviewed"
+        shutil.copytree(target, unreviewed)
+        original = snapshot(unreviewed)
+        with self.subTest(stage="plain update before preview"):
+            with patch.object(sys, "stdin", io.StringIO("")):
+                self.invoke(["update", "--root", str(unreviewed)], error="STOP:")
+            assert_unchanged(unreviewed)
+        original = snapshot(target)
+        output = self.invoke(update + ["--preview"])
+        self.assertIn("team-manifest.json", output)
         self.assertEqual(manifest.read_bytes(), before)
+        self.assertEqual(launcher.read_bytes(), b"old launcher")
+        assert_unchanged(target)
         for name in names:
-            self.assertIn(f"Created: {name}", output)
-            data["files"][name] = hashlib.sha256((target / name).read_bytes()).hexdigest()
-        self.invoke(update, error="living-documentation")
-        manifest.write_text(json.dumps(data))
-        self.invoke(update + ["--preview"])
-        self.invoke(update)
+            lines = [line.lower() for line in output.splitlines() if name in line]
+            self.assertTrue(any("create" in line for line in lines), output)
+            self.assertTrue(any(re.search(r"record|hash|manifest", line) for line in lines), output)
+            self.assertFalse((target / name).exists())
+        with patch.object(sys, "stdin", io.StringIO("")):
+            self.invoke(update, error="STOP:")
+        assert_unchanged(target)
+        with patch.object(sys, "stdin", io.StringIO("yes\n")):
+            self.invoke(update)
         self.assertEqual(launcher.read_bytes(), (ROOT / "scripts/project-stub.py").read_bytes())
         for name in names:
-            self.assertEqual(job.load(manifest)["shipped"][name], data["files"][name])
+            digest = hashlib.sha256((target / name).read_bytes()).hexdigest()
+            self.assertEqual(job.load(manifest)["files"][name], digest)
+            self.assertEqual(job.load(manifest)["shipped"][name], digest)
         self.assertEqual(len(job.installed.team(target, manifest)), 12)
         self.assertEqual(memory.check(target), [])
+
+        # A different copy at an unlisted path needs a separate, explicit hand merge.
+        target = mixed
+        manifest = target / "team-manifest.json"
+        update = ["update", "--root", str(target)]
+        edited = target / names[0]
+        edited.write_bytes(b"Owner's version\r\n")
+        original = snapshot(target)
+        output = self.invoke(update + ["--preview"])
+        self.assertTrue(any(names[0] in line and "merge by hand" in line.lower()
+                            for line in output.splitlines()), output)
+        assert_unchanged(target)
+        with patch.object(sys, "stdin", io.StringIO("yes\n")):
+            self.invoke(update)
+        self.assertEqual(edited.read_bytes(), b"Owner's version\r\n")
+        self.assertNotIn(names[0], job.load(manifest)["files"])
+        self.assertNotIn(names[0], job.load(manifest)["shipped"])
+        self.assertIn(names[1], job.load(manifest)["files"])
 
     def test_update_preview_merge_and_repeat(self):
         target = self.root / "fresh"

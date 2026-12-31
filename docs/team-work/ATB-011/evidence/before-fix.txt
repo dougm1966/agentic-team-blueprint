@@ -1,0 +1,144 @@
+2026-12-31 | ATB-011 | TESTS-BRIEF.md and BRIEF.md
+Before implementation on main at a0ba819c3d39b31b1862e5c4c334ea8b66a056b8.
+Windows, PowerShell, Python 3.13.3. Local git archive v0.1.0 at 85ab80f4911736cd9b60a8e3becbdc7da361fed9.
+Scratch project, Codex settings and launcher home. No network. Absolute paths replaced with placeholders.
+Fixture B passed its shape checks. Schema 1, 14 files, 8 shipped, 17 absent, no .claude directory.
+The archived installer writes the initial manifest once. Update tests compare its bytes before applying.
+The approval test supplies yes on standard input after preview. The current CLI has no approval prompt.
+A1, A7 and A9 passed. A2, A3, A4, A5, A6 and A8 failed.
+The separate approval test failed on the lock writes and the old refusal.
+
+$ python -B -m unittest discover -s tests -p test_setup.py
+Exit 1
+...........FFFF.....
+======================================================================
+FAIL: test_a2_codex_only_preview_and_apply_match_all_missing_files (test_setup.OlderInstallation.test_a2_codex_only_preview_and_apply_match_all_missing_files)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<Blueprint>\tests\test_setup.py", line 417, in test_a2_codex_only_preview_and_apply_match_all_missing_files
+    output = self.preview()
+             ^^^^^^^^^^^^^^
+  File "<Blueprint>\tests\test_setup.py", line 377, in preview
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+AssertionError: 1 != 0 : WARNING: This Blueprint folder is not a clean Git commit. Set up from a clean, reviewed commit.
+STOP: Required skill files missing from team-manifest.json: .claude/skills/living-documentation/SKILL.md, .claude/skills/team-governance/SKILL.md. With owner approval, run python -I -S -B "<Blueprint>\scripts\setup.py" init --root "<scratch>\project" from the project root. Review the copies, add their approved SHA-256 hashes to files in team-manifest.json, then run python -I -S -B "<Blueprint>\scripts\setup.py" update --root "<scratch>\project" --preview. See docs/ADOPTION.md.
+
+
+======================================================================
+FAIL: test_a3_edited_unlisted_file_is_left_for_a_hand_merge (test_setup.OlderInstallation.test_a3_edited_unlisted_file_is_left_for_a_hand_merge)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<Blueprint>\tests\test_setup.py", line 438, in test_a3_edited_unlisted_file_is_left_for_a_hand_merge
+    output = self.preview()
+             ^^^^^^^^^^^^^^
+  File "<Blueprint>\tests\test_setup.py", line 377, in preview
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+AssertionError: 1 != 0 : WARNING: This Blueprint folder is not a clean Git commit. Set up from a clean, reviewed commit.
+STOP: Required skill files missing from team-manifest.json: .claude/skills/living-documentation/SKILL.md, .claude/skills/team-governance/SKILL.md. With owner approval, run python -I -S -B "<Blueprint>\scripts\setup.py" init --root "<scratch>\project" from the project root. Review the copies, add their approved SHA-256 hashes to files in team-manifest.json, then run python -I -S -B "<Blueprint>\scripts\setup.py" update --root "<scratch>\project" --preview. See docs/ADOPTION.md.
+
+
+======================================================================
+FAIL: test_a4_preview_discloses_outside_writes_without_writing (test_setup.OlderInstallation.test_a4_preview_discloses_outside_writes_without_writing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<Blueprint>\tests\test_setup.py", line 457, in test_a4_preview_discloses_outside_writes_without_writing
+    self.assertTrue(any("records.guard" in line and location.as_posix() in line.replace("\\", "/")
+AssertionError: False is not true : WARNING: This Blueprint folder is not a clean Git commit. Set up from a clean, reviewed commit.
+Merge by hand: AGENTS.md from <Blueprint>\AGENTS.md (keep project instructions, policy and routing)
+Merge by hand: docs/team-work/README.md from <Blueprint>\docs\team-work\README.md (keep project instructions, policy and routing)
+Would update: scripts/job.py
+Would update: .claude/agents/team-manager.md
+Would update: .claude/agents/team-architect.md
+Would update: .claude/agents/team-builder.md
+Would update: .claude/agents/team-security-reviewer.md
+Would update: .claude/agents/team-verifier.md
+Would update: .claude/skills/team-governance/SKILL.md
+Would update: .codex/agents/team-manager.toml
+Would update: .codex/agents/team-architect.toml
+Would update: .codex/agents/team-builder.toml
+Would update: .codex/agents/team-security-reviewer.toml
+Would update: .codex/agents/team-verifier.toml
+Would update: .agents/skills/team-governance/SKILL.md
+Preview only. No files changed.
+
+
+======================================================================
+FAIL: test_a5_init_records_every_new_file_in_an_existing_manifest (test_setup.OlderInstallation.test_a5_init_records_every_new_file_in_an_existing_manifest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<Blueprint>\tests\test_setup.py", line 470, in test_a5_init_records_every_new_file_in_an_existing_manifest
+    self.assertTrue(self.manifest.read_bytes() != self.original_manifest,
+AssertionError: False is not true : init created files but left team-manifest.json unchanged
+
+----------------------------------------------------------------------
+Ran 20 tests in 34.014s
+
+FAILED (failures=4)
+
+$ python -B -m unittest discover -s tests -p test_installed.py
+Exit 1
+.....F.F.....
+======================================================================
+FAIL: test_a6_unused_codex_roles_in_a_blended_team (test_installed.ModelQuestionTests.test_a6_unused_codex_roles_in_a_blended_team)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<Blueprint>\tests\test_installed.py", line 145, in test_a6_unused_codex_roles_in_a_blended_team
+    self.assertNotIn("OPEN:", output)
+AssertionError: 'OPEN:' unexpectedly found in 'PASS: project team rules, approved files, paired roles and declared skills.\nOPEN: model not chosen yet: ask the owner. Ask: "Which app (Codex or Claude) and exact model should each of these roles use: auditor, security-reviewer?" Codex\'s default model could not be read, so ask for it plainly. For Claude, ask plainly. Its settings file can hold secrets and is not opened. Record each answer in the model table in docs/team-work/README.md and the model line of each role file, then approve the new hashes in team-manifest.json. Launcher jobs stay blocked until then. With the launcher off, the owner names the app and model in each brief meanwhile.\n'
+
+======================================================================
+FAIL: test_a8_active_route_accepts_only_the_three_supported_values (test_installed.ModelQuestionTests.test_a8_active_route_accepts_only_the_three_supported_values) (route='both')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<Blueprint>\tests\test_installed.py", line 169, in test_a8_active_route_accepts_only_the_three_supported_values
+    output = self.run_setup(*args, code=1)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<Blueprint>\tests\test_setup.py", line 48, in run_setup
+    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+AssertionError: 0 != 1 : PASS: project team rules, approved files, paired roles and declared skills.
+OPEN: model not chosen yet: ask the owner. Ask: "Which app (Codex or Claude) and exact model should each of these roles use: architect, auditor, builder, manager, security builder, security-reviewer, verifier?" Codex's default model could not be read, so ask for it plainly. For Claude, ask plainly. Its settings file can hold secrets and is not opened. Record each answer in the model table in docs/team-work/README.md and the model line of each role file, then approve the new hashes in team-manifest.json. Launcher jobs stay blocked until then. With the launcher off, the owner names the app and model in each brief meanwhile.
+
+
+----------------------------------------------------------------------
+Ran 13 tests in 11.350s
+
+FAILED (failures=2)
+
+$ python -B -m unittest discover -s tests -p test_jobs.py -k test_update_requires_owner_approval_for_unlisted_role_skills
+Exit 1
+FF
+======================================================================
+FAIL: test_update_requires_owner_approval_for_unlisted_role_skills (test_jobs.Jobs.test_update_requires_owner_approval_for_unlisted_role_skills) (stage='plain update before preview')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<Blueprint>\tests\test_jobs.py", line 1617, in test_update_requires_owner_approval_for_unlisted_role_skills
+    assert_unchanged(unreviewed)
+  File "<Blueprint>\tests\test_jobs.py", line 1609, in assert_unchanged
+    self.assertEqual(changed, [])
+AssertionError: Lists differ: ['.jobs.lock', '90c09497e1753720e2b36ce58f[52 chars]ard'] != []
+
+First list contains 3 additional elements.
+First extra element 0:
+'.jobs.lock'
+
++ []
+- ['.jobs.lock',
+-  '90c09497e1753720e2b36ce58f634e4077f567e2375f662cb1a86accca2098f4',
+-  'records.guard']
+
+======================================================================
+FAIL: test_update_requires_owner_approval_for_unlisted_role_skills (test_jobs.Jobs.test_update_requires_owner_approval_for_unlisted_role_skills)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<Blueprint>\tests\test_jobs.py", line 1619, in test_update_requires_owner_approval_for_unlisted_role_skills
+    output = self.invoke(update + ["--preview"])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<Blueprint>\tests\test_jobs.py", line 165, in invoke
+    self.assertEqual(result, 0, text)
+AssertionError: 1 != 0 : STOP: Required skill files missing from team-manifest.json: .agents/skills/living-documentation/SKILL.md, .claude/skills/living-documentation/SKILL.md. With owner approval, run python -I -S -B "<scratch>\launcher\v1\job.py" init --root "<scratch>\older" from the project root. Review the copies, add their approved SHA-256 hashes to files in team-manifest.json, then run python -I -S -B "<scratch>\launcher\v1\job.py" update --root "<scratch>\older" --preview. See docs/ADOPTION.md.
+
+
+----------------------------------------------------------------------
+Ran 1 test in 1.209s
+
+FAILED (failures=2)

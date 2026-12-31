@@ -14,7 +14,7 @@
 
 3. Preview with `--skill NAME` for each proposed optional skill. Start the first reply with the [questions](#questions-for-the-owner), then summarize the audit in at most three plain sentences. Show every file to create, including the manifest, and every existing file to skip. Use no tables, hashes or per-folder counts in this reply. Review warnings about `CLAUDE.md` limits and missing `.gitignore` rules for `docs/team-work/.jobs.lock`, `docs/team-work/*/jobs/`, `__pycache__/` and `*.pyc`. Check equivalent patterns and exceptions.
 
-   Ask for one approval for the proposed setup and separate approval wherever an existing file needs merging or another action requires it. Show each proposed merge separately. Leave all other skipped files unchanged. Include `git init` in the plan for a new project without Git. Job snapshots require a Git working tree.
+   Ask for one approval for the proposed setup and separate approval for each merge. Show each proposed merge separately, including any missing `.gitignore` lines. On the owner's yes, append only those lines. Setup itself skips an existing `.gitignore`. Leave all other skipped files unchanged. Include `git init` in the plan for a new project without Git. Job snapshots require a Git working tree.
 
    After approval, run `git init` only if needed. Run the same preview command without `--preview`, keeping the same skill options. Compare the output with the approved list. Setup installs nothing on your user account.
 
@@ -29,7 +29,7 @@
    python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
    ```
 
-6. Both checks must pass. Review every warning and OPEN item. The check skips an unused app’s role files only if the model table has rows and every app entry is Claude or Codex, ignoring case. Otherwise it checks both. If it prints `OPEN:`, offer the recommended team again without asking for IDs. Confirm that each app in use loads its roles, supports the selected models and applies the [expected permissions](INSTALLED-CHECK.md#permission-validation). Mark anything unverified as pending. Do not declare the team ready while required settings or checks remain unresolved. With the owner's approval, commit the team files before a separately approved pilot task.
+6. Both checks must pass. Review every warning and OPEN item. A complete model table lets the check identify unused copies of each role. If the table is unset or unreadable, it checks both apps for every role. If it prints `OPEN:`, offer the recommended team again without asking for IDs. Confirm role loading, model support and [expected permissions](INSTALLED-CHECK.md#permission-validation) in a fresh session of each app in use because a running session does not pick up new role files. Mark anything unverified as pending. Do not declare the team ready while required settings or checks remain unresolved. With the owner's approval, commit the team files before a separately approved pilot task.
 
 ## Questions for the owner
 
@@ -81,7 +81,7 @@ The installer refuses a destination inside the Blueprint or a folder with a team
 
 A fresh project gets 39 files. The separate setup skill is outside the nine project skills. They include both sets of six roles, six paired skills, nine project documents with a fresh knowledge index, one refusal notice at `scripts/job.py`, AGENTS.md, CLAUDE.md, .gitignore, memory limits and the manifest.
 
-Every role requires `team-governance` and `living-documentation`. Init also installs `engineering-quality`, `security-privacy-review`, `independent-verification` and `blueprint-audit` for jobs that need them. Add `--skill NAME` to the init command for any extra skill: `ui-accessibility-review`, `existing-project-audit` or `repository-care`. Each adds two files. Review and add their hashes yourself if a manifest already exists.
+Every role requires `team-governance` and `living-documentation`. Init also installs `engineering-quality`, `security-privacy-review`, `independent-verification` and `blueprint-audit` for jobs that need them. Add `--skill NAME` to the init command for any extra skill such as `ui-accessibility-review`, `existing-project-audit` or `repository-care`. Each adds two files. With an existing manifest, `init` records the files it creates and skips existing copies. Finish any pending update first.
 
 Keep the Blueprint folder available for the [guide](GUIDE.md), [setup and audit instructions](ONBOARDING.md), [checks](INSTALLED-CHECK.md), [brief](team-work/BRIEF-TEMPLATE.md), [report](team-work/REPORT-TEMPLATE.md) and migration templates. The project keeps its own current records and history.
 
@@ -91,7 +91,7 @@ If Blueprint files are present but the installation is incomplete, damaged, miss
 
 - **Pending update.** Never recreate or edit a pending manifest. Use the same approved Blueprint revision to preview and resume the [interrupted update](#update-an-installed-project). If recovery fails, restore the matching backups together while idle.
 - **Missing manifest.** Restore the approved manifest from a trusted copy. If none is available, audit the existing files and get approval for the recovery plan first. Use the [installed checks](INSTALLED-CHECK.md#approved-baseline) to review the baseline. Preview any recovery with the original skills before running `init` to rebuild a missing manifest. Review skipped files and approve the hashes of customized copies separately.
-- **Missing or damaged files.** Compare them with the approved manifest and trusted backups. Restore the matching copies or follow the approved [update steps](#update-an-installed-project) for missing roles or skills. Review custom files with the owner before merging.
+- **Missing or damaged files.** Restore missing or damaged files listed in the manifest from trusted backups. If an older installation lacks roles, skills or the launcher notice in both the project and its manifest, follow the [update steps](#update-an-installed-project). Review custom files with the owner before merging.
 
 Run both checks from setup step 5 and review the results against the approved plan. Resume only after recovery is verified.
 
@@ -103,11 +103,11 @@ Finish every review for a job, then finish the job it reviewed. Use a trusted ou
 
    Projects from before this release have job records without launcher notes. With owner approval, move those `docs/team-work/*/jobs` folders to a backup outside the project before applying the update, and carry unresolved findings forward. Keep records with matching project notes in place. Never manufacture notes. If required originals were lost, follow the [owner-approved fresh start](GUIDE.md#owner-approved-fresh-start).
 
-2. With owner approval, work from a clean, reviewed Blueprint folder. Check `git rev-parse HEAD` against the approved revision as in setup step 2. Stop if the revision is unknown, unapproved or different. The preview writes nothing. Applying an update writes `docs/team-work/.jobs.lock` in the project and `records.guard` in its outside records folder. Show the actual project lock and outside records location, including configured overrides, and obtain approval before applying the update. On Windows use PowerShell. Replace the example paths. Stop on any failure. A project with `LAUNCHER: ON` first reinstalls the launcher from this Blueprint folder with `python -I -S -B scripts/sync-team.py --install-launcher`, checks the printed commit against the approved revision, and may then run the same commands through it; see [Optional: the job launcher](#optional-the-job-launcher).
+2. With owner approval, work from a clean, reviewed Blueprint folder. Check `git rev-parse HEAD` against the approved revision as in setup step 2. Stop if the revision is unknown, unapproved or different. The preview writes nothing. Show the owner the actual lock paths it prints. Applying uses `docs/team-work/.jobs.lock` when that folder exists. If the project has job records or its outside records folder exists, applying also uses `records.guard` there, even with the launcher off. Otherwise it writes nothing outside the project. On Windows use PowerShell. Replace the example paths. Stop on any failure. A project with `LAUNCHER: ON` first reinstalls the launcher from this Blueprint folder with `python -I -S -B scripts/sync-team.py --install-launcher`, checks the printed commit against the approved revision, and may then run the same commands through it. See [Optional: the job launcher](#optional-the-job-launcher).
 
    The records folder defaults to `~/.agentic-team/records/`. If `AGENTIC_TEAM_HOME` is set, use its `records/` folder. `AGENTIC_TEAM_LEDGER` overrides both. Each project has its own subfolder there. Include the actual folder and matching notes in the backup.
 
-   **Adding the Auditor to a five-role project.** A five-role project keeps working as it is. To add the Auditor, preview `init` from the project root and get owner approval before running it again: it skips every existing file and adds only what is missing. Review the two new agent files and the two `blueprint-audit` skill files, set their model, add their hashes under `files` in `team-manifest.json`, and add an Auditor row to the routing table. Keep the project's own launcher setting: under `SECURITY APP` add `LAUNCHER: ON` if the project already uses the launcher, otherwise `LAUNCHER: OFF`. The team guide has now changed, so refresh its hash under `files` in `team-manifest.json` too, then run `check-installed`. Follow [model choices](#model-choices) for the project's route.
+   **Adding the Auditor to a five-role project.** An intact five-role team can keep working as it is. To opt in, preview `init` from the project root and get owner approval before applying. It records the new role and skill files. Review both Auditor files and both `blueprint-audit` copies. Add an Auditor row to the routing table and set the selected model. Record each approved edit with `--record-merge` as shown below. Follow [model choices](#model-choices).
 
    **What changes for an existing project.** No setting needs changing. A one-app project (`ACTIVE ROUTE: single-app`) keeps working as before; give its verifier a stronger model than its builder. On a blended route the launcher refuses an Auditor row that names the lead's app. When one app runs out of usage, a blended project with `SINGLE-APP FALLBACK: ON` carries on with the remaining app by adding `--fallback usage` to each launcher job; with `OFF` the work waits.
 
@@ -120,9 +120,9 @@ Finish every review for a job, then finish the job it reviewed. Use a trusted ou
    python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\Projects\MyProject" --preview
    ```
 
-   If preview says `living-documentation` is missing, first preview the printed `init` command with `--preview`. With owner approval, run the printed `init` command without the preview flag. Review the two new files, add their hashes to `team-manifest.json` and preview again. Compare `.agents/skills/living-documentation/SKILL.md` and `.claude/skills/living-documentation/SKILL.md` with the full canonical skill. Init skips existing files and leaves the manifest unchanged. Review skipped copies too. Put each approved lowercase SHA-256 hash under `files` using the method in setup step 5. The same rule applies to any missing required skill.
+   The preview names each file to create, update, record or merge by hand. This includes missing default skills, role files and the notice at `scripts/job.py`, even for an older installation without a Claude folder. Updates keep optional skills limited to the copies already listed in the manifest. No one needs to type or paste a hash.
 
-3. Review the plan with the owner. Get separate approval for each hand merge. The three old entry points under `scripts/` become copies of a small refusal notice. The updater preserves customized or unlisted files. Back those up, compare them with `scripts/project-stub.py` in the trusted release and replace legacy team entry points with that notice only after approval. Record listed hand merges as shown below. For missing roles, skills or launcher notices preview and use outside init with owner approval, inspect each file and add only approved hashes. Init no longer creates local checker scripts. With owner approval, archive obsolete checker notices and remove their entries from both `files` and `shipped` after update recovery is complete. Keep unrelated application scripts. Replace old launcher and checker commands in local instructions, saved commands and automation. Merge the outside memory command into `docs/MEMORY-POLICY.md` and `docs/team-work/README.md`.
+3. Review the plan with the owner. A missing, unlisted team file gets the shipped copy. An identical unlisted copy stays in place. The updater records both kinds in `team-manifest.json`. A different copy stays untouched and unapproved. Get separate approval for each hand merge. Restore missing listed files from the approved backup. The updater replaces only known, unchanged legacy entry points with a refusal notice. It never adds retired checker scripts. Keep unrelated application scripts. Replace old launcher and checker commands in local instructions, saved commands and automation. Merge the outside memory command into `docs/MEMORY-POLICY.md` and `docs/team-work/README.md` where needed.
 4. Apply the reviewed plan, finish any approved merges and run both outside checks as shown below. Do not dispatch until the checks pass. If installation was interrupted, repeat the installation from the same trusted source. If recovery requires rollback, restore the matching backups together while idle.
 
 **Changes to job records**
@@ -151,7 +151,7 @@ Before starting a replacement build or reviewing it, finish every returned revie
 
 Check that every role declares both required skills when merging custom roles. Then check [Codex settings, programs and variables](GUIDE.md#codex-settings-and-programs). A project with other Codex settings, hooks, rules or a Python environment inside its folder must change them before the next job.
 
-After approval, apply the same plan with the preview flag removed.
+After approval, apply the same plan with the preview flag removed. For unlisted roles or skills, confirm the list and answer `yes` when prompted. Any other answer stops before writing files.
 
 ```powershell
 Set-Location "C:\Projects\MyProject"
@@ -160,9 +160,9 @@ python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\Projects
 
 Automatic replacements refresh both hashes. If interrupted, rerun preview and apply from the same Blueprint copy. The manifest keeps the planned hashes in `pending` until the update finishes. Only an exact match, including the selected model, counts as a finished write. Other edits stay in place for review. Keep the manifest under owner control. Never recreate or edit a pending manifest.
 
-The updater leaves project documents, instructions, routing, memory limits and ignore rules in place. An older `AGENTS.md` and team guide still require the launcher for every job and stop work on any UNSET setting. Merge by hand, with the owner, in this order: (1) take the Blueprint's current wording for every launcher, UNSET, verifier, Auditor and fallback line in both files, keeping the project's own lead, route, security app, models and extra rules; (2) add the `LAUNCHER` line, ON only if the project already uses the launcher; (3) record both files' new hashes in `team-manifest.json`; (4) run `check-installed` and `check-memory`. Compare them with this Blueprint, including the Security builder row and job ignore rules. For a model selection alone, approve only the `files` hash.
+The updater leaves project documents, instructions, routing, memory limits and ignore rules in place. Older project rules may require the launcher for every job or stop work on any UNSET setting. Review the current launcher, UNSET, verifier, Auditor and fallback rules in `AGENTS.md` and the team guide with the owner. Keep the project's lead, route, security app, models and extra rules. Check the Security builder row and job ignore rules. If the launcher line is missing, add `LAUNCHER: ON` only if the project already uses it, otherwise `LAUNCHER: OFF`. Record approved edits using the commands below.
 
-After reviewing a hand merge, the owner can record both the local copy and the Blueprint release used for that merge. Use a listed project-relative path with forward slashes. Repeat `--record-merge` for each reviewed file.
+After reviewing a hand merge or model selection, record the approved local copy and the Blueprint version. Use a managed project-relative path with forward slashes, including a previously unlisted role or skill the preview flagged for a hand merge. Repeat `--record-merge` for each reviewed file.
 
 ```powershell
 Set-Location "C:\Projects\MyProject"
@@ -170,7 +170,9 @@ python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\Projects
 python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\Projects\MyProject" --record-merge scripts/job.py
 ```
 
-This approves the named files exactly as they are and records their original Blueprint hashes. It only writes the manifest. Future updates can replace exact copies, including roles with just a model selection. Custom content still needs a hand merge when the Blueprint changes.
+This approves the named files exactly as they are and records their original Blueprint hashes. Apart from the locks shown in the preview, it writes only the manifest. Future updates can replace exact copies, including roles with just a model selection. Custom content still needs a hand merge when the Blueprint changes.
+
+Before the memory check, look for missing project documents. An older one-app project may lack the top-level `CLAUDE.md` as well as the `.claude` folder. Update restores the role and skill files. If a required document is absent from both the project and the manifest, run `python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root . --preview` from the project root. Show every addition and obtain separate approval before repeating without `--preview`. Init records the new files automatically. Restore missing listed documents from the approved backup instead.
 
 After the update and any approved merges, run both checks in the installed project.
 
@@ -180,7 +182,7 @@ python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . -
 python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
 ```
 
-Once both pass, review the changes and, with owner approval, commit the updated files and manifest together before starting new jobs.
+Once both pass, review the changes and confirm the roles load in a fresh session of each app in use. With owner approval, commit the updated files and manifest together before starting new jobs.
 
 ## If you are stuck
 

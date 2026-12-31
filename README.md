@@ -16,7 +16,7 @@
 </div>
 
 > [!NOTE]
-> 🚧 **Early version, honestly labeled (0.1.0).** The rules are in use on the author's own projects. The job launcher has 250+ automated tests and one recorded job on a real project; launcher jobs in Codex have **not been verified yet**. Every claim below says whether it is enforced, written or planned. See the [changelog](CHANGELOG.md).
+> 🚧 **Early version, honestly labeled (0.2.0).** The rules are in use on the author's own projects. The job launcher has 250+ automated tests and one recorded job on a real project; launcher jobs in Codex have **not been verified yet**. Every claim below says whether it is enforced, written or planned. See the [changelog](CHANGELOG.md).
 
 ## 👋 What is it?
 

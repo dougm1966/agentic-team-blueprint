@@ -88,7 +88,7 @@ CASES = {
         "setup": [
             ("Choose a separate", "root"), ("separate Blueprint package", "package"),
             ("Before installing", "drift"), ("Unknown Blueprint skills", "unknown"),
-            ("Review the existing files", "existing"), ("Required skill files missing", "skill"),
+            ("Review the existing files", "existing"), ("No approval", "skill"),
             ("Choose a managed", "unknown merge"), ("Restore the reviewed merge", "missing merge"),
             ("finish the interrupted", "interrupted"), ("Check the pending update", "pending"),
             ("File changed during update", "file race"), ("Manifest changed during update", "manifest race"),
@@ -242,7 +242,7 @@ CASES = {
                     ("Another job changed these records", "tainted"), ("not confirmed", "running")],
     },
     ("Installed check failed", "Correct what the `FAIL` line names and run the check again."): {
-        "installed": [("Drift: ", None)],
+        "installed": [("Drift: ", None), ("Set one ACTIVE ROUTE", "route")],
     },
 }
 
@@ -478,11 +478,12 @@ class RefusalAdvice(unittest.TestCase):
             data["files"].pop(SKILL)
             (self.root / SKILL).unlink()
             p.write(MANIFEST, json.dumps(data))
-            text = p.invoke(update, message)
-            p.invoke(self.command(text, "init"))
-            name = self.named(text, SKILL)
-            p.approve(name, (self.root / name).read_bytes())
+            with patch.object(sys, "stdin", io.StringIO("")):
+                text = p.invoke(update, message)
+            self.assertIn("answer yes", text)
             p.invoke(self.command(text, "update"))
+            with patch.object(sys, "stdin", io.StringIO("yes\n")):
+                p.invoke(update)
         elif kind in ("pending", "interrupted", "dispatch"):
             name = "AGENTS.md" if kind == "pending" else CODEX
             data["pending"] = {name: [p.files[name]] * 2}
@@ -527,16 +528,17 @@ class RefusalAdvice(unittest.TestCase):
             return
         self.retry()
 
-    def installed(self, message, _):
+    def installed(self, message, kind):
         p = self.p
-        original = (self.root / CODEX).read_bytes()
-        p.write(CODEX, "custom")
+        name = GUIDE if kind == "route" else CODEX
+        original = (self.root / name).read_bytes()
+        p.write(name, p.guide.replace("ACTIVE ROUTE: single-app", "ACTIVE ROUTE: both") if kind == "route" else "custom")
         output = io.StringIO()
         args = ["check-installed.py", "--root", str(self.root), "--manifest", str(self.root / MANIFEST)]
         with patch.object(sys, "argv", args), contextlib.redirect_stderr(output), contextlib.redirect_stdout(output):
             self.assertEqual(job.installed.main(), 1)
         self.assertIn(message, output.getvalue())
-        p.write(self.named(output.getvalue(), CODEX), original)
+        p.write(self.named(output.getvalue(), name), original)
         with patch.object(sys, "argv", args), contextlib.redirect_stdout(output):
             self.assertEqual(job.installed.main(), 0)
 

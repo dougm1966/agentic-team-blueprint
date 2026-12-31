@@ -33,9 +33,9 @@ You are giving the owner's project a small AI team with written rules. The owner
 
 Then choose one path. Read the guides in the separate Blueprint folder.
 
-- **Incomplete or damaged installation:** if Blueprint files are present but the installation is incomplete, damaged, missing its manifest or has a pending update, stop normal setup. Follow “Recover an installation” in `docs/ADOPTION.md` with owner approval. Never recreate or edit a pending manifest. Resume only after recovery is verified.
+- **Damaged installation:** if Blueprint files are present and the manifest is missing, unreadable or pending, or a listed file is missing or changed, stop normal setup. Follow “Recover an installation” in `docs/ADOPTION.md` with owner approval. Never recreate or edit a pending manifest. Resume only after recovery is verified.
 - **Empty or brand new project:** go to step 3.
-- **Blueprint installed and its files agree with the manifest:** this is an update. Go to step 6.
+- **Blueprint installed and listed files agree with the manifest:** go to step 6, even if an older project lacks an entire app's folder or files the current Blueprint ships.
 - **Anything else** (existing code, instructions, agents, skills or team records; or you are unsure): follow `docs/EXISTING-PROJECT-AUDIT.md` in the Blueprint folder first. Prepare the report and full manifest, including hashes, yourself. Summarize the report in step 3 and get approval for the exact migration plan in step 4. Keep useful existing work.
 
 ## 3. Ask the owner, in one go
@@ -58,7 +58,7 @@ From the project root, use the real Blueprint path and add `--skill NAME` once p
 python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root . --preview
 ```
 
-Show every file the preview would create, including the manifest. List every existing file setup will skip. For each one that needs editing, show the proposed merge separately in a later reply and obtain approval for it. Leave every other skipped file unchanged. Review setup warnings, including missing `.gitignore` rules, before continuing.
+Show every file the preview would create, including the manifest. List every existing file setup will skip. Show each proposed merge separately in a later reply. Include the exact missing `.gitignore` lines after checking equivalent rules and exceptions. Append just those lines on the owner's separate yes. Setup itself never edits an existing `.gitignore`. Leave all other skipped files unchanged and review every warning.
 
 Include every setting and model, the optional skills and why, and `git init` if needed. For a skipped `AGENTS.md`, compare it with the Blueprint's rules and show the missing lines to append under a new heading. See `docs/ADOPTION.md` for the checks and merge steps.
 
@@ -76,7 +76,7 @@ python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root .
 Skip `git init` in an existing repository. Use the preview's options and check the output against the approved list. Then record the approved choices:
 
 1. At the top of `docs/team-work/README.md`: the lead, the route and, if approved, the security app. In its table: the app and model for each role.
-2. The model line in each role file of the apps in use: `.claude/agents` for Claude, `.codex/agents` for Codex. Leave the other app's files as they are.
+2. Set the model in each role file its table row uses, under `.claude/agents` for Claude or `.codex/agents` for Codex. Both builder rows use `team-builder`. Leave unused copies alone.
 3. Fill in `docs/PROJECT-POLICY.md` with the approved answers. List unanswered items and keep UNCONFIGURED until the owner confirms the policy is complete. Record that confirmation and its date on the “Owner decisions and unresolved questions” line, then change the status to CONFIGURED.
 4. For a skipped `AGENTS.md`, run the installed check from step 7. Append only the approved missing rules word for word under a new heading. Get separate approval for any further changes.
 5. For every file you changed, its new hash under `files` in `team-manifest.json` (not under `shipped`; add an entry for a merged `AGENTS.md`):
@@ -95,18 +95,18 @@ Follow "Update an installed project" in the Blueprint's `docs/ADOPTION.md` from 
 python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root . --preview
 ```
 
-Show the actual project lock and outside records location, including configured overrides, and obtain approval before applying the update. See `docs/ADOPTION.md` for the paths. Run the same command without `--preview` after approval. Get separate approval for each hand merge or launcher reinstall.
+Show every creation, replacement, matching copy to record, hand merge and lock location in the preview. Include any outside records override. Get approval for that list, then repeat without `--preview`. If it prompts, answer `yes` only after the owner has approved that list. The updater records the hashes. Never type or paste one. For each hand merge, show the proposed edits and get a separate yes. After review, repeat the update command with `--record-merge PATH --preview` and then `--record-merge PATH` for each approved hand merge or model change. Get separate approval for any launcher reinstall.
+If a required project document such as `CLAUDE.md` is missing and unlisted, use the separate `init` preview and approval in the update guide before step 7.
 
 ## 7. Check, then report
-
 ```shell
 python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . --manifest team-manifest.json
 python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
 ```
 
-Both checks must pass. Review warnings and OPEN items. The check skips an unused app’s role files only if the model table has rows and every app entry is Claude or Codex, ignoring case. Otherwise it checks both. An unset choice or a checked placeholder can trigger `OPEN: model not chosen yet` and name the role. If the check prints `OPEN:`, offer the recommended team again. Never ask for model IDs.
+Both checks must pass. Review warnings and OPEN items. A complete model table lets the check set aside unused role copies. An unset or unreadable table makes it check both apps. If the check prints `OPEN:`, offer the recommended team again. Never ask for model IDs.
 
-Confirm that each app in use loads its roles, supports the selected models and applies the expected permissions. See `docs/INSTALLED-CHECK.md` for permission checks.
+Confirm role loading, model support and permissions in a fresh session of each app in use because a running session does not pick up new role files. See `docs/INSTALLED-CHECK.md` for permission checks.
 
 Report what was added, skipped or merged and mark anything unverified as pending. Do not declare the team ready while required settings or checks remain unresolved. Say that nothing is committed. Ask before committing. Do not start any task.
 

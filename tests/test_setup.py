@@ -220,6 +220,7 @@ class Upgrade(Project):
     RELEASE = "fb1fa4e"
 
     def test_five_role_release_upgrades_and_then_adds_the_auditor(self):
+        self.env.pop("AGENTIC_TEAM_LEDGER", None)
         archive = subprocess.run(["git", "archive", "--format=tar", self.RELEASE], cwd=ROOT, capture_output=True)
         if archive.returncode:
             self.skipTest(f"Commit {self.RELEASE} is not in this checkout's history.")
@@ -235,11 +236,25 @@ class Upgrade(Project):
         manifest = self.project / "team-manifest.json"
         before = json.loads(manifest.read_text(encoding="utf-8"))["files"]
 
-        self.assertIn("Preview only", self.run_setup("update", "--root", ".", "--preview"))
-        self.assertFalse((self.base / "no-launcher").exists())  # the preview wrote nothing outside the project
+        home = Path(self.env["AGENTIC_TEAM_HOME"])
+        self.assertFalse(any((self.project / "docs/team-work").glob("*/jobs")))
+        self.assertFalse(home.exists())
+        preview = self.run_setup("update", "--root", ".", "--preview")
+        self.assertIn("Preview only", preview)
+        self.assertIn("writes nothing outside the project", preview)
+        self.assertFalse(home.exists())
         self.assertIn("Updating: .claude/agents/team-verifier.md", self.run_setup("update", "--root", "."))
-        outside = [p.name for p in (self.base / "no-launcher").rglob("*") if p.is_file()]
-        self.assertEqual(outside, ["records.guard"])  # the one file the adoption guide discloses
+        self.assertFalse(home.exists())
+
+        # An existing project records folder requires the guard even without jobs.
+        key = hashlib.sha256(self.project.as_posix().casefold().encode()).hexdigest()
+        guard = home / "records" / key / "records.guard"
+        guard.parent.mkdir(parents=True)
+        preview = self.run_setup("update", "--root", ".", "--preview")
+        self.assertIn(str(guard), preview)
+        self.assertEqual(list(guard.parent.iterdir()), [])
+        self.run_setup("update", "--root", ".")
+        self.assertEqual([p for p in home.rglob("*") if p.is_file()], [guard])
         self.assertIn("PASS", self.run_setup("check-installed", "--root", ".", "--manifest", "team-manifest.json"))
         self.assertIn("PASS", self.run_setup("check-memory"))
         self.assertEqual(len(list(agents.iterdir())), 5)
@@ -282,6 +297,236 @@ class Upgrade(Project):
         checked = self.run_setup("check-installed", "--root", ".", "--manifest", "team-manifest.json")
         self.assertIn("PASS", checked)
         self.assertIn("auditor", checked)
+
+
+class OlderInstallation(Project):
+    """ATB-011. Only the archived installer and the setup commands write the manifest."""
+    missing = {
+        ".agents/skills/blueprint-audit/SKILL.md",
+        ".agents/skills/security-privacy-review/SKILL.md",
+        ".codex/agents/team-auditor.toml",
+        ".codex/agents/team-security-reviewer.toml",
+        "scripts/job.py",
+        *(f".claude/agents/team-{role}.md" for role in (
+            "architect", "auditor", "builder", "manager", "security-reviewer", "verifier")),
+        *(f".claude/skills/{skill}/SKILL.md" for skill in (
+            "blueprint-audit", "engineering-quality", "independent-verification",
+            "living-documentation", "security-privacy-review", "team-governance")),
+    }
+    shipped = {
+        *(f".codex/agents/team-{role}.toml" for role in ("architect", "builder", "manager", "verifier")),
+        *(f".agents/skills/{skill}/SKILL.md" for skill in (
+            "engineering-quality", "independent-verification", "living-documentation", "team-governance")),
+    }
+    listed = shipped | {
+        "AGENTS.md", "docs/MEMORY-POLICY.md", "docs/PROJECT-POLICY.md",
+        "docs/team-work/BLUEPRINT-LICENSE.txt", "docs/team-work/README.md", "memory-limits.json",
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.env.pop("AGENTIC_TEAM_LEDGER", None)
+        self.env["CODEX_HOME"] = str(self.base / "no-codex-settings")
+        self.manifest = self.project / "team-manifest.json"
+        self.old = self.base / "old"
+        archive = subprocess.run(["git", "archive", "--format=tar", "v0.1.0"], cwd=ROOT,
+                                 capture_output=True, check=True)
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+            tar.extractall(self.old, filter="data")
+
+    def install(self, *, older=False):
+        # Shape B at the old installer's first save. The release predates the Auditor
+        # and blueprint-audit, and calls its license LICENSE. Never rewrite the manifest.
+        code = """
+import hashlib, json, shutil, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv.pop(1))
+import job
+missing, listed, shipped = json.loads(sys.argv.pop(1))
+if missing:
+    save = job.save
+    def older_install(path, data):
+        root = path.parent
+        for name in missing:
+            (root / name).unlink(missing_ok=True)
+        shutil.rmtree(root / ".claude")
+        (root / "CLAUDE.md").unlink()
+        shutil.copyfile(Path(job.__file__).parents[1] / "LICENSE", root / "docs/team-work/BLUEPRINT-LICENSE.txt")
+        files = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in listed}
+        save(path, {"schema_version": data["schema_version"], "files": files,
+                    "shipped": {name: files[name] for name in shipped}})
+    job.save = older_install
+sys.exit(job.main())
+"""
+        shape = [list(self.missing), list(self.listed), list(self.shipped)] if older else [[], [], []]
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", code, str(self.old / "scripts"),
+                                 json.dumps(shape), "init", "--root", "."], cwd=self.project, env=self.env,
+                                capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        record = self.record()
+        if older:
+            self.assertEqual(set(record), {"schema_version", "files", "shipped"})
+            self.assertEqual(record["schema_version"], 1)
+            self.assertEqual(set(record["files"]), self.listed)
+            self.assertEqual(set(record["shipped"]), self.shipped)
+            self.assertFalse((self.project / ".claude").exists())
+            self.assertEqual(len(self.missing), 17)
+            for name in self.missing:
+                self.assertFalse((self.project / name).exists(), name)
+                self.assertNotIn(name, record["files"])
+                self.assertNotIn(name, record["shipped"])
+        self.original_manifest = self.manifest.read_bytes()
+
+    def record(self):
+        return json.loads(self.manifest.read_bytes())
+
+    def snapshot(self):
+        return {path.relative_to(self.base): path.read_bytes() if path.is_file() else None
+                for path in self.base.rglob("*")}
+
+    def preview(self):
+        self.assertEqual(self.manifest.read_bytes(), self.original_manifest)
+        before = self.snapshot()
+        result = self.setup_result("update", "--root", ".", "--preview")
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout
+
+    def apply(self):
+        # The owner answers only after inspecting the preview. No answer means no approval.
+        self.assertEqual(self.manifest.read_bytes(), self.original_manifest)
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", str(SETUP), "update", "--root", "."],
+                                cwd=self.project, env=self.env, input="yes\n", capture_output=True,
+                                text=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def check_installed(self):
+        self.assertIn("PASS:", self.run_setup("check-installed", "--root", ".", "--manifest", self.manifest.name))
+
+    def assert_added(self, names):
+        record = self.record()
+        self.assertEqual(set(record["files"]) - self.listed, names)
+        self.assertNotIn("pending", record)
+        for name in names:
+            if name == "scripts/job.py":
+                source = ROOT / "scripts/project-stub.py"
+            else:
+                folder, rest = name.split("/", 1)
+                tool = "claude" if folder == ".claude" else "codex"
+                source = ROOT / "templates" / tool / rest
+            content = (self.project / name).read_bytes()
+            self.assertEqual(content, source.read_bytes(), name)
+            digest = hashlib.sha256(content).hexdigest()
+            self.assertEqual(record["files"][name], digest, name)
+            self.assertEqual(record["shipped"][name], digest, name)
+
+    def test_a1_released_installation_updates_and_passes(self):
+        self.install()
+        self.assertIn("Preview only", self.preview())
+        self.apply()
+        self.check_installed()
+
+    def test_a2_codex_only_preview_and_apply_match_all_missing_files(self):
+        self.install(older=True)
+        before = self.snapshot()
+        output = self.preview()
+        self.assertIn("team-manifest.json", output)
+        for name in sorted(self.missing):
+            with self.subTest(name=name):
+                lines = [line.lower() for line in output.splitlines() if name in line]
+                self.assertTrue(any("create" in line for line in lines), output)
+                self.assertTrue(any(re.search(r"record|hash|manifest", line) for line in lines), output)
+        self.apply()
+        created = {path.relative_to("project").as_posix() for path, value in self.snapshot().items()
+                   if path not in before and value is not None and path.is_relative_to("project")}
+        self.assertEqual(created - {"docs/team-work/.jobs.lock"}, self.missing)
+        self.assert_added(self.missing)
+        self.check_installed()
+
+    def test_a3_edited_unlisted_file_is_left_for_a_hand_merge(self):
+        self.install(older=True)
+        name = ".agents/skills/security-privacy-review/SKILL.md"
+        path = self.project / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        edited = b"Owner instructions\r\nKeep these bytes.\r\n"
+        path.write_bytes(edited)
+        output = self.preview()
+        self.assertTrue(any(name in line and "merge by hand" in line.lower()
+                            for line in output.splitlines()), output)
+        self.apply()
+        self.assertEqual(path.read_bytes(), edited)
+        self.assertNotIn(name, self.record()["shipped"])
+        self.assert_added(self.missing - {name})
+
+    def test_a4_preview_discloses_outside_writes_without_writing(self):
+        self.install()
+        self.env["AGENTIC_TEAM_LEDGER"] = str(self.base / "custom-records")
+        output = self.preview()
+        self.apply()
+        outside = [path for path in self.base.rglob("*")
+                   if path.is_file() and not path.is_relative_to(self.project) and not path.is_relative_to(self.old)]
+        if outside:
+            self.assertEqual([path.name for path in outside], ["records.guard"])
+            location = Path(self.env["AGENTIC_TEAM_LEDGER"])
+            self.assertTrue(outside[0].is_relative_to(location))
+            self.assertTrue(any("records.guard" in line and location.as_posix() in line.replace("\\", "/")
+                                for line in output.splitlines()), output)
+        else:
+            self.assertRegex(output, r"(?im)^.*(?:nothing|no files|no writes).*outside.*$")
+
+    def test_a5_init_records_every_new_file_in_an_existing_manifest(self):
+        self.install(older=True)
+        before = self.snapshot()
+        self.assertEqual(self.manifest.read_bytes(), self.original_manifest)
+        self.run_setup("init", "--root", ".")
+        created = {path.relative_to("project").as_posix() for path, value in self.snapshot().items()
+                   if path not in before and value is not None and path.is_relative_to("project")}
+        self.assertTrue(self.missing <= created)
+        self.assertTrue(self.manifest.read_bytes() != self.original_manifest,
+                        "init created files but left team-manifest.json unchanged")
+        for name in sorted(created):
+            with self.subTest(name=name):
+                digest = hashlib.sha256((self.project / name).read_bytes()).hexdigest()
+                self.assertEqual(self.record()["files"].get(name), digest)
+        self.check_installed()
+
+    def test_a9_pending_recovery_and_missing_or_unreadable_manifest(self):
+        self.install()
+        self.preview()
+        # Interrupt the real updater after one replacement. It writes its own checkpoint.
+        code = """
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+import job
+replace = job.replace_approved
+def interrupted(root, name, digest, content):
+    replace(root, name, digest, content)
+    if name != "team-manifest.json":
+        sys.exit(73)
+job.replace_approved = interrupted
+sys.exit(job.main())
+"""
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", code, str(SETUP.parent),
+                                 "update", "--root", "."], cwd=self.project, env=self.env, input="yes\n",
+                                capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 73, result.stdout + result.stderr)
+        self.assertTrue(self.record()["pending"])
+        self.original_manifest = self.manifest.read_bytes()
+        self.assertIn("Would recover", self.preview())
+        self.apply()
+        self.assertNotIn("pending", self.record())
+        self.check_installed()
+
+        self.manifest.rename(self.base / "saved-manifest")
+        for state in ("missing", "unreadable"):
+            if state == "unreadable":
+                self.manifest.mkdir()
+            for flags in (["--preview"], []):
+                with self.subTest(state=state, flags=flags):
+                    before = self.snapshot()
+                    output = self.run_setup("update", "--root", ".", *flags, code=1)
+                    self.assertIn(self.manifest.name, output)
+                    self.assertEqual(self.snapshot(), before)
 
 
 if __name__ == "__main__":

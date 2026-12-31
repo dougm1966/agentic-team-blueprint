@@ -126,6 +126,52 @@ class ModelQuestionTests(Project):
     def test_fresh_setup_asks_for_models(self) -> None:
         self.assertTrue(self.open_lines())
 
+    def test_a6_unused_codex_roles_in_a_blended_team(self):
+        self.choose_models("Codex")
+        guide = self.guide.read_text(encoding="utf-8")
+        guide = guide.replace("ACTIVE ROUTE: single-app", "ACTIVE ROUTE: blended")
+        guide = guide.replace("SECURITY APP: Codex", "SECURITY APP: Claude")
+        for row in ("Security builder", "Security & Privacy Reviewer", "Auditor"):
+            guide = guide.replace(f"| {row} | Codex |", f"| {row} | Claude |")
+        self.approve(self.guide, guide)
+        unused = {"team-security-reviewer", "team-auditor"}
+        for path, text in self.initial_roles.items():
+            if path.suffix == ".md":
+                self.approve(path, text.replace("MODEL_ID_REQUIRED", "test-model"))
+            elif path.stem in unused:
+                self.approve(path, text)
+        output = self.run_setup("check-installed", "--root", ".", "--manifest", self.manifest.name)
+        self.assertIn("PASS:", output)
+        self.assertNotIn("OPEN:", output)
+        notes = [line for line in output.splitlines() if "not used" in line.lower()]
+        self.assertEqual(len(notes), 1, output)
+        for name in ("Codex", "security-reviewer", "auditor", "model table"):
+            self.assertIn(name.lower(), notes[0].lower())
+
+    def test_a7_used_codex_placeholder_and_unset_row_still_ask(self):
+        self.choose_models("Codex")
+        role = self.project / ".codex/agents/team-architect.toml"
+        self.approve(role, self.initial_roles[role])
+        with self.subTest(reason="Codex is selected"):
+            self.assert_open_for("architect")
+        self.approve(role, self.initial_roles[role].replace("MODEL_ID_REQUIRED", "test-model"))
+        guide = self.guide.read_text(encoding="utf-8")
+        self.approve(self.guide, guide.replace("| Architect | Codex | test-model |", "| Architect | UNSET | UNSET |"))
+        with self.subTest(reason="unset row"):
+            self.assert_open_for("architect")
+
+    def test_a8_active_route_accepts_only_the_three_supported_values(self):
+        for route in ("blended", "single-app", "UNSET", "both"):
+            with self.subTest(route=route):
+                self.approve(self.guide, self.initial_guide.replace("ACTIVE ROUTE: UNSET", f"ACTIVE ROUTE: {route}"))
+                args = ("check-installed", "--root", ".", "--manifest", self.manifest.name)
+                if route == "both":
+                    output = self.run_setup(*args, code=1)
+                    for name in ("ACTIVE ROUTE", "blended", "single-app", "UNSET"):
+                        self.assertIn(name, output)
+                else:
+                    self.assertIn("PASS:", self.run_setup(*args))
+
 
 if __name__ == "__main__":
     unittest.main()

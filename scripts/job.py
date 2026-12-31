@@ -1859,6 +1859,11 @@ def init(root: Path, extra: list[str], preview: bool = False) -> None:
         "\n\nSee the Blueprint folder for setup, job instructions and checks in `docs/`, "
         "templates in `docs/team-work/` and optional skills in `canonical/skills/`.\n").encode()
     manifest = local(root, installed.MANIFEST)
+    existing = manifest.exists()
+    if existing:
+        before = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        data = installed.read_manifest(root, manifest)
+        require_finished_update(root, data)
     targets = {name: local(root, name) for name in files}
     planned = {name: files[name] for name, path in targets.items() if not path.exists()}
     if preview and extra:
@@ -1870,7 +1875,7 @@ def init(root: Path, extra: list[str], preview: bool = False) -> None:
             print(f"Existing, skipped: {name}")
             if preview and name == "AGENTS.md":
                 print("Review AGENTS.md and merge any missing team rules by hand with owner approval.")
-            if manifest.exists() or not path.is_file() or path.read_bytes() != files[name]:
+            if existing or not path.is_file() or path.read_bytes() != files[name]:
                 continue
         else:
             if not preview:
@@ -1881,7 +1886,13 @@ def init(root: Path, extra: list[str], preview: bool = False) -> None:
         if name.startswith((".claude/", ".agents/", ".codex/", "scripts/")) or name in (
                 "AGENTS.md", "CLAUDE.md", "docs/team-work/README.md", "docs/PROJECT-POLICY.md"):
             approved[name] = hashlib.sha256(files[name]).hexdigest()
-    if manifest.exists():
+    if existing and approved:
+        data["files"].update(approved)
+        data.setdefault("shipped", {}).update(approved)
+        if not preview:
+            replace_approved(root, installed.MANIFEST, before, json.dumps(data, indent=2, ensure_ascii=False).encode())
+        print(f"{'Would record' if preview else 'Recorded'} created files in {installed.MANIFEST}.")
+    elif existing:
         print(f"Existing, skipped: {installed.MANIFEST}")
     elif approved:
         if not preview:
@@ -1969,57 +1980,87 @@ def recover_updates(root: Path, data: dict, sources: dict[str, Path], preview: b
         if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == expected:
             data["files"][name] = expected
             data["shipped"][name] = shipped
-            print(f"{'Would recover' if preview else 'Recovering'}: {name}")
+            print(f"{'Would recover' if preview else 'Recovering'}: {name} and record hashes in {installed.MANIFEST}")
+
+
+def require_finished_update(root: Path, data: dict) -> None:
+    if "pending" in data:
+        raise ValueError(f'To finish the interrupted update first, run {launcher_command()} update --root "{root}"')
 
 
 def record_merges(root: Path, data: dict, sources: dict[str, Path], names: list[str], preview: bool) -> None:
     for name in dict.fromkeys(names):
-        if name not in sources or name not in data["files"]:
-            raise ValueError(f"Choose a managed Blueprint file already listed in the manifest: {name}. "
+        if name not in sources:
+            raise ValueError(f"Choose a managed Blueprint file for this project: {name}. "
                              "Remove the invalid --record-merge option and retry with --preview.")
         path = local(root, name)
         if not path.is_file():
             raise ValueError(f"Restore the reviewed merge before recording it: {name}")
         data["files"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
         data["shipped"][name] = hashlib.sha256(sources[name].read_bytes()).hexdigest()
-        print(f"{'Would record' if preview else 'Recording'} approved merge: {name}")
+        print(f"{'Would record' if preview else 'Recording'} approved merge: {name} in {installed.MANIFEST}")
+
+
+def update_sources(root: Path, approved: dict) -> dict[str, Path]:
+    """Keep local policy, retired checkers and optional skills out of automatic additions."""
+    sources = blueprint_files(root, "update")
+    # An intact five-role team can still opt into the Auditor later with init.
+    core = {f".{tool}/agents/team-{role}{suffix}"
+            for tool, suffix in (("claude", ".md"), ("codex", ".toml"))
+            for role in installed.CORE_ROLES}
+    auditor = {name for name in sources if Path(name).stem == "team-auditor" or "/skills/blueprint-audit/" in name}
+    needed = core | {"scripts/job.py"} | {name for name in sources
+                                         if "/skills/" in name and Path(name).parent.name in DEFAULT_SKILLS}
+    if core <= approved.keys() and auditor.isdisjoint(approved):
+        needed -= auditor
+    else:
+        needed.update(auditor)
+    return {name: path for name, path in sources.items() if name in approved or name in needed}
+
+
+def needs_record_guard(root: Path) -> bool:
+    # A missing jobs tree alone proves nothing. A launcher may still hold an outside run lock.
+    return run_folder(root).exists() or bool(record_snapshot(root, {}))
 
 
 def update(root: Path, preview: bool, merges: list[str] | None = None) -> None:
-    """Never replace files under a running job. A preview writes nothing, so it needs no lock."""
-    if preview:
-        apply_update(root, preview, merges)
-        return
-    if not local(root, installed.TEAM).is_dir():
-        refuse_running(root)
-        apply_update(root, preview, merges)
-        return
-    with lock(root):
-        refuse_running(root)
-        apply_update(root, preview, merges)
-
-
-def apply_update(root: Path, preview: bool, merges: list[str] | None) -> None:
-    sources = blueprint_files(root, "update")
+    """Get approval for new roles and skills before creating even the project lock."""
     manifest = local(root, installed.MANIFEST)
     original = manifest.read_bytes() if manifest.is_file() else b""
-    before = hashlib.sha256(original).hexdigest()
     data = installed.read_manifest(root, manifest)
+    sources = update_sources(root, data["files"])
+    new_team_files = sorted(name for name in sources.keys() - data["files"].keys() if name != "scripts/job.py")
+    team = local(root, installed.TEAM)
+    if preview:
+        if team.is_dir():
+            print(f"Applying uses the project lock {team / '.jobs.lock'}.")
+        if needs_record_guard(root):
+            print(f"Applying writes this lock outside the project: {run_folder(root) / 'records.guard'}")
+        else:
+            print("Applying writes nothing outside the project while there are no job records or notes.")
+    elif not merges and new_team_files:
+        print("Unlisted roles and skills to review:", *new_team_files, sep="\n")
+        print("Apply the reviewed update? Type yes to continue.", flush=True)
+        if sys.stdin.readline().strip().lower() != "yes":
+            raise ValueError(f'No approval. Review {launcher_command()} update --root "{root}" --preview '
+                             'with the owner, then run without --preview and answer yes to apply.')
+    with ExitStack() as stack:
+        if not preview:
+            if team.is_dir():
+                stack.enter_context(lock(root))
+            if needs_record_guard(root):
+                refuse_running(root)
+        apply_update(root, preview, merges, sources, data, original)
+
+
+def apply_update(root: Path, preview: bool, merges: list[str] | None, sources: dict[str, Path],
+                 data: dict, original: bytes) -> None:
+    before = hashlib.sha256(original).hexdigest()
     approved = data["files"]
-    required = {f"{folder}/skills/{skill}/SKILL.md"
-                for skill in installed.ROLE_SKILLS for folder in (".agents", ".claude")}
-    unlisted = sorted(required - approved.keys())
-    if unlisted:
-        raise ValueError(f"Required skill files missing from {installed.MANIFEST}: {', '.join(unlisted)}. "
-                         f'With owner approval, run {launcher_command()} init --root "{root}" '
-                         "from the project root. Review the copies, add their approved SHA-256 hashes "
-                         f'to files in {installed.MANIFEST}, then run {launcher_command()} update --root "{root}" '
-                         "--preview. See docs/ADOPTION.md.")
     shipped = data.setdefault("shipped", {})
     interrupted = "pending" in data
     if merges:
-        if interrupted:
-            raise ValueError(f'To finish the interrupted update first, run {launcher_command()} update --root "{root}"')
+        require_finished_update(root, data)
         record_merges(root, data, sources, merges, preview)
         if not preview:
             replace_approved(root, installed.MANIFEST, before, json.dumps(data, indent=2, ensure_ascii=False).encode())
@@ -2028,9 +2069,23 @@ def apply_update(root: Path, preview: bool, merges: list[str] | None) -> None:
         recover_updates(root, data, sources, preview)
     prior_shipped = shipped.copy()
     changes = {}
-    recorded = []
+    additions = {}
+    recorded = set()
     for name, source in sources.items():
         if name not in approved:
+            path = local(root, name)
+            content = source.read_bytes()
+            if path.exists():
+                if not path.is_file() or path.read_bytes() != content:
+                    print(f"Merge by hand: {name} from {source} (unlisted project copy)")
+                    continue
+                action = "record matching file"
+            else:
+                additions[name] = content
+                action = "create and record"
+            print(f"{'Would' if preview else 'Will'} {action} in {installed.MANIFEST}: {name}")
+            recorded.add(name)
+            shipped[name] = hashlib.sha256(content).hexdigest()
             continue
         result = update_content(local(root, name), name, source, approved[name], shipped.get(name))
         if result is None:
@@ -2038,12 +2093,11 @@ def apply_update(root: Path, preview: bool, merges: list[str] | None) -> None:
         content, source_hash = result
         if hashlib.sha256(content).hexdigest() != approved[name]:
             changes[name] = content
-            print(f"Would update: {name}" if preview else f"Updating: {name}")
+            print(f"Would update: {name} and record hashes in {installed.MANIFEST}" if preview else f"Updating: {name}")
         elif name not in shipped:
-            recorded.append(name)
+            print(f"{'Would record' if preview else 'Recording'} shipped hash in {installed.MANIFEST}: {name}")
+            recorded.add(name)
         shipped[name] = source_hash
-    if recorded:
-        print(f"{'Would record' if preview else 'Recording'} shipped hashes for {len(recorded)} matching files.")
     if preview or not (changes or recorded or interrupted):
         print("Preview only. No files changed." if preview else "No automatic changes.")
         return
@@ -2064,6 +2118,14 @@ def apply_update(root: Path, preview: bool, merges: list[str] | None) -> None:
                     replace_approved(root, installed.MANIFEST, before, original)
                 raise
             approved[name] = pending[name][0]
+    # Exclusive creation leaves a competing owner's file intact. After interruption,
+    # the next update can recognize any exact copies left outside the manifest.
+    for name, content in additions.items():
+        path = local(root, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(path, content, replace=False)
+    for name in sorted(recorded - approved.keys()):
+        approved[name] = shipped[name]
     payload = json.dumps(data, indent=2, ensure_ascii=False).encode()
     replace_approved(root, installed.MANIFEST, before, payload)
     print("Updated managed files and their hashes. Review manual merges and run the installed check.")

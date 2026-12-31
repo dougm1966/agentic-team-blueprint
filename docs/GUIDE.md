@@ -128,12 +128,12 @@ Full steps: [docs/ONBOARDING.md](ONBOARDING.md) and [docs/ADOPTION.md](ADOPTION.
    | `templates/codex/skills/` | `.agents/skills/` |
 
    Keep `.agents/skills/` even for a Claude-only project. It holds the full text of each installed skill.
-3. Replace `MODEL_ID_REQUIRED` in the role files for each app in use with a model it supports. Unused app files may keep the placeholder. The apps read these files, so do this before a role's first job whether or not you use the launcher.
+3. Replace `MODEL_ID_REQUIRED` in each role file the model table uses. Both builder rows use `team-builder`. Unused copies may keep the placeholder until needed. Choose a supported model before using any role, including during fallback.
 4. Fill in [docs/PROJECT-POLICY.md](PROJECT-POLICY.md) with approved answers. List unanswered items and keep UNCONFIGURED until the owner confirms the policy is complete. Record the approval and date on the “Owner decisions and unresolved questions” line of that file, then update the manifest hash.
 5. Never guess an `UNSET` setting; ask the owner. Review the hashes in `team-manifest.json` and run the [installed check](INSTALLED-CHECK.md).
-6. Review all warnings and OPEN items. Verify role loading, model support and actual host permissions before asking for approval for a pilot task.
+6. Review all warnings and OPEN items. Verify role loading, model support and actual host permissions in a fresh session of each app in use before asking for approval for a pilot task.
 
-Use [setup.py](ADOPTION.md) to preview and copy missing files, list conflicts and write the initial manifest. For an existing installation, run `python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root PATH --preview` from the project root. Follow the [update instructions](ADOPTION.md#update-an-installed-project) to review replacements and merge project rules by hand.
+Use [setup.py](ADOPTION.md) to preview setup and write the initial manifest. For an existing installation, run `python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root PATH --preview` from the project root. Review additions, replacements, matching copies, hand merges and lock locations. Follow the [update instructions](ADOPTION.md#update-an-installed-project) to apply approved changes and record reviewed merges without entering hashes.
 
 </details>
 
@@ -178,7 +178,7 @@ flowchart TD
 | Role | What it does | What it must not do |
 | :--- | :--- | :--- |
 | Manager | Writes the task, hands it out, collects evidence, reports to you | Write application code, except small tasks |
-| Architect | Advises on hard design and security choices | Change files or hand out work |
+| Architect | Advises on hard design choices and, in the project's security app, security design | Change files or hand out work |
 | Builder | Makes the approved change and tests it | Certify its own work |
 | Security and privacy reviewer | Reviews the design and the real changes for risk | Fix what it reviews |
 | Verifier | Checks the result against what you asked for in a fresh session using the active route | Fix the code it checks |

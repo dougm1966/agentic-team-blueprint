@@ -80,27 +80,39 @@ def model_question(root: Path) -> str | None:
     path = local(root, GUIDE)
     guide = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
     rows = routing_rows(guide)
-    apps = {columns[1].lower() if len(columns) > 1 else "" for _, columns in rows}
-    if not apps or not apps <= {"claude", "codex"}:
-        apps = {"claude", "codex"}
+    roles = {name for name, _ in rows}
+    required = {*CORE_ROLES, "security builder"}
+    if any(local(root, name).is_file() for name in (".claude/agents/team-auditor.md",
+                                                    ".codex/agents/team-auditor.toml")):
+        required.add("auditor")
+    complete = (required <= roles and len(roles) == len(rows) and all(
+        len(columns) == 4 and columns[1].lower() in ("claude", "codex")
+        and MODEL_ID.fullmatch(columns[2]) and columns[2].upper() not in UNCHOSEN
+        for _, columns in rows))
+    used = {(columns[1].lower(), "builder" if name == "security builder" else name)
+            for name, columns in rows if len(columns) >= 2}
+    unused = []
     names = {name for name, columns in rows
              if any(value.upper() in UNCHOSEN for value in columns[1:3])}
     for tool, suffix in (("claude", ".md"), ("codex", ".toml")):
-        if tool not in apps:
-            continue
         for role in ROLES:
             file = local(root, f".{tool}/agents/team-{role}{suffix}")
             if file.is_file() and role_info(file, tool)[0] in UNCHOSEN:
-                names.add(role)
+                if complete and (tool, role) not in used:
+                    unused.append(f"{tool.capitalize()} team-{role}")
+                else:
+                    names.add(role)
+    note = "Placeholder roles not used by the model table: " + ", ".join(unused) + "." if unused else ""
     if not names:
-        return None
+        return note or None
     default = codex_default()
     suggestion = (f"Suggested answer for Codex, its own configured default: {default}." if default
                   else "Codex's default model could not be read, so ask for it plainly.")
-    return (f"OPEN: model not chosen yet: ask the owner. Ask: \"{MODEL_QUESTION}: {', '.join(sorted(names))}?\" "
+    return ((note + "\n" if note else "") +
+            f"OPEN: model not chosen yet: ask the owner. Ask: \"{MODEL_QUESTION}: {', '.join(sorted(names))}?\" "
             f"{suggestion} For Claude, ask plainly. Its settings file can hold secrets and is not opened. "
-            f"Record each answer in the model table in {GUIDE} and the model line of each role file, then approve "
-            f"the new hashes in {MANIFEST}. Launcher jobs stay blocked until then. With the launcher off, the owner names the app and model in each brief meanwhile.")
+            f"Record each answer in the model table in {GUIDE} and the matching role file, then record approved "
+            "edits with update --record-merge. Launcher jobs stay blocked until then. With the launcher off, the owner names the app and model in each brief meanwhile.")
 
 
 class LinkedPath(ValueError):
@@ -391,8 +403,8 @@ def team(root: Path, manifest: Path, requested: list[str] = (), role: str = "") 
                 raise ValueError(f"Missing required skills in {rel}: {sorted(missing)}. "
                                  f'Run {launcher_command()} update --root "{root}" '
                                  "--preview. With owner approval, apply the update without --preview. "
-                                 "For manual merges add the missing skills to the role and approve its hash "
-                                 "in team-manifest.json. See docs/ADOPTION.md in the Blueprint folder.")
+                                 "For manual merges add the missing skills to the role and use update --record-merge "
+                                 "after approval. See docs/ADOPTION.md in the Blueprint folder.")
             roles[tool, name] = (path, model, required)
             skills.update(required)
     for tool, name in roles:
@@ -413,7 +425,8 @@ def team(root: Path, manifest: Path, requested: list[str] = (), role: str = "") 
             rel = f"{folder}/skills/{identifier(skill)}/SKILL.md"
             if rel not in approved or not local(root, rel).is_file():
                 raise ValueError(f"Install and approve skill {skill}: {rel}. Check --skill. For a valid skill "
-                                 "install both .agents and .claude copies and add approved hashes to team-manifest.json.")
+                                 "preview the update for missing default skills or use init --skill for an optional skill. "
+                                 "Review both copies. See docs/ADOPTION.md in the Blueprint folder.")
             read_text(local(root, rel))
     return roles
 
@@ -425,6 +438,10 @@ def main(prog=None):
     args = parser.parse_args()
     try:
         team(args.root, args.manifest, args.skill)
+        guide = read_text(local(args.root.resolve(), GUIDE))
+        routes = re.findall(r"^ACTIVE ROUTE:(.*)$", guide, re.M)
+        if len(routes) != 1 or routes[0].strip() not in ("blended", "single-app", "UNSET"):
+            raise ValueError(f"Set one ACTIVE ROUTE in {GUIDE} to blended, single-app or UNSET.")
     except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
