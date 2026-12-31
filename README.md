@@ -149,6 +149,9 @@ The Blueprint depends on the app, not the model inside it. Support for more apps
 | In use on real projects | Team files found in ten of the author's own projects, at different stages of setup. Five have the full setup with the launcher; nine have task records. No independent results yet |
 | A real launcher job in Claude Code | One recorded job on a real project. The launcher found a file written outside the job's allowed files and marked the job failed |
 | A real launcher job in Codex | **Not verified yet** |
+| The setup skill | Followed by fresh agents on four practice projects, and run once in the Codex app on a small practice project. Not yet used on a real project |
+| Team roles loading in Codex | In that practice project a fresh Codex session started the verifier role by name, on the model set in its file, and listed the six project skills. What the helper may write was not tested |
+| Team roles loading in Claude Code | **Not verified yet** for this version |
 | Switching the lead between apps | **Not verified yet** |
 | The audit and migration on a real project | Existing projects were adopted. Whether each followed the full written audit was **not checked** |
 | Time, token or cost savings | **Not measured** |
