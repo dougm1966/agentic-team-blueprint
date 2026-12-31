@@ -1,0 +1,88 @@
+python -B -m unittest discover -s tests -p test_setup.py
+FFFFF.........
+======================================================================
+FAIL: test_preview_lists_every_new_file_without_writing (test_setup.InitPreview.test_preview_lists_every_new_file_without_writing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_setup.py", line 108, in test_preview_lists_every_new_file_without_writing
+    output = self.preview()
+             ^^^^^^^^^^^^^^
+  File "<repo>\tests\test_setup.py", line 91, in preview
+    output = self.run_setup("init", "--root", ".", "--preview", *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>\tests\test_setup.py", line 48, in run_setup
+    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+AssertionError: 2 != 0 : WARNING: This Blueprint folder is not a clean Git commit. Set up from a clean, reviewed commit.
+usage: python -I -S -B "<repo>\scripts\setup.py"
+       [-h] {init,update,start,finish,confirm-owner} ...
+python -I -S -B "<repo>\scripts\setup.py": error: unrecognized arguments: --preview
+
+
+======================================================================
+FAIL: test_preview_matches_init_warnings_and_file_lists (test_setup.InitPreview.test_preview_matches_init_warnings_and_file_lists)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_setup.py", line 139, in test_preview_matches_init_warnings_and_file_lists
+    preview = self.preview()
+              ^^^^^^^^^^^^^^
+  File "<repo>\tests\test_setup.py", line 91, in preview
+    output = self.run_setup("init", "--root", ".", "--preview", *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>\tests\test_setup.py", line 48, in run_setup
+    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+AssertionError: 2 != 0 : WARNING: This Blueprint folder is not a clean Git commit. Set up from a clean, reviewed commit.
+usage: python -I -S -B "<repo>\scripts\setup.py"
+       [-h] {init,update,start,finish,confirm-owner} ...
+python -I -S -B "<repo>\scripts\setup.py": error: unrecognized arguments: --preview
+
+
+======================================================================
+FAIL: test_preview_names_optional_skill_and_lists_both_files (test_setup.InitPreview.test_preview_names_optional_skill_and_lists_both_files)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_setup.py", line 120, in test_preview_names_optional_skill_and_lists_both_files
+    output = self.preview("--skill", skill)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>\tests\test_setup.py", line 91, in preview
+    output = self.run_setup("init", "--root", ".", "--preview", *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>\tests\test_setup.py", line 48, in run_setup
+    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+AssertionError: 2 != 0 : WARNING: This Blueprint folder is not a clean Git commit. Set up from a clean, reviewed commit.
+usage: python -I -S -B "<repo>\scripts\setup.py"
+       [-h] {init,update,start,finish,confirm-owner} ...
+python -I -S -B "<repo>\scripts\setup.py": error: unrecognized arguments: --preview
+
+
+======================================================================
+FAIL: test_preview_preserves_existing_manifest_or_refuses (test_setup.InitPreview.test_preview_preserves_existing_manifest_or_refuses)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_setup.py", line 157, in test_preview_preserves_existing_manifest_or_refuses
+    self.assertIn("team-manifest.json", output)
+AssertionError: 'team-manifest.json' not found in 'WARNING: This Blueprint folder is not a clean Git commit. Set up from a clean, reviewed commit.\nusage: python -I -S -B "<repo>\\scripts\\setup.py"\n       [-h] {init,update,start,finish,confirm-owner} ...\npython -I -S -B "<repo>\\scripts\\setup.py": error: unrecognized arguments: --preview\n'
+
+======================================================================
+FAIL: test_preview_skips_existing_files_and_explains_manual_merge (test_setup.InitPreview.test_preview_skips_existing_files_and_explains_manual_merge)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_setup.py", line 129, in test_preview_skips_existing_files_and_explains_manual_merge
+    output = self.preview()
+             ^^^^^^^^^^^^^^
+  File "<repo>\tests\test_setup.py", line 91, in preview
+    output = self.run_setup("init", "--root", ".", "--preview", *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>\tests\test_setup.py", line 48, in run_setup
+    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+AssertionError: 2 != 0 : WARNING: This Blueprint folder is not a clean Git commit. Set up from a clean, reviewed commit.
+usage: python -I -S -B "<repo>\scripts\setup.py"
+       [-h] {init,update,start,finish,confirm-owner} ...
+python -I -S -B "<repo>\scripts\setup.py": error: unrecognized arguments: --preview
+
+
+----------------------------------------------------------------------
+Ran 14 tests in 18.360s
+
+FAILED (failures=5)
+
+2026-12-30 - A4 fixture correction. One line in CLAUDE.md was below both limits (50 lines and 4,000 bytes). The fixture now writes 51 lines so ordinary init reports the line limit warning.

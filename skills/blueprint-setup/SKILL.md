@@ -1,13 +1,13 @@
 ---
 name: blueprint-setup
-description: Set up or update the Agentic Team Blueprint in the current project. Use when the owner says "set up the Blueprint in this project", "add the agent team here" or "update the Blueprint team". Looks at the project first, asks a few questions, shows one list, waits for one yes, then adds a team suited to the project. Works in Claude Code and Codex.
+description: Set up or update the Agentic Team Blueprint in the current project. Use when the owner says "set up the Blueprint in this project", "add the agent team here" or "update the Blueprint team". Looks at the project first, asks a few questions, shows the exact changes and asks for approval before setup. Works in Claude Code and Codex.
 ---
 
 # Set up the Blueprint in this project
 
 DRAFT. Followed by test agents on two throwaway projects; not yet tried on a real project or in the Codex app.
 
-You are giving the owner's project a small AI team with written rules. The owner may not be a programmer: ask few questions, use plain words, show one clear list and wait for one yes.
+You are giving the owner's project a small AI team with written rules. The owner may not be a programmer: ask few questions, use plain words and show one clear list. Ask for one approval for the proposed setup and separate approval wherever an existing file needs merging or another action requires it.
 
 ## Rules that never bend
 
@@ -21,7 +21,7 @@ You are giving the owner's project a small AI team with written rules. The owner
 
 - Confirm Git and Python 3.11 or newer run on this computer. If not, stop and say what is missing.
 - The project is the folder the owner has open. Confirm its path.
-- The Blueprint folder is a separate, complete copy of the `agentic-team-blueprint` repository, outside the project. If there is none, ask before cloning one. It must be a clean Git checkout: `git status --short` there prints nothing. From that folder run `python -I -S -B scripts/sync-team.py --check`. Stop if either check fails.
+- Use a separate, complete copy of `agentic-team-blueprint` outside the project. Ask before cloning one. In that folder, stop unless `git status --short` prints nothing and `python -I -S -B scripts/sync-team.py --check` passes. Confirm that `git rev-parse HEAD` identifies the reviewed Blueprint revision the owner approved. Stop if the revision is unknown, unapproved or different.
 - In PowerShell, start each group of commands with `Set-Location` to the folder they run in.
 
 ## 2. Look at the project, changing nothing
@@ -31,34 +31,40 @@ You are giving the owner's project a small AI team with written rules. The owner
 - Is the Blueprint already here? Look at `team-manifest.json` and the team files together (`AGENTS.md`, `docs/team-work/`, `.claude/agents`, `.codex/agents`, `.agents/skills`).
 - Does it have its own agents, skills or instruction files?
 
-Then choose one path:
+Then choose one path. Read the guides in the separate Blueprint folder.
 
+- **Incomplete or damaged installation:** if Blueprint files are present but the installation is incomplete, damaged, missing its manifest or has a pending update, stop normal setup. Follow “Recover an installation” in `docs/ADOPTION.md` with owner approval. Never recreate or edit a pending manifest. Resume only after recovery is verified.
 - **Empty or brand new project:** go to step 3.
 - **Blueprint installed and its files agree with the manifest:** this is an update. Go to step 6.
-- **Anything else** (existing code, instructions, agents, skills or team records; a damaged or partial Blueprint; or you are unsure): follow `docs/EXISTING-PROJECT-AUDIT.md` in the Blueprint folder first. Show the owner its report and get a yes for the exact changes before changing anything. Keep what is useful in what they already have. Then continue at step 3 with the approved plan.
+- **Anything else** (existing code, instructions, agents, skills or team records; or you are unsure): follow `docs/EXISTING-PROJECT-AUDIT.md` in the Blueprint folder first. Show the owner the report and get approval for the migration plan. Keep useful existing work and continue at step 3.
 
 ## 3. Ask the owner, in one go
 
 1. Which apps do you use here: Claude Code, Codex or both? Which one leads?
-2. Which model should each role use? Offer a recommendation to approve, so they need not know the roles: a strong model for the manager, architect, security reviewer and verifier; a cheaper one for the builder and security builder; and for the Auditor, with one app, a different model from the manager's.
+2. Which model should each role use? Offer a recommendation to approve, so they need not know the roles: a strong model for the manager, architect, security reviewer and verifier; a cheaper one for the builder and security builder; and a different model from the manager's for the Auditor.
 3. What needs your approval in this project, and how are its tests run?
 
 Work out the rest yourself and say it in the list:
 
-- **One app:** route `single-app`. The verifier uses a stronger model than the builder. Security work is done by the app named as `SECURITY APP`, which ships as Claude, so a Codex-only owner must approve naming Codex there and in the table's Security builder row, or security work waits.
-- **Both apps:** route `blended`. Put the verifier in the other app from the builder and the Auditor in the other app from the lead. Security work goes to the security app.
-- **Optional skills that fit this project.** Every project gets six roles and six skills. Recommend each of these only where it fits, and say why: `ui-accessibility-review` for a project with screens or pages; `repository-care` for a repository other people will see; `existing-project-audit` for a project that had its own team. The Blueprint does not yet design custom roles. Say so, and list the project's own agents and skills that stay in use.
+- **One app:** use `single-app` and a verifier on a stronger model than the builder.
+- **Both apps:** use `blended`. For ordinary work put the verifier in the other app from the builder and the Auditor in the other app from the lead.
+- **Security:** use the owner-approved `SECURITY APP` for the Security builder, every security review and verification of security work. Claude is the default. A Codex-only project needs the owner's approval to select Codex.
+- **Models:** Builder and Security builder share one `team-builder` file per app and must use the same model there. For security work the verifier uses the security app on a stronger model than the builder. Explain any routing change before work starts. See “Model choices” in `docs/ADOPTION.md`.
+- **Optional skills that fit this project.** Every project gets six roles and six skills. This setup skill is separate from the nine project skills. Recommend each of these only where it fits, and say why: `ui-accessibility-review` for a project with screens or pages; `repository-care` for a repository other people will see; `existing-project-audit` for a project that had its own team. The Blueprint does not yet design custom roles. Say so, and list the project's own agents and skills that stay in use.
 
-## 4. Show one list and wait for a yes
+## 4. Show the exact list and ask for approval
 
-Show, in plain words:
+From the project root, use the real Blueprint path and add `--skill NAME` once per proposed optional skill.
 
-- What setup adds, about 39 files plus two for each optional skill: `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `memory-limits.json`, `team-manifest.json`, a notice file at `scripts/job.py`, nine documents under `docs/`, six roles each in `.claude/agents` and `.codex/agents`, and six skills each in `.claude/skills` and `.agents/skills`. Setup has no preview, so name these groups.
-- Which of those already exist here. Setup skips them and leaves them unchanged.
-- If the project has its own `AGENTS.md`: that you will add the Blueprint's team rules at the end of it under a new heading, changing none of the owner's wording. The installed check fails without them.
-- Every setting and model you will record, the optional skills and why, and `git init` if needed.
+```shell
+python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root . --preview
+```
 
-Ask: "Shall I make exactly these changes?" Wait.
+Show every file the preview would create, including the manifest. List every existing file setup will skip. For each one that needs editing, show the proposed merge separately and obtain approval for it. Leave every other skipped file unchanged. Review setup warnings, including missing `.gitignore` rules, before continuing.
+
+Include every setting and model, the optional skills and why, and `git init` if needed. For a skipped `AGENTS.md`, compare it with the Blueprint's rules and show the missing lines to append under a new heading. See `docs/ADOPTION.md` for the checks and merge steps.
+
+Ask: "Shall I make exactly these changes?" Wait for setup approval and separate approval for each merge.
 
 ## 5. Set up
 
@@ -69,12 +75,12 @@ git init
 python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root .
 ```
 
-Skip `git init` in an existing repository. Then record the approved choices:
+Skip `git init` in an existing repository. Use the preview's options and check the output against the approved list. Then record the approved choices:
 
 1. At the top of `docs/team-work/README.md`: the lead, the route and, if approved, the security app. In its table: the app and model for each role.
 2. The model line in each role file of the apps in use: `.claude/agents` for Claude, `.codex/agents` for Codex. Leave the other app's files as they are.
-3. `docs/PROJECT-POLICY.md`: the lines the owner has answered. Leave the others and its status line as they are, and report the file as unfinished.
-4. An existing `AGENTS.md` that setup skipped: run the installed check from step 7, and add each rule it reports missing, word for word, at the end of the file under a heading such as `## Agentic Team Blueprint rules`.
+3. Fill in the approved answers in `docs/PROJECT-POLICY.md`. List unanswered items for the owner. Keep the status UNCONFIGURED until the owner confirms the policy is complete, then record that approval and update its manifest hash.
+4. For a skipped `AGENTS.md`, run the installed check from step 7. Append only the approved missing rules word for word under a new heading. Get separate approval for any further changes.
 5. For every file you changed, its new hash under `files` in `team-manifest.json` (not under `shipped`; add an entry for a merged `AGENTS.md`):
 
    ```shell
@@ -85,13 +91,13 @@ Go to step 7.
 
 ## 6. Update
 
-Follow "Update an installed project" in the Blueprint's `docs/ADOPTION.md` from its first step. In short: confirm no work is in progress, keep a backup the owner can restore (a commit is enough), and note the project's `LAUNCHER` setting so it stays as it is. Run the preview, which writes nothing, and explain what it lists:
+Follow "Update an installed project" in the Blueprint's `docs/ADOPTION.md` from its first step. Confirm no work is in progress and keep the project's `LAUNCHER` setting. Preserve a recoverable backup of the project, manifest, uncommitted work, job records and any matching outside launcher files and notes. A commit alone may be insufficient. Run the preview and explain what it lists:
 
 ```shell
 python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root . --preview
 ```
 
-Applying the update writes a lock file in the project and one small guard file under `~/.agentic-team/records/` on the user account. Say so in the list and get a yes before running the same command without `--preview`. Files marked "Merge by hand" keep the project's content; merge them with the owner. If the project uses the launcher and it needs reinstalling, stop and get a separate yes.
+Show the actual project lock and outside records location, including configured overrides, and obtain approval before applying the update. See `docs/ADOPTION.md` for the paths. Run the same command without `--preview` after approval. Get separate approval for each hand merge or launcher reinstall.
 
 ## 7. Check, then report
 
@@ -100,8 +106,8 @@ python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . -
 python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
 ```
 
-Both must say PASS. An `OPEN` line about models lists roles with no model in either app's files and may suggest one; it is only a suggestion. It is fine when the only files still holding `MODEL_ID_REQUIRED` belong to an app the owner does not use. Anything else is unfinished. Ask the owner to confirm their app lists the team roles (in Claude Code, `/agents`).
+Both checks must pass. Review every warning and OPEN item against the routing table and both sets of role files. Unused app files may retain MODEL_ID_REQUIRED. Confirm that each app in use loads its roles, supports the selected models and applies the expected permissions. See `docs/INSTALLED-CHECK.md` for permission checks.
 
-Report in a few lines: what was added, what was left alone, what is unverified or still to decide, and that nothing is committed. Do not call the team ready while a required setting or check is open. Ask before committing. Do not start any task.
+Report what was added, skipped or merged and mark anything unverified as pending. Do not declare the team ready while required settings or checks remain unresolved. Say that nothing is committed. Ask before committing. Do not start any task.
 
 Afterwards the lead follows the project's `AGENTS.md` and `docs/team-work/README.md`. One whole job, step by step, is "A job by hand" in the Blueprint's `docs/GUIDE.md`.

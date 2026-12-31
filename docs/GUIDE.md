@@ -13,7 +13,7 @@
 <td align="center"><h2>6</h2>Team roles</td>
 <td align="center"><h2>9</h2>Skills</td>
 <td align="center"><h2>2</h2>Apps with templates</td>
-<td align="center"><h2>5</h2>Scripts</td>
+<td align="center"><h2>7</h2>Scripts</td>
 </tr>
 </table>
 
@@ -92,7 +92,7 @@ Approval to investigate is not approval to migrate. Deployment, destructive acti
 
 **Ask your assistant for a read-only audit.**
 
-1. Get a copy of this repository. Keep it in its own folder, so it cannot overwrite your files.
+1. Get a copy of this repository. Keep it in its own folder, so it cannot overwrite your files. Check the [approved revision](ADOPTION.md) before setup.
 
    ```shell
    git clone https://github.com/dougm1966/agentic-team-blueprint
@@ -107,7 +107,7 @@ Approval to investigate is not approval to migrate. Deployment, destructive acti
    Ask for approval before changing files.
    ```
 
-4. Read the report. Say yes only to the changes you understand.
+4. Review the exact preview. Approve the setup and each proposed merge separately.
 
 You do not need a new API key (a secret code that lets a program use a paid service). Your app can keep using the sign-in it already has.
 
@@ -117,7 +117,7 @@ A brand new project skips the audit. The assistant proposes a setup, and you app
 
 Full steps: [docs/ONBOARDING.md](ONBOARDING.md) and [docs/ADOPTION.md](ADOPTION.md).
 
-1. Run init after approval. It starts fresh status files and skips existing files. Keep this guide and the templates in the Blueprint folder.
+1. Run `init --preview` to list the exact additions and skips. After approval, run init with the same options without `--preview`. Get separate approval for each merge. Keep this guide and the templates in the Blueprint folder.
 2. Init puts the selected templates where each app reads them.
 
    | From | To |
@@ -128,12 +128,12 @@ Full steps: [docs/ONBOARDING.md](ONBOARDING.md) and [docs/ADOPTION.md](ADOPTION.
    | `templates/codex/skills/` | `.agents/skills/` |
 
    Keep `.agents/skills/` even for a Claude-only project. It holds the full text of each installed skill.
-3. Replace every `MODEL_ID_REQUIRED` in the role files with a model your app really supports. The apps read these files, so do this before a role's first job whether or not you use the launcher.
-4. Fill in [docs/PROJECT-POLICY.md](PROJECT-POLICY.md): stack, environments, protected actions and test commands.
+3. Replace `MODEL_ID_REQUIRED` in the role files for each app in use with a model it supports. Unused app files may keep the placeholder. The apps read these files, so do this before a role's first job whether or not you use the launcher.
+4. Fill in [docs/PROJECT-POLICY.md](PROJECT-POLICY.md) with approved answers. List unanswered items and keep UNCONFIGURED until the owner confirms the policy is complete. Record that approval and update the manifest hash.
 5. Never guess an `UNSET` setting; ask the owner. Review the hashes in `team-manifest.json` and run the [installed check](INSTALLED-CHECK.md).
-6. Verify role loading and real host permissions, then approve one harmless pilot task.
+6. Review all warnings and OPEN items. Verify role loading, model support and actual host permissions before asking for approval for a pilot task.
 
-Use [init](ADOPTION.md) to copy missing files, list conflicts and write the initial manifest. For an existing installation, run `python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root PATH --preview` from the project root. Follow the [update instructions](ADOPTION.md#update-an-installed-project) to review replacements and merge project rules by hand.
+Use [setup.py](ADOPTION.md) to preview and copy missing files, list conflicts and write the initial manifest. For an existing installation, run `python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root PATH --preview` from the project root. Follow the [update instructions](ADOPTION.md#update-an-installed-project) to review replacements and merge project rules by hand.
 
 </details>
 
@@ -141,7 +141,7 @@ Use [init](ADOPTION.md) to copy missing files, list conflicts and write the init
 
 | You want to... | Today | Status |
 | :--- | :--- | :--- |
-| Set up a team in a new project | [Outside init](ADOPTION.md) | Tested in fixtures |
+| Set up a team in a new project | [setup.py init](ADOPTION.md) | Tested in fixtures |
 | Update approved team files | Outside update preview | [Preview and merge](ADOPTION.md#update-an-installed-project) |
 | Check an old project before changing it | Read-only audit steps and report template | Available, not tried on a target project |
 | Change an old project | Approval-gated migration steps | Available, not tried on a target project |
@@ -181,7 +181,7 @@ flowchart TD
 | Architect | Advises on hard design and security choices | Change files or hand out work |
 | Builder | Makes the approved change and tests it | Certify its own work |
 | Security and privacy reviewer | Reviews the design and the real changes for risk | Fix what it reviews |
-| Verifier | Checks the result against what you asked for, starting fresh, on a different provider's app from the builder | Fix the code it checks |
+| Verifier | Checks the result against what you asked for in a fresh session using the active route | Fix the code it checks |
 | Auditor | Checks, when you ask or on your schedule, whether the team followed the rules, and reports to you and the lead together | Change files or approve a build |
 
 The most important idea: **the one who builds is not the one who approves.**
@@ -213,7 +213,7 @@ See [docs/PLATFORM-COMPATIBILITY.md](PLATFORM-COMPATIBILITY.md). That review com
 
 A **skill** is a short instruction file that a role loads when a job needs it.
 
-Init copies the first six skills below. Add others with `init --skill NAME` as described in [setup](ADOPTION.md#what-init-copies).
+The separate setup skill is outside the nine project skills. Init copies the first six skills below. Add others with `init --skill NAME` as described in [setup](ADOPTION.md#what-init-copies).
 
 | Skill | What it covers |
 | :--- | :--- |
@@ -300,7 +300,7 @@ SECURITY APP: Claude
 LAUNCHER: OFF
 ```
 
-Only the owner changes them. The launcher accepts `blended` and `single-app` routes. The same file holds the table of which model does which role. These are rules the assistant follows; no program switches apps for you.
+Only the owner changes them. The launcher accepts `blended` and `single-app` routes. The same file holds the table of which model does which role. See [model choices](ADOPTION.md#model-choices) for the shared builder file and security routing. These are rules the assistant follows; no program switches apps for you.
 
 </details>
 
@@ -321,7 +321,7 @@ This is one whole job with the launcher off, which is the default. `T1` is the t
 
 4. **Review.** The lead starts the security and privacy reviewer: "You are the team security reviewer. Read `docs/team-work/T1/BRIEF.md`, `docs/team-work/T1/RESULT.md` and `docs/team-work/T1/evidence/diff.txt`. Change nothing. Return your findings as text and mark each one blocking or not." The lead saves the answer as `docs/team-work/T1/REVIEW.md`. After each blocking review, apply the stopping rules before another repair. After two failed reviews, consult the architect before rebuilding. After three failures from the same cause, stop, report each attempt and ask the owner. Otherwise, the builder fixes the problem, the lead saves fresh evidence and a fresh reviewer checks again. Continue only after a review with no blocking finding.
 5. **Documents.** The lead makes the document updates the brief and the result name, and leaves the checklist line in place.
-6. **Check.** The lead starts the verifier in the other provider's app: "You are the team verifier. Read `docs/team-work/T1/BRIEF.md`, `RESULT.md`, `REVIEW.md` and `evidence/diff.txt` in the same folder. Run the acceptance tests and the commands the brief allows yourself. Read the documents the brief names and check they were updated. Change nothing. Return PASS or FAIL for each numbered acceptance check as text." The lead saves the answer as `docs/team-work/T1/VERIFICATION.md`. Three cases keep the verifier in the builder's app, in a fresh session on a stronger model, with "not cross-model" and the reason in the brief and the report: a one-app project, the other app out of usage while `SINGLE-APP FALLBACK` is `ON` (with it `OFF`, wait), and security work, which stays on the security app or waits for it.
+6. **Check.** For ordinary blended work the lead starts the verifier in the other provider's app. The brief says: "You are the team verifier. Read `docs/team-work/T1/BRIEF.md`, `RESULT.md`, `REVIEW.md` and `evidence/diff.txt` in the same folder. Run the acceptance tests and the commands the brief allows yourself. Read the documents the brief names and check they were updated. Change nothing. Return PASS or FAIL for each numbered acceptance check as text." The lead saves the answer as `docs/team-work/T1/VERIFICATION.md`. Three cases keep the verifier in the builder's app, in a fresh session on a stronger model, with "not cross-model" and the reason in the brief and the report: a one-app project, the other app out of usage while `SINGLE-APP FALLBACK` is `ON` (with it `OFF`, wait), and security work, which stays on the security app or waits for it.
 7. **Finish.** A task is finished only with a review that has no blocking finding and a verification where every check is PASS. On FAIL, keep the checklist entry and apply the stopping rules before another attempt. The builder corrects authorized implementation problems and the lead corrects documentation problems. Refresh the evidence and repeat steps 4 to 6 with fresh helpers. On PASS the lead runs `git status --short --ignored` and compares the changed files with the briefs, adds the outcome to `docs/team-work/T1/RESULT.md`, removes the checklist line, runs the learning loop its role describes and the memory check below. It runs `git status -sb`: this shows unpushed commits only when the branch has an upstream; without one, report the push status as unknown. After the owner agrees to a commit, stage the final files again, including the task folder and updated documents, and read `git diff --cached` to confirm it holds only this task before committing.
 
    ```shell
@@ -332,7 +332,7 @@ Nothing automatic confirms these steps happened. The launcher exists for people 
 
 ## Start and finish a job
 
-**This section applies only when a project has turned the optional launcher on** (`LAUNCHER: ON` in its team guide). With the launcher off, the lead hands each helper a written brief, starts it fresh, and a reviewer and then a verifier on a different provider's app check the result against the brief. See [A job by hand](#a-job-by-hand). Setup, updates and the closing checks run through `scripts/setup.py` in the Blueprint folder and need no launcher.
+**This section applies only when a project has turned the optional launcher on** (`LAUNCHER: ON` in its team guide). With the launcher off, the lead hands each helper a written brief and starts it fresh. A reviewer and then a verifier check the result against the brief using the active route. See [A job by hand](#a-job-by-hand). Setup, updates and the closing checks run through `scripts/setup.py` in the Blueprint folder and need no launcher.
 
 ### Trust model
 
@@ -347,7 +347,7 @@ Nothing automatic confirms these steps happened. The launcher exists for people 
 
 ### Run a job
 
-From the adopted project root, check [installation](ADOPTION.md), routing and usage. Use a unique job ID per task. Provide at least one `--skill` and one `--own`. Repeat as needed. Preview and start automatically include `team-governance` and `living-documentation` from the role. Finish requires both names and all other job skills in the report. Use relative paths with forward slashes. The lead classifies security once for the task. The example uses a Codex Builder for ordinary work. For a security build use `--role builder --tool claude --security yes`. The Security builder row must match the exact model in `.claude/agents/team-builder.md`. Both review rows must name Claude for security work. With `--security yes` the launcher refuses Codex for all five roles, whatever the route or fallback. A Codex lead can start the Claude builder, reviewer and verifier jobs. An architect job needs Claude in the Architect row. A security manager job needs a Claude lead. These rules describe the shipped setting, `SECURITY APP: Claude`. The owner can name Codex in the team guide instead, and the same rules then apply to Codex. Codex as the security app has only been checked with a stand-in for the model, not a real job.
+From the adopted project root, check [installation](ADOPTION.md), routing and usage. Use a unique job ID per task. Provide at least one `--skill` and one `--own`. Repeat as needed. Preview and start automatically include `team-governance` and `living-documentation` from the role. Finish requires both names and all other job skills in the report. Use relative paths with forward slashes. The lead classifies security once for the task. The example uses a Codex Builder for ordinary work. For security work use the owner-approved `SECURITY APP` for every role and every security review. For the default, `SECURITY APP: Claude`, use `--role builder --tool claude --security yes`. If the owner selects Codex, use `--tool codex` instead. The Security builder row must match that app's `team-builder` file. Both review rows must name that app for security work. A lead on the other app can start those jobs. An architect job needs the security app in the Architect row. A security manager job needs it as lead. Codex as the security app has only been checked with a stand-in for the model, not a real job.
 
 ```shell
 python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" start --task T1 --job build --role builder --tool codex --skill engineering-quality --own src/item.py --brief docs/team-work/T1/BRIEF.md --security no
@@ -437,7 +437,7 @@ Reviews are stricter. Everything inside the owned paths is hashed, including fil
 
 The launcher also checks ignored settings. It records only names and modification times for `.env` and `.env.*`. It compares SHA-256 hashes for `.claude/settings*.json`, `.codex/config.toml`, `.codex/hooks.json` and `.codex/rules`. Changes to these files always count as outside scope, even inside owned folders. The exit record lists paths. Restoring the original state before return or preserving an environment file's timestamp can hide a change.
 
-After return, update the status and handoff, write the review brief and start a fresh verifier with the same owned paths. For ordinary blended work use the other tool. For security work use `--security yes` throughout and run separate Claude verifier and security-reviewer jobs.
+After return, update the status and handoff, write the review brief and start a fresh verifier with the same owned paths. For ordinary blended work use the other tool. For security work use `--security yes` throughout. Run separate fresh verifier and security-reviewer jobs on the owner-approved `SECURITY APP`. Use a stronger model than the builder for verification.
 
 ```shell
 python -I -S -B "$HOME/.agentic-team/launcher/v1/job.py" start --task T1 --job check --role verifier --tool claude --skill independent-verification --own src/item.py --brief docs/team-work/T1/CHECK.md --security no --review build --run
@@ -626,6 +626,7 @@ agentic-team-blueprint/
 │   ├── team-work/          Routing, task templates, reports, lessons
 │   └── archive/            Rules for old records
 ├── scripts/
+│   ├── setup.py            Previews, sets up, updates and checks projects
 │   ├── sync-team.py        Builds and checks templates
 │   ├── check-memory.py     Checks document size and upkeep
 │   ├── check-installed.py  Checks roles, skills and approved copies

@@ -1,18 +1,25 @@
 # Set up a project
 
-1. Use Python 3.11+ and a separate Blueprint copy. For existing or uncertain projects, complete the [read-only audit](EXISTING-PROJECT-AUDIT.md) and get the owner's approval for the migration first.
-2. Use a clean, reviewed Blueprint commit in its own folder, outside the target project. Nothing is installed on your user account. The project must be a Git repository: in a new empty folder run `git init` first. On Windows use PowerShell. Replace the two folder paths below, and use your Blueprint folder wherever a command says `<Blueprint folder>`. Stop if a check fails.
+1. Use Python 3.11+ and a separate Blueprint copy. Check for a [damaged installation](#recover-an-installation) first. For an intact installation, follow the [update steps](#update-an-installed-project). For other existing or uncertain projects, complete the [read-only audit](EXISTING-PROJECT-AUDIT.md) and get the owner's approval for the migration first.
+2. Use a clean Blueprint checkout outside the target project. Stop if `git status --short` shows changes. Confirm that `git rev-parse HEAD` identifies the reviewed Blueprint revision the owner approved. Stop if the revision is unknown, unapproved or different. On Windows use PowerShell. Replace the example paths and use your Blueprint folder wherever a command says `<Blueprint folder>`. Stop if a check fails.
 
    ```powershell
    Set-Location "C:\Projects\agentic-team-blueprint"
+   git status --short
+   git rev-parse HEAD
    python -I -S -B scripts/sync-team.py --check
    Set-Location "C:\Projects\MyProject"
-   python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root "C:\Projects\MyProject"
+   python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root . --preview
    ```
 
-3. Review skipped files. Init warns if an existing `CLAUDE.md` exceeds the project's line or byte limit. It lists missing default ignore entries for `docs/team-work/.jobs.lock`, `docs/team-work/*/jobs/`, `__pycache__/` and `*.pyc`. Check equivalent patterns and exceptions before merging changes by hand. Job snapshots require a Git working tree.
-4. Fill in `docs/PROJECT-POLICY.md`. Replace `MODEL_ID_REQUIRED` with supported IDs in the role files of each app you use: `.claude/agents` for Claude, `.codex/agents` for Codex. A one-app project may leave the other folder as it is; the installed check then keeps printing its `OPEN: model not chosen yet` note, which is not a failure. Set the approved lead, route and role table in `docs/team-work/README.md`. Use the Builder row for ordinary work. Set Security builder to Claude with the exact model from `.claude/agents/team-builder.md`. Security builds also require a fresh Claude security reviewer and a separate Claude verifier. Two different things hold models. The role files are read by the apps, so each needs a real model before that role's first job, launcher or not. The role table in the team guide records the same choices: with the launcher on it must be complete and owner-approved before any job; with it off a row may stay UNSET for now, as long as each task brief names the app and model actually used.
-5. Inspect `team-manifest.json`. The [installed check](INSTALLED-CHECK.md) prints any missing team rules for a custom `AGENTS.md`. Keep the project's own instructions and merge those rules with owner approval. For each approved change or merge, including `AGENTS.md`, enter the lowercase SHA-256 hash under `files` using forward slashes. Every listed file you edit in step 4, such as the team guide, the project policy or a role file, makes the installed check report drift until you enter that file's new hash here. Repeat the command for each one. The second line below prints the same hash on any system.
+3. Preview with `--skill NAME` for each proposed optional skill. Show every file to create, including the manifest, and every existing file to skip. Review warnings about `CLAUDE.md` limits and missing `.gitignore` rules for `docs/team-work/.jobs.lock`, `docs/team-work/*/jobs/`, `__pycache__/` and `*.pyc`. Check equivalent patterns and exceptions.
+
+   Ask for one approval for the proposed setup and separate approval wherever an existing file needs merging or another action requires it. Show each proposed merge separately. Leave all other skipped files unchanged. Include `git init` in the plan for a new project without Git. Job snapshots require a Git working tree.
+
+   After approval, run `git init` only if needed. Run the same preview command without `--preview`, keeping the same skill options. Compare the output with the approved list. Setup installs nothing on your user account.
+
+4. Record the approved lead, route, security app and model table in `docs/team-work/README.md`. Follow [model choices](#model-choices) for the role files. Fill in the approved answers in `docs/PROJECT-POLICY.md`. List unanswered items for the owner. Keep the status UNCONFIGURED until the owner confirms the policy is complete, then record that approval and update its manifest hash.
+5. Inspect `team-manifest.json`. The [installed check](INSTALLED-CHECK.md) prints any missing team rules for a custom `AGENTS.md`. Show the missing lines and get separate approval to append them word for word under a new heading. Preserve the project's own instructions. For each approved change or merge, including `AGENTS.md`, enter the lowercase SHA-256 hash under `files` using forward slashes. Every listed file you edit in step 4, such as the team guide, the project policy or a role file, makes the installed check report drift until you enter that file's new hash here. Repeat the command for each one. The Python command prints the same hash on any system.
 
    ```powershell
    Set-Location "C:\Projects\MyProject"
@@ -22,9 +29,17 @@
    python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
    ```
 
-6. Before an approved pilot task, confirm in each app you use that its own agent list shows the team roles (in Claude Code, `/agents`), and that the read-only roles cannot write files there. With the owner's approval, commit the installed team files, so that `git status` later shows only a task's own changes.
+6. Both checks must pass. Review every warning and OPEN item against the routing table and both sets of role files. The installed check can print PASS alongside `OPEN: model not chosen yet` when a row is unset or either app's role file still has a placeholder. Unused app files may retain `MODEL_ID_REQUIRED`. Confirm that each app in use loads its roles, supports the selected models and applies the [expected permissions](INSTALLED-CHECK.md#permission-validation). Mark anything unverified as pending. Do not declare the team ready while required settings or checks remain unresolved. With the owner's approval, commit the team files before a separately approved pilot task.
 
-That is a complete setup. `LAUNCHER: OFF` in `docs/team-work/README.md` is the default: the lead hands out written briefs, a fresh verifier on a different provider's app checks each result, and the closing checks run through `setup.py`.
+## Model choices
+
+Use the owner-approved `SECURITY APP` for the Security builder, every security review and verification of security work. Claude is the default. A Codex-only project needs the owner's approval to select Codex. Security work waits if the selected app is unavailable.
+
+Use the Builder row for ordinary work. Builder and Security builder share one `team-builder` file per app. If both use the same app, they must use the same model. The security reviewer always uses the security app. For security work, the verifier also uses that app on a stronger model than the builder. Explain any routing change needed before that work starts. The Auditor must use a different model from the manager.
+
+For a `blended` route, put the ordinary verifier in the other app from the builder and the Auditor in the other app from the lead. For `single-app` or an approved usage fallback, use a fresh verifier on a stronger model than the builder. Label same-app reviews "not cross-model" with the reason. For a security build, use separate fresh sessions for the reviewer and verifier. If the ordinary verifier uses a different app, arrange the security route with the owner first. With the launcher on, the Verifier row must name the security app for that work.
+
+Replace `MODEL_ID_REQUIRED` with supported model IDs in `.claude/agents` for Claude and `.codex/agents` for Codex. Each role needs a real model in its app's file before its first job. The team guide records those choices. With `LAUNCHER: ON` the owner must approve every row before any job. With `LAUNCHER: OFF`, the default, a row may stay UNSET if the owner names the app and model in each brief.
 
 ## Optional: the job launcher
 
@@ -41,38 +56,50 @@ The installer refuses a destination inside the Blueprint or a folder with a team
 
 ## What init copies
 
-A fresh project gets 39 files. They include both sets of six roles, six paired skills, nine project documents with a fresh knowledge index, one refusal notice at `scripts/job.py`, AGENTS.md, CLAUDE.md, .gitignore, memory limits and the manifest.
+A fresh project gets 39 files. The separate setup skill is outside the nine project skills. They include both sets of six roles, six paired skills, nine project documents with a fresh knowledge index, one refusal notice at `scripts/job.py`, AGENTS.md, CLAUDE.md, .gitignore, memory limits and the manifest.
 
 Every role requires `team-governance` and `living-documentation`. Init also installs `engineering-quality`, `security-privacy-review`, `independent-verification` and `blueprint-audit` for jobs that need them. Add `--skill NAME` to the init command for any extra skill: `ui-accessibility-review`, `existing-project-audit` or `repository-care`. Each adds two files. Review and add their hashes yourself if a manifest already exists.
 
 Keep the Blueprint folder available for the [guide](GUIDE.md), [setup and audit instructions](ONBOARDING.md), [checks](INSTALLED-CHECK.md), [brief](team-work/BRIEF-TEMPLATE.md), [report](team-work/REPORT-TEMPLATE.md) and migration templates. The project keeps its own current records and history.
 
-If the manifest is missing, repeat the same outside init command from the project root. It lists new and byte-identical managed copies. Review skipped customizations before adding their hashes. Init never replaces an existing manifest.
+## Recover an installation
+
+If Blueprint files are present but the installation is incomplete, damaged, missing its manifest or has a pending update, stop normal setup. Get owner approval for recovery. Preserve the current files, manifest and job records before making changes.
+
+- **Pending update.** Never recreate or edit a pending manifest. Use the same approved Blueprint revision to preview and resume the [interrupted update](#update-an-installed-project). If recovery fails, restore the matching backups together while idle.
+- **Missing manifest.** Restore the approved manifest from a trusted copy. If none is available, audit the existing files and get approval for the recovery plan first. Use the [installed checks](INSTALLED-CHECK.md#approved-baseline) to review the baseline. Preview any recovery with the original skills before running `init` to rebuild a missing manifest. Review skipped files and approve the hashes of customized copies separately.
+- **Missing or damaged files.** Compare them with the approved manifest and trusted backups. Restore the matching copies or follow the approved [update steps](#update-an-installed-project) for missing roles or skills. Review custom files with the owner before merging.
+
+Run both checks from setup step 5 and review the results against the approved plan. Resume only after recovery is verified.
 
 ## Update an installed project
 
 Finish every review for a job, then finish the job it reviewed. Use a trusted outside installation. For a legacy project with no trusted launcher, stop the jobs, preserve the original evidence and have the owner carry unresolved findings forward for fresh jobs. Never execute the old project scripts to recover work.
 
-1. Stop all launchers and leftover processes across projects sharing the user installation. Resolve [open runs](GUIDE.md#recover-an-open-run) and hard stops with the owner. Back up the project, approved manifest, user launcher and matching outside notes together. Preserve the previous release for recovery. Do not combine versions.
+1. Stop all launchers and leftover processes across projects sharing the user installation. Resolve [open runs](GUIDE.md#recover-an-open-run) and hard stops with the owner. Preserve a recoverable backup of the project, manifest, uncommitted work, job records and any matching outside launcher files and notes. A commit alone may be insufficient. Preserve the previous release for recovery. Do not combine versions.
 
    Projects from before this release have job records without launcher notes. With owner approval, move those `docs/team-work/*/jobs` folders to a backup outside the project before applying the update, and carry unresolved findings forward. Keep records with matching project notes in place. Never manufacture notes. If required originals were lost, follow the [owner-approved fresh start](GUIDE.md#owner-approved-fresh-start).
 
-2. With owner approval, work from a clean, reviewed Blueprint folder. Applying an update writes a lock file in the project (`docs/team-work/.jobs.lock`, ignored by Git) and one small guard file under `~/.agentic-team/records/` on the user account; the preview writes nothing. Get approval for both. On Windows use PowerShell. Replace the example paths. Stop on any failure. A project with `LAUNCHER: ON` first reinstalls the launcher from this Blueprint folder with `python -I -S -B scripts/sync-team.py --install-launcher`, checks the printed commit against the approved revision, and may then run the same commands through it; see [Optional: the job launcher](#optional-the-job-launcher).
+2. With owner approval, work from a clean, reviewed Blueprint folder. Check `git rev-parse HEAD` against the approved revision as in setup step 2. Stop if the revision is unknown, unapproved or different. The preview writes nothing. Applying an update writes `docs/team-work/.jobs.lock` in the project and `records.guard` in its outside records folder. Show the actual project lock and outside records location, including configured overrides, and obtain approval before applying the update. On Windows use PowerShell. Replace the example paths. Stop on any failure. A project with `LAUNCHER: ON` first reinstalls the launcher from this Blueprint folder with `python -I -S -B scripts/sync-team.py --install-launcher`, checks the printed commit against the approved revision, and may then run the same commands through it; see [Optional: the job launcher](#optional-the-job-launcher).
 
-   **Adding the Auditor to a five-role project.** A five-role project keeps working as it is. To add the Auditor, run `init` again from the project root: it skips every existing file and adds only what is missing. Review the two new agent files and the two `blueprint-audit` skill files, set their model, add their hashes under `files` in `team-manifest.json`, and add an Auditor row to the routing table. Keep the project's own launcher setting: under `SECURITY APP` add `LAUNCHER: ON` if the project already uses the launcher, otherwise `LAUNCHER: OFF`. The team guide has now changed, so refresh its hash under `files` in `team-manifest.json` too, then run `check-installed`. Choose a verifier on a different provider's app from the builder, and an Auditor on a different provider's app from the manager.
+   The records folder defaults to `~/.agentic-team/records/`. If `AGENTIC_TEAM_HOME` is set, use its `records/` folder. `AGENTIC_TEAM_LEDGER` overrides both. Each project has its own subfolder there. Include the actual folder and matching notes in the backup.
+
+   **Adding the Auditor to a five-role project.** A five-role project keeps working as it is. To add the Auditor, preview `init` from the project root and get owner approval before running it again: it skips every existing file and adds only what is missing. Review the two new agent files and the two `blueprint-audit` skill files, set their model, add their hashes under `files` in `team-manifest.json`, and add an Auditor row to the routing table. Keep the project's own launcher setting: under `SECURITY APP` add `LAUNCHER: ON` if the project already uses the launcher, otherwise `LAUNCHER: OFF`. The team guide has now changed, so refresh its hash under `files` in `team-manifest.json` too, then run `check-installed`. Follow [model choices](#model-choices) for the project's route.
 
    **What changes for an existing project.** No setting needs changing. A one-app project (`ACTIVE ROUTE: single-app`) keeps working as before; give its verifier a stronger model than its builder. On a blended route the launcher refuses an Auditor row that names the lead's app. When one app runs out of usage, a blended project with `SINGLE-APP FALLBACK: ON` carries on with the remaining app by adding `--fallback usage` to each launcher job; with `OFF` the work waits.
 
    ```powershell
    Set-Location "C:\Projects\agentic-team-blueprint"
+   git status --short
+   git rev-parse HEAD
    python -I -S -B scripts/sync-team.py --check
    Set-Location "C:\Projects\MyProject"
    python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\Projects\MyProject" --preview
    ```
 
-   If preview says `living-documentation` is missing, run the printed `init` command with owner approval, review the two new files, add their hashes to `team-manifest.json` and preview again. Compare `.agents/skills/living-documentation/SKILL.md` and `.claude/skills/living-documentation/SKILL.md` with the full canonical skill. Init skips existing files and leaves the manifest unchanged. Review skipped copies too. Put each approved lowercase SHA-256 hash under `files` using the method in setup step 5. The same rule applies to any missing required skill.
+   If preview says `living-documentation` is missing, first preview the printed `init` command with `--preview`. With owner approval, run the printed `init` command without the preview flag. Review the two new files, add their hashes to `team-manifest.json` and preview again. Compare `.agents/skills/living-documentation/SKILL.md` and `.claude/skills/living-documentation/SKILL.md` with the full canonical skill. Init skips existing files and leaves the manifest unchanged. Review skipped copies too. Put each approved lowercase SHA-256 hash under `files` using the method in setup step 5. The same rule applies to any missing required skill.
 
-3. Review the plan with the owner. The three old entry points under `scripts/` become copies of a small refusal notice. The updater preserves customized or unlisted files. Back those up, compare them with `scripts/project-stub.py` in the trusted release and replace legacy team entry points with that notice only after approval. Record listed hand merges as shown below. For missing roles, skills or launcher notices use outside init, inspect each file and add only approved hashes. Init no longer creates local checker scripts. With owner approval, archive obsolete checker notices and remove their entries from both `files` and `shipped` after update recovery is complete. Keep unrelated application scripts. Replace old launcher and checker commands in local instructions, saved commands and automation. Merge the outside memory command into `docs/MEMORY-POLICY.md` and `docs/team-work/README.md`.
+3. Review the plan with the owner. Get separate approval for each hand merge. The three old entry points under `scripts/` become copies of a small refusal notice. The updater preserves customized or unlisted files. Back those up, compare them with `scripts/project-stub.py` in the trusted release and replace legacy team entry points with that notice only after approval. Record listed hand merges as shown below. For missing roles, skills or launcher notices preview and use outside init with owner approval, inspect each file and add only approved hashes. Init no longer creates local checker scripts. With owner approval, archive obsolete checker notices and remove their entries from both `files` and `shipped` after update recovery is complete. Keep unrelated application scripts. Replace old launcher and checker commands in local instructions, saved commands and automation. Merge the outside memory command into `docs/MEMORY-POLICY.md` and `docs/team-work/README.md`.
 4. Apply the reviewed plan, finish any approved merges and run both outside checks as shown below. Do not dispatch until the checks pass. If installation was interrupted, repeat the installation from the same trusted source. If recovery requires rollback, restore the matching backups together while idle.
 
 **Changes to job records**
@@ -84,7 +111,7 @@ Finish every review for a job, then finish the job it reviewed. Use a trusted ou
 - A report or record with a repeated JSON key is refused or counted as a failure.
 - Start and finish require matching notes even when idle. Old records without notes can block the whole project. Repeat any work that needs new evidence. Moving the project changes the paths in the fingerprints.
 - Keep only project-specific notes in use. Back up old shared notes and archive the corresponding legacy job folders with owner approval. Never copy shared notes into a project folder.
-- Use the same outside notes folder for every launcher. It defaults to `.agentic-team/records` in your user folder. If `AGENTIC_TEAM_LEDGER` points inside the project, select an outside location and restore only trusted notes. Per-job lock files stay there after return. Wait for the launcher to release its lock. If it was killed, stop leftover processes and follow the [killed-job instructions](GUIDE.md#start-and-finish-a-job).
+- Use the same outside notes folder for every launcher. Use the records location in step 2. If `AGENTIC_TEAM_LEDGER` points inside the project, select an outside location and restore only trusted notes. Per-job lock files stay there after return. Wait for the launcher to release its lock. If it was killed, stop leftover processes and follow the [killed-job instructions](GUIDE.md#start-and-finish-a-job).
 - Jobs with granted `Check:` commands must run alone. Ordinary jobs with separate paths can still overlap. Archive only when all jobs are idle and no open mark remains. The next dispatch then rebuilds the expected record list. Missing or changed records observed during a run still count if put back. Preserve any new notes renamed with `.untrusted-` in their names and review the affected completions with the owner. The launcher cannot stop processes left behind by a job.
 - Narrow `--own` to avoid team files and folders that contain them, including `scripts` and the manifest.
 - `AGENTS.md`, the team guide and the handoff gain a written receipt rule. Merge those two lines by hand. The `living-documentation` skill now tells roles without write access to report document changes; unchanged copies update automatically.
@@ -108,7 +135,7 @@ Set-Location "C:\Projects\MyProject"
 python -I -S -B "<Blueprint folder>/scripts/setup.py" update --root "C:\Projects\MyProject"
 ```
 
-Automatic replacements refresh both hashes. If interrupted, rerun preview and apply from the same Blueprint copy. The manifest keeps the planned hashes in `pending` until the update finishes. Only an exact match, including the selected model, counts as a finished write. Other edits stay in place for review. Keep the manifest under owner control and never edit the pending entries.
+Automatic replacements refresh both hashes. If interrupted, rerun preview and apply from the same Blueprint copy. The manifest keeps the planned hashes in `pending` until the update finishes. Only an exact match, including the selected model, counts as a finished write. Other edits stay in place for review. Keep the manifest under owner control. Never recreate or edit a pending manifest.
 
 The updater leaves project documents, instructions, routing, memory limits and ignore rules in place. An older `AGENTS.md` and team guide still require the launcher for every job and stop work on any UNSET setting. Merge by hand, with the owner, in this order: (1) take the Blueprint's current wording for every launcher, UNSET, verifier, Auditor and fallback line in both files, keeping the project's own lead, route, security app, models and extra rules; (2) add the `LAUNCHER` line, ON only if the project already uses the launcher; (3) record both files' new hashes in `team-manifest.json`; (4) run `check-installed` and `check-memory`. Compare them with this Blueprint, including the Security builder row and job ignore rules. For a model selection alone, approve only the `files` hash.
 

@@ -8,7 +8,7 @@ LAUNCHER: OFF
 
 - Only owner changes these.
 - Choose Claude, Codex or approved adapter as lead.
-- Routes are blended or single-app. Blended is the standard: the verifier runs on the other provider's app from the builder, and the Auditor on the other provider's app from the lead. Single-app is for a project with one app only. The security app rule applies to both.
+- Routes are blended or single-app. Blended is the standard. For ordinary blended work the verifier runs on the other provider's app from the builder, and the Auditor on the other provider's app from the lead. Single-app is for a project with one app only. The security app rule applies to both.
 - SECURITY APP is the one app that does all security work and every security review. It ships as Claude because Codex has flagged security reviews. The owner may name another supported app (Claude or Codex).
 - LAUNCHER is OFF unless the owner turns it ON. OFF: the lead hands each helper a written brief directly, starts it in a fresh session and checks the result and the changed files against the brief. ON: every delegated job goes through the installed launcher, which limits access and checks the result. Launcher steps in any team document apply only when ON.
 - Never guess an UNSET setting. Ask the owner for the lead once and record it. With the launcher OFF, an UNSET model row does not stop work: the owner names the app and model for each helper in the task brief, and the result names what was used. A role file still needs a real model in place of MODEL_ID_REQUIRED before a helper is started from it. With the launcher ON, UNSET rows stop its jobs.
@@ -37,13 +37,13 @@ LAUNCHER: OFF
 | Builder | UNSET | UNSET | economical bounded implementation |
 | Security builder | Claude | UNSET | security work with the existing team-builder role |
 | Security & Privacy Reviewer | UNSET | UNSET | independent reviewer |
-| Verifier | UNSET | UNSET | independent acceptance on the other provider's app from Builder |
-| Auditor | UNSET | UNSET | evidence check on the other provider's app from Manager |
+| Verifier | UNSET | UNSET | independent acceptance following the active route |
+| Auditor | UNSET | UNSET | independent evidence check following the active route |
 
-- Set Security builder to the security app and the exact model in that app's team-builder file (.claude/agents/team-builder.md for Claude). Set both review rows to approved models on the security app for security work. These rules apply whichever app leads. The launcher refuses every other app for every role with --security yes. An architect job then needs the security app in the Architect row, and a manager job needs the security app as lead.
+- Set Security builder to the security app and the exact model in that app's team-builder file (.claude/agents/team-builder.md for Claude). Builder and Security builder share one team-builder file per app and must use the same model there. Set both review rows to approved models on the security app for security work. Use a stronger verifier model than the builder's and explain any routing change before work starts. These rules apply whichever app leads. The launcher refuses every other app for every role with --security yes. An architect job then needs the security app in the Architect row, and a manager job needs the security app as lead.
 - Choose the other app for blended verification of ordinary work. Use Claude for an ordinary build only when Builder names Claude, when the brief does while that row is UNSET with the launcher OFF, or under the out-of-usage fallback above.
-- Reviewer and verifier start fresh and do not edit application code. The verifier uses the other provider's app from the builder. The only exceptions are a one-app project, the out-of-usage fallback and security work on the security app.
-- The Auditor runs when the owner asks or on the owner's schedule, loads blueprint-audit, and gives one report to owner and lead together. It never edits or approves a build.
+- Reviewer and verifier start fresh and do not edit application code. Use the active route and the security app rule for verification.
+- The Auditor must use a different model from the manager. It runs when the owner asks or on the owner's schedule, loads blueprint-audit, and gives one report to owner and lead together. It never edits or approves a build.
 - If the other application is unavailable, follow the single-app fallback setting. Never fall back silently.
 - Same builder never certifies own work.
 - Escalate hard questions to architect.

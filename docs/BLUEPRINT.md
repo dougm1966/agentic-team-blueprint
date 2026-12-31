@@ -14,8 +14,8 @@
 | Architect | Read-only hard design, security, migration and contradiction decisions; escalate unresolved policy |
 | Builder | Bounded implementation, focused tests, evidence; one writer per surface |
 | Security & Privacy Reviewer | Independent design and diff review, threat and permission checks; no fixes |
-| Verifier | Fresh independent acceptance, regression and negative tests on a different provider's app from the builder; no fixes |
-| Auditor | Read-only evidence report to owner and lead together, on request or on the owner's schedule, using a different provider's app from the lead |
+| Verifier | Fresh independent acceptance, regression and negative tests using the active route and security app rule. No fixes |
+| Auditor | Read-only evidence report to owner and lead together, on request or on the owner's schedule, using a different provider's app from the lead for blended work and a different model from the manager |
 
 - Roles are responsibilities, not a claim that a particular model possesses every skill.
 - Multiple instances of a role are permitted only when useful and safely isolated.
@@ -27,8 +27,8 @@
 2. If decisions remain open, use staged design prompts; otherwise use a self-contained goal prompt.
 3. Manager writes a brief with exact scope, sources, role, model, ownership, checks, stop criteria and approvals.
 4. Parallel inexpensive discovery; architect resolves hard questions; security design review when applicable.
-5. Hand out each brief directly to a fresh helper. If the project has turned the optional launcher on, preview and run delegated jobs with the [outside launcher](GUIDE.md#trust-model) from the project root instead. Use the Builder row for ordinary work and the Claude Security builder row for `--security yes`. Both use the team-builder role. The builder implements authorized paths and tests major pieces incrementally.
-6. Use fresh Claude sessions for security reviews and security verification. For ordinary blended verification use the other app. Label same-tool reviews "not cross-model".
+5. Hand out each brief directly to a fresh helper. If the project has turned the optional launcher on, preview and run delegated jobs with the [outside launcher](GUIDE.md#trust-model) from the project root instead. Use the Builder row for ordinary work and the Security builder row on the owner-approved `SECURITY APP` for `--security yes`. Both use the team-builder role. The builder implements authorized paths and tests major pieces incrementally.
+6. Use separate fresh sessions on the security app for every security review and verification of security work. For security work, give the verifier a stronger model than the builder. For ordinary blended verification use the other app. Label same-tool reviews "not cross-model".
 7. The manager reconciles findings and compares each result and the changed files with its brief. With the launcher on, it compares Git working files at job start and return, and the manager checks reports with its finish command. Reviews track owned content, including deletions. Repeat stale reviews after edits.
 8. Update canonical records, report what passed/failed/unchecked, request separate approval for consequential actions, stop.
 

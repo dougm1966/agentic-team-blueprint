@@ -39,9 +39,12 @@ class Project(unittest.TestCase):
         # No launcher exists anywhere this run can reach.
         self.env = {**os.environ, "AGENTIC_TEAM_HOME": str(self.base / "no-launcher")}
 
+    def setup_result(self, *args):
+        return subprocess.run([sys.executable, "-I", "-S", "-B", str(SETUP), *args], cwd=self.project,
+                              env=self.env, capture_output=True, text=True, encoding="utf-8")
+
     def run_setup(self, *args, code=0):
-        result = subprocess.run([sys.executable, "-I", "-S", "-B", str(SETUP), *args], cwd=self.project,
-                                env=self.env, capture_output=True, text=True, encoding="utf-8")
+        result = self.setup_result(*args)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
@@ -75,6 +78,89 @@ class Setup(Project):
         self.assertIn("Existing, skipped", self.run_setup("init", "--root", str(self.project)))
         after = {p: p.read_bytes() for p in self.project.rglob("*") if p.is_file() and ".git" not in p.parts}
         self.assertEqual(before, after)
+
+
+class InitPreview(Project):
+    def snapshot(self):
+        # Include directories, the Git metadata and the scratch launcher home.
+        return {path.relative_to(self.base): path.read_bytes() if path.is_file() else None
+                for path in self.base.rglob("*")}
+
+    def preview(self, *args):
+        before = self.snapshot()
+        output = self.run_setup("init", "--root", ".", "--preview", *args)
+        self.assertEqual(self.snapshot(), before)
+        return output
+
+    def file_lists(self, output):
+        created, skipped = [], []
+        for line in output.splitlines():
+            label, separator, name = line.strip().partition(":")
+            if not separator:
+                continue
+            if label.lower() in ("would create", "create", "created"):
+                created.append(name.strip())
+            elif "skip" in label.lower():
+                skipped.append(name.strip())
+        return created, skipped
+
+    def test_preview_lists_every_new_file_without_writing(self):
+        output = self.preview()
+        self.assertRegex(output, r"(?im)^(?:.*nothing (?:was )?written|.*no files (?:were )?(?:written|changed)).*$")
+        created, skipped = self.file_lists(output)
+        self.assertIn("team-manifest.json", created)
+        self.assertEqual(skipped, [])
+        self.run_setup("init", "--root", ".")
+        actual = [path.relative_to(self.project).as_posix() for path in self.project.rglob("*")
+                  if path.is_file() and ".git" not in path.parts]
+        self.assertCountEqual(created, actual)
+
+    def test_preview_names_optional_skill_and_lists_both_files(self):
+        skill = "ui-accessibility-review"
+        output = self.preview("--skill", skill)
+        created, _ = self.file_lists(output)
+        for folder in (".agents", ".claude"):
+            self.assertIn(f"{folder}/skills/{skill}/SKILL.md", created)
+        self.assertTrue(any(skill in line and "SKILL.md" not in line for line in output.splitlines()), output)
+
+    def test_preview_skips_existing_files_and_explains_manual_merge(self):
+        for name in ("AGENTS.md", ".gitignore"):
+            (self.project / name).write_text("# Project rules\n", encoding="utf-8")
+        output = self.preview()
+        created, skipped = self.file_lists(output)
+        for name in ("AGENTS.md", ".gitignore"):
+            self.assertIn(name, skipped)
+            self.assertNotIn(name, created)
+        self.assertRegex(output, r"(?im)^(?=.*AGENTS\.md)(?=.*merge)(?=.*(?:by hand|manual)).+$")
+
+    def test_preview_matches_init_warnings_and_file_lists(self):
+        (self.project / "CLAUDE.md").write_text("Short\n" * 51, encoding="utf-8")
+        (self.project / ".gitignore").write_text("*.pyc\n", encoding="utf-8")
+        preview = self.preview()
+        installed = self.run_setup("init", "--root", ".")
+        for planned, actual in zip(self.file_lists(preview), self.file_lists(installed)):
+            self.assertCountEqual(planned, actual)
+        warnings = [line for line in installed.splitlines() if line.startswith("WARNING:")]
+        self.assertTrue(any("CLAUDE.md:" in line for line in warnings), installed)
+        self.assertTrue(any(".gitignore" in line for line in warnings), installed)
+        for warning in warnings:
+            self.assertIn(warning, preview.splitlines())
+        for rule in ("docs/team-work/.jobs.lock", "docs/team-work/*/jobs/", "__pycache__/"):
+            self.assertIn(rule, preview.splitlines())
+
+    def test_preview_preserves_existing_manifest_or_refuses(self):
+        self.run_setup("init", "--root", ".")
+        before = self.snapshot()
+        result = self.setup_result("init", "--root", ".", "--preview")
+        self.assertEqual(self.snapshot(), before)
+        output = result.stdout + result.stderr
+        self.assertIn("team-manifest.json", output)
+        if result.returncode:
+            self.assertRegex(output, r"(?i)\b(?:existing|exists|already|refus\w*|stop)\b")
+        else:
+            created, skipped = self.file_lists(output)
+            self.assertIn("team-manifest.json", skipped)
+            self.assertNotIn("team-manifest.json", created)
 
 
 class Instructions(unittest.TestCase):

@@ -64,9 +64,9 @@ Investigate read-only first and follow the onboarding guide.
 Ask for approval before changing files.
 ```
 
-**Then** ✅ approve each setup step as it asks. The assistant looks at your project first, copies the team files into the project, and asks which model each role uses. Nothing else is installed. The job launcher is an optional extra you can [turn on later](docs/ADOPTION.md#optional-the-job-launcher).
+**Then** ✅ approve each setup step as it asks. The assistant checks the project, asks which models to use and previews the exact files before setup. Approve each merge into an existing file separately. Nothing else is installed. The job launcher is an optional extra you can [turn on later](docs/ADOPTION.md#optional-the-job-launcher).
 
-**Prefer a skill?** Copy the folder [`skills/blueprint-setup`](skills/blueprint-setup/SKILL.md) into your app's personal skills folder (`~/.claude/skills/` for Claude Code; for Codex, the skills folder its documentation names). Keep this repository as a separate folder too, because the skill runs its setup script. Reopen your app, open your project and say *“Set up the Blueprint in this project.”* The skill is a draft and has not been tried on a real project. The exact commands are in the [setup steps](docs/ADOPTION.md).
+**Prefer a skill?** For Claude Code, copy the whole [`blueprint-setup` folder](skills/blueprint-setup/SKILL.md) into `~/.claude/skills/`. For Codex, copy the whole `blueprint-setup` folder into `~/.agents/skills/`. Reopen Codex and confirm that `blueprint-setup` appears in its available skills before continuing. The Codex folder was confirmed on one Windows PC only. This setup skill is separate from the nine project skills. Keep this repository as a separate folder too, because the skill runs its setup script. Reopen Claude Code if you use it, open your project and say *“Set up the Blueprint in this project.”* The skill is a draft and has not been tried on a real project. The exact commands are in the [setup steps](docs/ADOPTION.md).
 
 <a name="team"></a>
 <img src="assets/h-team.svg" alt="Your team" width="100%">
@@ -77,7 +77,7 @@ Ask for approval before changing files.
 | 📐 | **Architect** | Advises on hard choices. Called before a new module, a data model change or a second failed review | Changes files |
 | 🔨 | **Builder** | Makes the approved change | Approves its own work |
 | 🔒 | **Reviewer** | Looks for security and privacy risk | Fixes what it reviews |
-| ✅ | **Verifier** | Checks the result with fresh eyes, on a different provider's app from the builder | Edits the code it checks |
+| ✅ | **Verifier** | Checks the result in a fresh session using the active route | Edits the code it checks |
 | 🔎 | **Auditor** | Checks, when you ask or on your schedule, whether the team is following the rules, and reports to you and the lead together | Edits files or approves builds |
 
 You are the **owner**. You approve scope, routing and every consequential step.
@@ -95,7 +95,7 @@ You are the **owner**. You approve scope, routing and every consequential step.
 | 🔍 **Look before you change** | A read-only audit of an existing project and a migration plan you approve | Written rule |
 | 🧭 **Bounded jobs** | Every job has a brief, named files it may change, allowed checks and a stopping point | Launcher |
 | ✋ **One writer at a time** | Two jobs cannot own overlapping files | Launcher |
-| 🕵️ **Independent checking** | A job cannot finish without a separate, passing verifier job. With two apps, the verifier must run on the other provider's app. With one app, or while the other is out of usage, the check uses a different model and is labelled "not cross-model" with the reason. Self-review is refused | Launcher |
+| 🕵️ **Independent checking** | A job cannot finish without a separate, passing verifier job. For ordinary blended work, the verifier uses the other provider's app. With one app, an approved usage fallback or security work, the check uses a stronger model and is labelled "not cross-model" with the reason. Self-review is refused | Launcher |
 | 🧪 **Honest testing** | Test what users can observe, pick the test by risk, never weaken a test to pass. Bug fixes save proof the bug existed | Written rule |
 | 🛡️ **Protected acceptance tests** | For risky work a separate job writes the tests, and the builder's job stops if it changes them | Launcher, when set up that way |
 | 🔒 **Security work** | A security job needs both a security reviewer and a verifier, on the app you name for security | Launcher |
@@ -136,7 +136,7 @@ You are the **owner**. You approve scope, routing and every consequential step.
 | **Codex** | ✅ | ✅ | ✅ |
 | Other assistants that read project files | ✅ | Not yet | Not yet |
 
-Security work runs on one app that you name. It ships set to Claude Code, because Codex has flagged security reviews. You can change it.
+Use the owner-approved `SECURITY APP` for the Security builder, every security review and verification of security work. Claude is the default. A Codex-only project needs the owner's approval to select Codex.
 
 The Blueprint depends on the app, not the model inside it. Support for more apps is on the roadmap below.
 

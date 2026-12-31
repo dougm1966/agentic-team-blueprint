@@ -1777,12 +1777,28 @@ def finish(root: Path, args: argparse.Namespace) -> None:
             print("Job complete. Apply the project closing rules.")
 
 
-def init_warnings(root: Path) -> None:
+def init_warnings(root: Path, planned: dict[str, bytes]) -> None:
     memory = importlib.import_module("check-memory")
     for error in memory.check(root):
+        if "CLAUDE.md" in planned and error.startswith("CLAUDE.md:"):
+            continue
         if error.startswith(("CLAUDE.md:", "Invalid memory configuration")):
             print(f"WARNING: {error}. Review the project memory limits before dispatch.")
-    lines = local(root, ".gitignore").read_text(encoding="utf-8-sig").splitlines()
+    # A preview can add CLAUDE.md under a project's existing, tighter limits.
+    if "CLAUDE.md" in planned:
+        try:
+            limits, _ = memory.settings(root)
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass  # The memory check already reported the invalid configuration.
+        else:
+            data = planned["CLAUDE.md"]
+            for unit, value, cap in zip(("lines", "bytes"), (len(data.splitlines()), len(data)), limits["CLAUDE.md"]):
+                if value > cap:
+                    print(f"WARNING: CLAUDE.md: {value} {unit} exceeds {cap}. Review the project memory limits before dispatch.")
+    ignore = planned.get(".gitignore")
+    if ignore is None:
+        ignore = local(root, ".gitignore").read_bytes()
+    lines = ignore.decode("utf-8-sig").splitlines()
     entries = {line.rstrip().removeprefix("/") for line in lines}
     missing = [rule for rule in JOB_IGNORES if rule not in entries]
     if missing:
@@ -1825,7 +1841,7 @@ def blueprint_files(root: Path, action: str, extra: list[str] | None = None) -> 
     return paths
 
 
-def init(root: Path, extra: list[str]) -> None:
+def init(root: Path, extra: list[str], preview: bool = False) -> None:
     """Install from the Blueprint package into a separate, approved target."""
     paths = blueprint_files(root, "init", extra)
     files = {
@@ -1844,28 +1860,39 @@ def init(root: Path, extra: list[str]) -> None:
         "templates in `docs/team-work/` and optional skills in `canonical/skills/`.\n").encode()
     manifest = local(root, installed.MANIFEST)
     targets = {name: local(root, name) for name in files}
+    planned = {name: files[name] for name, path in targets.items() if not path.exists()}
+    if preview and extra:
+        print("Selected skills: " + ", ".join(sorted(set(extra))))
+    created = "Would create" if preview else "Created"
     approved = {}
     for name, path in targets.items():
-        if path.exists():
+        if name not in planned:
             print(f"Existing, skipped: {name}")
+            if preview and name == "AGENTS.md":
+                print("Review AGENTS.md and merge any missing team rules by hand with owner approval.")
             if manifest.exists() or not path.is_file() or path.read_bytes() != files[name]:
                 continue
         else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("xb") as handle:
-                handle.write(files[name])
-            print(f"Created: {name}")
+            if not preview:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("xb") as handle:
+                    handle.write(files[name])
+            print(f"{created}: {name}")
         if name.startswith((".claude/", ".agents/", ".codex/", "scripts/")) or name in (
                 "AGENTS.md", "CLAUDE.md", "docs/team-work/README.md", "docs/PROJECT-POLICY.md"):
             approved[name] = hashlib.sha256(files[name]).hexdigest()
     if manifest.exists():
         print(f"Existing, skipped: {installed.MANIFEST}")
     elif approved:
-        save(manifest, {"schema_version": 1, "files": approved, "shipped": approved})
-        print(f"Created: {installed.MANIFEST}")
+        if not preview:
+            save(manifest, {"schema_version": 1, "files": approved, "shipped": approved})
+        print(f"{created}: {installed.MANIFEST}")
     else:
         raise ValueError("Review the existing files and create team-manifest.json with approved hashes.")
-    init_warnings(root)
+    init_warnings(root, planned if preview else {})
+    if preview:
+        print("Preview only. Nothing was written.")
+        return
     question = installed.model_question(root)
     if question:
         print(question)
@@ -2048,6 +2075,7 @@ def main() -> int:
     setup = actions.add_parser("init", allow_abbrev=False)
     setup.add_argument("--root", type=Path, default=Path.cwd())
     setup.add_argument("--skill", action="append", default=[], type=identifier)
+    setup.add_argument("--preview", action="store_true", help="List files to create and skip without writing.")
     refresh = actions.add_parser("update", allow_abbrev=False)
     refresh.add_argument("--root", type=Path, required=True)
     refresh.add_argument("--preview", action="store_true")
@@ -2076,7 +2104,7 @@ def main() -> int:
             update(args.root.resolve(), args.preview, args.record_merge)
             return 0
         if args.action == "init":
-            init(args.root.resolve(), args.skill)
+            init(args.root.resolve(), args.skill, args.preview)
             return 0
         outside_project("python", sys.executable, Path.cwd().resolve())
         action = {"start": start, "finish": finish, "confirm-owner": confirm_owner}[args.action]
