@@ -5,7 +5,7 @@ description: Set up or update the Agentic Team Blueprint in the current project.
 
 # Set up the Blueprint in this project
 
-DRAFT. Followed by test agents on two throwaway projects; not yet tried on a real project or in the Codex app.
+DRAFT. Tried on practice projects, once in Codex, not yet on a real project.
 
 You are giving the owner's project a small AI team with written rules. The owner may not be a programmer: ask few questions, use plain words and show one clear list. Ask for one approval for the proposed setup and separate approval wherever an existing file needs merging or another action requires it.
 
@@ -36,21 +36,19 @@ Then choose one path. Read the guides in the separate Blueprint folder.
 - **Incomplete or damaged installation:** if Blueprint files are present but the installation is incomplete, damaged, missing its manifest or has a pending update, stop normal setup. Follow “Recover an installation” in `docs/ADOPTION.md` with owner approval. Never recreate or edit a pending manifest. Resume only after recovery is verified.
 - **Empty or brand new project:** go to step 3.
 - **Blueprint installed and its files agree with the manifest:** this is an update. Go to step 6.
-- **Anything else** (existing code, instructions, agents, skills or team records; or you are unsure): follow `docs/EXISTING-PROJECT-AUDIT.md` in the Blueprint folder first. Show the owner the report and get approval for the migration plan. Keep useful existing work and continue at step 3.
+- **Anything else** (existing code, instructions, agents, skills or team records; or you are unsure): follow `docs/EXISTING-PROJECT-AUDIT.md` in the Blueprint folder first. Prepare the report and full manifest, including hashes, yourself. Summarize the report in step 3 and get approval for the exact migration plan in step 4. Keep useful existing work.
 
 ## 3. Ask the owner, in one go
 
-1. Which apps do you use here: Claude Code, Codex or both? Which one leads?
-2. Which model should each role use? Offer a recommendation to approve, so they need not know the roles: a strong model for the manager, architect, security reviewer and verifier; a cheaper one for the builder and security builder; and a different model from the manager's for the Auditor.
-3. What needs your approval in this project, and how are its tests run?
+Start with questions 1–3. Ask at most four questions in the whole first reply, each with one question mark. Use plain words. Avoid or explain model, session, release, repository, branch and framework.
 
-Work out the rest yourself and say it in the list:
+1. Propose the apps, lead and security app together. Ask for approval in one question. For Codex alone, propose Codex for all three. Use known choices and invite corrections.
+2. Offer one “Recommended team” with real names from the apps. Group jobs by AI version and explain why. Ask “Use this team?” One yes accepts it all. Follow “Model choices” in `docs/ADOPTION.md`. Find exact IDs yourself and never ask the owner for them.
+3. Propose a sensible answer for every line of `docs/PROJECT-POLICY.md` in one short plain list. Use the project’s own details, including tools and test command. Follow `docs/ADOPTION.md`. Ask “Is this policy complete and correct?” One yes accepts the list. Invite corrections.
 
-- **One app:** use `single-app` and a verifier on a stronger model than the builder.
-- **Both apps:** use `blended`. For ordinary work put the verifier in the other app from the builder and the Auditor in the other app from the lead.
-- **Security:** use the owner-approved `SECURITY APP` for the Security builder, every security review and verification of security work. Claude is the default. A Codex-only project needs the owner's approval to select Codex.
-- **Models:** Builder and Security builder share one `team-builder` file per app and must use the same model there. For security work the verifier uses the security app on a stronger model than the builder. Explain any routing change before work starts. See “Model choices” in `docs/ADOPTION.md`.
-- **Optional skills that fit this project.** Every project gets six roles and six skills. This setup skill is separate from the nine project skills. Recommend each of these only where it fits, and say why: `ui-accessibility-review` for a project with screens or pages; `repository-care` for a repository other people will see; `existing-project-audit` for a project that had its own team. The Blueprint does not yet design custom roles. Say so, and list the project's own agents and skills that stay in use.
+Next summarize the migration report in at most three plain sentences. Keep hashes and the full manifest out of this reply. Use no tables or per-folder counts. End with step 4’s exact file list and fourth question.
+
+Use `single-app` for one app and `blended` for both. Recommend only optional skills that fit, as described in `docs/ADOPTION.md`. Say that the Blueprint does not yet design custom roles. List the project's own agents and skills that stay in use.
 
 ## 4. Show the exact list and ask for approval
 
@@ -60,11 +58,11 @@ From the project root, use the real Blueprint path and add `--skill NAME` once p
 python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root . --preview
 ```
 
-Show every file the preview would create, including the manifest. List every existing file setup will skip. For each one that needs editing, show the proposed merge separately and obtain approval for it. Leave every other skipped file unchanged. Review setup warnings, including missing `.gitignore` rules, before continuing.
+Show every file the preview would create, including the manifest. List every existing file setup will skip. For each one that needs editing, show the proposed merge separately in a later reply and obtain approval for it. Leave every other skipped file unchanged. Review setup warnings, including missing `.gitignore` rules, before continuing.
 
 Include every setting and model, the optional skills and why, and `git init` if needed. For a skipped `AGENTS.md`, compare it with the Blueprint's rules and show the missing lines to append under a new heading. See `docs/ADOPTION.md` for the checks and merge steps.
 
-Ask: "Shall I make exactly these changes?" Wait for setup approval and separate approval for each merge.
+Ask: "Shall I make exactly these changes?" Wait for setup and migration approval. Ask for separate approval for each merge in a later reply.
 
 ## 5. Set up
 
@@ -79,7 +77,7 @@ Skip `git init` in an existing repository. Use the preview's options and check t
 
 1. At the top of `docs/team-work/README.md`: the lead, the route and, if approved, the security app. In its table: the app and model for each role.
 2. The model line in each role file of the apps in use: `.claude/agents` for Claude, `.codex/agents` for Codex. Leave the other app's files as they are.
-3. Fill in the approved answers in `docs/PROJECT-POLICY.md`. List unanswered items for the owner. Keep the status UNCONFIGURED until the owner confirms the policy is complete, then record that approval and update its manifest hash.
+3. Fill in `docs/PROJECT-POLICY.md` with the approved answers. List unanswered items and keep UNCONFIGURED until the owner confirms the policy is complete. Record that confirmation and its date on the “Owner decisions and unresolved questions” line, then change the status to CONFIGURED.
 4. For a skipped `AGENTS.md`, run the installed check from step 7. Append only the approved missing rules word for word under a new heading. Get separate approval for any further changes.
 5. For every file you changed, its new hash under `files` in `team-manifest.json` (not under `shipped`; add an entry for a merged `AGENTS.md`):
 
@@ -106,7 +104,9 @@ python -I -S -B "<Blueprint folder>/scripts/setup.py" check-installed --root . -
 python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
 ```
 
-Both checks must pass. Review every warning and OPEN item against the routing table and both sets of role files. Unused app files may retain MODEL_ID_REQUIRED. Confirm that each app in use loads its roles, supports the selected models and applies the expected permissions. See `docs/INSTALLED-CHECK.md` for permission checks.
+Both checks must pass. Review warnings and OPEN items. The check skips an unused app’s role files only if the model table has rows and every app entry is Claude or Codex, ignoring case. Otherwise it checks both. An unset choice or a checked placeholder can trigger `OPEN: model not chosen yet` and name the role. If the check prints `OPEN:`, offer the recommended team again. Never ask for model IDs.
+
+Confirm that each app in use loads its roles, supports the selected models and applies the expected permissions. See `docs/INSTALLED-CHECK.md` for permission checks.
 
 Report what was added, skipped or merged and mark anything unverified as pending. Do not declare the team ready while required settings or checks remain unresolved. Say that nothing is committed. Ask before committing. Do not start any task.
 

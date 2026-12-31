@@ -79,9 +79,15 @@ def model_question(root: Path) -> str | None:
     """Say what to ask the owner while any role has no chosen model."""
     path = local(root, GUIDE)
     guide = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
-    names = {name for name, columns in routing_rows(guide)
+    rows = routing_rows(guide)
+    apps = {columns[1].lower() if len(columns) > 1 else "" for _, columns in rows}
+    if not apps or not apps <= {"claude", "codex"}:
+        apps = {"claude", "codex"}
+    names = {name for name, columns in rows
              if any(value.upper() in UNCHOSEN for value in columns[1:3])}
     for tool, suffix in (("claude", ".md"), ("codex", ".toml")):
+        if tool not in apps:
+            continue
         for role in ROLES:
             file = local(root, f".{tool}/agents/team-{role}{suffix}")
             if file.is_file() and role_info(file, tool)[0] in UNCHOSEN:

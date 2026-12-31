@@ -1,0 +1,67 @@
+python -B -m unittest discover -s tests -p test_installed.py
+
+......FF.
+======================================================================
+FAIL: test_single_app_ignores_unused_role_placeholders (test_installed.ModelQuestionTests.test_single_app_ignores_unused_role_placeholders) (app='Codex')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_installed.py", line 92, in test_single_app_ignores_unused_role_placeholders
+    self.assertEqual(self.open_lines(), [])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['OPEN: model not chosen yet: ask the owne[569 chars]le.'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'OPEN: model not chosen yet: ask the owner. Ask: "Which app (Codex or Claude) and exact model should each of these roles use: architect, auditor, builder, manager, security-reviewer, verifier?" Codex\'s default model could not be read, so ask for it plainly. For Claude, ask plainly. Its settings file can hold secrets and is not opened. Record each answer in the model table in docs/team-work/README.md and the model line of each role file, then approve the new hashes in team-manifest.json. Launcher jobs stay blocked until then. With the launcher off, the owner names the app and model in each brief meanwhile.'
+
+Diff is 672 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_single_app_ignores_unused_role_placeholders (test_installed.ModelQuestionTests.test_single_app_ignores_unused_role_placeholders) (app='Claude')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_installed.py", line 92, in test_single_app_ignores_unused_role_placeholders
+    self.assertEqual(self.open_lines(), [])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['OPEN: model not chosen yet: ask the owne[569 chars]le.'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'OPEN: model not chosen yet: ask the owner. Ask: "Which app (Codex or Claude) and exact model should each of these roles use: architect, auditor, builder, manager, security-reviewer, verifier?" Codex\'s default model could not be read, so ask for it plainly. For Claude, ask plainly. Its settings file can hold secrets and is not opened. Record each answer in the model table in docs/team-work/README.md and the model line of each role file, then approve the new hashes in team-manifest.json. Launcher jobs stay blocked until then. With the launcher off, the owner names the app and model in each brief meanwhile.'
+
+Diff is 672 characters long. Set self.maxDiff to None to see it.
+
+----------------------------------------------------------------------
+Ran 8 tests in 3.752s
+
+FAILED (failures=2)
+
+ATB-009 — second test writer job, 2026-12-30
+python -B -m unittest discover -s tests -p test_installed.py
+
+.....F.F..
+======================================================================
+FAIL: test_claude_code_row_with_placeholder_names_role (test_installed.ModelQuestionTests.test_claude_code_row_with_placeholder_names_role)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_installed.py", line 116, in test_claude_code_row_with_placeholder_names_role
+    self.assert_open_for("verifier")
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "<repo>\tests\test_installed.py", line 85, in assert_open_for
+    self.assertEqual(len(lines), 1, lines)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : []
+
+======================================================================
+FAIL: test_missing_model_table_still_asks_for_models (test_installed.ModelQuestionTests.test_missing_model_table_still_asks_for_models)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_installed.py", line 124, in test_missing_model_table_still_asks_for_models
+    self.assertTrue(self.open_lines())
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: [] is not true
+
+----------------------------------------------------------------------
+Ran 10 tests in 6.515s
+
+FAILED (failures=2)

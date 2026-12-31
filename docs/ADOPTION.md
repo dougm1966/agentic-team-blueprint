@@ -12,13 +12,13 @@
    python -I -S -B "<Blueprint folder>/scripts/setup.py" init --root . --preview
    ```
 
-3. Preview with `--skill NAME` for each proposed optional skill. Show every file to create, including the manifest, and every existing file to skip. Review warnings about `CLAUDE.md` limits and missing `.gitignore` rules for `docs/team-work/.jobs.lock`, `docs/team-work/*/jobs/`, `__pycache__/` and `*.pyc`. Check equivalent patterns and exceptions.
+3. Preview with `--skill NAME` for each proposed optional skill. Start the first reply with the [questions](#questions-for-the-owner), then summarize the audit in at most three plain sentences. Show every file to create, including the manifest, and every existing file to skip. Use no tables, hashes or per-folder counts in this reply. Review warnings about `CLAUDE.md` limits and missing `.gitignore` rules for `docs/team-work/.jobs.lock`, `docs/team-work/*/jobs/`, `__pycache__/` and `*.pyc`. Check equivalent patterns and exceptions.
 
    Ask for one approval for the proposed setup and separate approval wherever an existing file needs merging or another action requires it. Show each proposed merge separately. Leave all other skipped files unchanged. Include `git init` in the plan for a new project without Git. Job snapshots require a Git working tree.
 
    After approval, run `git init` only if needed. Run the same preview command without `--preview`, keeping the same skill options. Compare the output with the approved list. Setup installs nothing on your user account.
 
-4. Record the approved lead, route, security app and model table in `docs/team-work/README.md`. Follow [model choices](#model-choices) for the role files. Fill in the approved answers in `docs/PROJECT-POLICY.md`. List unanswered items for the owner. Keep the status UNCONFIGURED until the owner confirms the policy is complete, then record that approval and update its manifest hash.
+4. Record the approved lead, route, security app and model table in `docs/team-work/README.md`. Follow [model choices](#model-choices) for the role files. Fill in the approved answers in `docs/PROJECT-POLICY.md`. List unanswered items for the owner. Keep the status UNCONFIGURED until the owner confirms the policy is complete. Record the confirmation and its date on the “Owner decisions and unresolved questions” line, then change the status to CONFIGURED. Update the policy's manifest hash in step 5.
 5. Inspect `team-manifest.json`. The [installed check](INSTALLED-CHECK.md) prints any missing team rules for a custom `AGENTS.md`. Show the missing lines and get separate approval to append them word for word under a new heading. Preserve the project's own instructions. For each approved change or merge, including `AGENTS.md`, enter the lowercase SHA-256 hash under `files` using forward slashes. Every listed file you edit in step 4, such as the team guide, the project policy or a role file, makes the installed check report drift until you enter that file's new hash here. Repeat the command for each one. The Python command prints the same hash on any system.
 
    ```powershell
@@ -29,7 +29,30 @@
    python -I -S -B "<Blueprint folder>/scripts/setup.py" check-memory
    ```
 
-6. Both checks must pass. Review every warning and OPEN item against the routing table and both sets of role files. The installed check can print PASS alongside `OPEN: model not chosen yet` when a row is unset or either app's role file still has a placeholder. Unused app files may retain `MODEL_ID_REQUIRED`. Confirm that each app in use loads its roles, supports the selected models and applies the [expected permissions](INSTALLED-CHECK.md#permission-validation). Mark anything unverified as pending. Do not declare the team ready while required settings or checks remain unresolved. With the owner's approval, commit the team files before a separately approved pilot task.
+6. Both checks must pass. Review every warning and OPEN item. The check skips an unused app’s role files only if the model table has rows and every app entry is Claude or Codex, ignoring case. Otherwise it checks both. If it prints `OPEN:`, offer the recommended team again without asking for IDs. Confirm that each app in use loads its roles, supports the selected models and applies the [expected permissions](INSTALLED-CHECK.md#permission-validation). Mark anything unverified as pending. Do not declare the team ready while required settings or checks remain unresolved. With the owner's approval, commit the team files before a separately approved pilot task.
+
+## Questions for the owner
+
+Use at most four questions in the first reply, each with one question mark. Propose the apps, lead and security app in one question. Offer one “Recommended team” with real names from those apps. Group jobs by AI version and explain the choices briefly. Follow [model choices](#model-choices) and look up IDs yourself. A plain “yes” to “Use this team?” accepts the whole set.
+
+For the third question, propose one short plain list covering every line of `docs/PROJECT-POLICY.md`. Use what you found and suggest cautious defaults for gaps. Adapt these examples to the project.
+
+- Goal and limits: maintain the current tool. Ask before adding features.
+- Design: follow the README and existing code.
+- Source: use this folder and the current Git work area, named as found.
+- Tools: name the language, libraries and package tools you found.
+- Where to work: this computer only.
+- Data: keep project data private and local.
+- Access: reserve protected changes for separate approval.
+- Spending and secrets: use approved local tools only, spend nothing and leave keys alone.
+- Checks: quote the test command and propose a temporary folder.
+- Publishing and deletion: ask first for each action.
+- Documentation: the team updates project notes. The owner approves publication.
+- Decisions: list known decisions and open points, or propose none outstanding.
+
+Ask “Is this policy complete and correct?” One yes accepts all the answers. Invite corrections. Keep unanswered items open. Use the fourth question for approval of the exact setup and migration plan. Ask separately for each merge afterwards.
+
+Recommend optional skills only where they fit and explain why. Use `ui-accessibility-review` for screens or pages, `repository-care` for a repository others will see and `existing-project-audit` for a project with its own team. Every project gets six roles and six skills. The setup skill is separate from the nine project skills. The Blueprint does not yet design custom roles.
 
 ## Model choices
 

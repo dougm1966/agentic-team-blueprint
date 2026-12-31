@@ -129,7 +129,7 @@ Full steps: [docs/ONBOARDING.md](ONBOARDING.md) and [docs/ADOPTION.md](ADOPTION.
 
    Keep `.agents/skills/` even for a Claude-only project. It holds the full text of each installed skill.
 3. Replace `MODEL_ID_REQUIRED` in the role files for each app in use with a model it supports. Unused app files may keep the placeholder. The apps read these files, so do this before a role's first job whether or not you use the launcher.
-4. Fill in [docs/PROJECT-POLICY.md](PROJECT-POLICY.md) with approved answers. List unanswered items and keep UNCONFIGURED until the owner confirms the policy is complete. Record that approval and update the manifest hash.
+4. Fill in [docs/PROJECT-POLICY.md](PROJECT-POLICY.md) with approved answers. List unanswered items and keep UNCONFIGURED until the owner confirms the policy is complete. Record the approval and date on the “Owner decisions and unresolved questions” line of that file, then update the manifest hash.
 5. Never guess an `UNSET` setting; ask the owner. Review the hashes in `team-manifest.json` and run the [installed check](INSTALLED-CHECK.md).
 6. Review all warnings and OPEN items. Verify role loading, model support and actual host permissions before asking for approval for a pilot task.
 

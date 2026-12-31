@@ -4,6 +4,7 @@ Versions follow MAJOR.MINOR.PATCH. While the version starts with 0, any release 
 
 ## Unreleased
 
+- The setup skill asks up to four questions, offers a team and a complete policy for approval, and summarizes the migration report. The installed check skips unused role files only when a nonempty model table names just one supported app in every row.
 - `setup.py init --preview` lists exact additions, skips, optional skills, manifest handling and setup warnings without writing files. The setup skill and guides now cover separate merge approvals, approved revisions, recovery, model choices and readiness checks for one or two apps.
 - The job launcher is now optional and off by default. A project turns it on with `LAUNCHER: ON` in its team guide. Setup, update and checks run from the Blueprint folder with `scripts/setup.py`; setup and the checks write nothing outside the project. Applying an update writes a project lock and a guard file in the project's outside records folder. See [update paths](docs/ADOPTION.md#update-an-installed-project) for overrides.
 - Added a sixth role, a read-only Auditor, and the `blueprint-audit` skill. It checks whether the team is following the rules and reports to the owner and lead together. Existing five-role projects keep working; they need the two Auditor files, the skill and an Auditor routing row only to run an Auditor job.

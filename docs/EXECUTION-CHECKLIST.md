@@ -1,5 +1,6 @@
 # Framework execution checklist
 
+- [ ] Owner decision: publish local `main` as the next version. ATB-007 to ATB-009 are built, reviewed and committed locally, not pushed.
 - [ ] [ATB-007](team-work/ATB-007/RESULT.md) — Pass the independent recheck, then the owner decides on the push.
 - [ ] ATB-003 follow-ups — Count unclear reviewer verdicts as failures, cover more secret variable names, refuse unlisted Codex agents that change access and allow a bug fix to record its earlier failing test. See the [earlier fixes](team-work/ATB-003/RESULT.md).
 - [ ] ATB-004 [N-1](team-work/ATB-004/REVIEW-FOLLOWUPS-2.md) (low, next change) — Extend the `.venv` exception in `scripts/job.py` to `venv`. A job creating `venv/.gitignore` outside its owned paths should return `outside: []`, while `vendor/package/.gitignore` must still stop the job.
@@ -14,4 +15,3 @@
 Historical tasks: see the knowledge index and individual task records. Do not append completed tasks here.
 
 Each item requires authorized scope; do not automatically proceed. This is framework work, not the task queue for adopted projects.
-- [ ] ATB-008: exact setup preview and the setup skill's remaining corrections. Preview and setup corrections ready for builder checks. Fresh review and setup trials pending.

@@ -1,5 +1,7 @@
 # Project status
 
-Version 0.1.0 is on GitHub. Local `main` is 13 commits ahead of the locally recorded `origin/main`. [ATB-007](team-work/ATB-007/RESULT.md) added the Auditor, optional launcher, setup script and usage fallback. Its [eighth review](team-work/ATB-007/REVIEW-8.md) passed the guide and found setup issues.
+Version 0.1.0 is on GitHub. Local `main` is 15 commits ahead of the locally recorded `origin/main`. [ATB-008](team-work/ATB-008/BRIEF.md) added the setup preview and passed [independent review](team-work/ATB-008/REVIEW.md).
 
-[ATB-008](team-work/ATB-008/BRIEF.md) is in progress. The preview, tests and setup corrections are uncommitted. Next, the lead saves the builder result and obtains fresh review and setup trials before deciding on a local commit. The owner decides on publishing. N-1 (`venv`) and the ATB-003 follow-ups remain open in the [checklist](EXECUTION-CHECKLIST.md). The [documented limits](GUIDE.md#trust-model) still apply. The routing template remains UNSET. No installed project has been upgraded. Use the [upgrade steps](ADOPTION.md#update-an-installed-project). See the [knowledge index](KNOWLEDGE-INDEX.md).
+[ATB-009](team-work/ATB-009/BRIEF.md) is built and passed [independent review](team-work/ATB-009/REVIEW.md): the setup skill's first reply is four yes-or-no questions with the policy as one list, and the installed check no longer reports an unused app's role files on a one-app project. It is committed locally and not pushed.
+
+Tried in the Codex app on a practice project, by the lead session: the setup skill ran end to end on a small existing project, and a fresh Codex session started `team-verifier` by name on the model in its role file and listed the six project skills. Not proven: what that helper is actually allowed to write, the same role-loading trial in Claude Code, the update path end to end, and any use on a real project.

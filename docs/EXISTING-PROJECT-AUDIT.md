@@ -59,7 +59,7 @@ Every item gets an evidence-backed recommendation, rationale, risk, dependencies
 
 ## 5. Present migration plan; stop for approval
 
-Use [Audit and migration report template](team-work/AUDIT-MIGRATION-TEMPLATE.md). Present findings before writing anything to the target project. If report persistence is authorized, save under the approved task record, not PROJECT-STATUS.md.
+Use [Audit and migration report template](team-work/AUDIT-MIGRATION-TEMPLATE.md). In the first reply, summarize the migration report in at most three plain sentences as [setup step 3](../skills/blueprint-setup/SKILL.md#3-ask-the-owner-in-one-go) describes. Show the exact changes for approval before writing anything to the target project. The assistant works out the hashes and full manifest separately and leaves both out of that reply. If report persistence is authorized, save under the approved task record, not PROJECT-STATUS.md.
 
 Prepare an exact-path [migration manifest](team-work/MIGRATION-MANIFEST-TEMPLATE.md) with baseline and expected hashes before approval. Plan must include:
 
@@ -81,7 +81,7 @@ Do not equate approval to investigate with approval to migrate. Obtain explicit 
 - Put generic role and skill changes in canonical sources; regenerate platform adapters. Retain project-specific extensions with explicit ownership and references. Do not silently overwrite them with generated files.
 - Archive obsolete configurations only after validating their recoverability and ensuring they will not be loaded accidentally.
 - Migrate current-state memory without discarding decisions, evidence or unresolved work. Keep historical details outside startup snapshots.
-- Reconcile exact model availability and permissions; never guess an UNSET setting; with the launcher on, its jobs stay blocked until owner-approved routing and required verification. Ask the owner: "Which app (Codex or Claude) and exact model should each of these roles use: manager, architect, builder, security builder, security reviewer, verifier, auditor?" Follow step 3 of [onboarding](ONBOARDING.md) for the suggested answer and where to record it. Until answered, list `model not chosen yet: ask the owner` as an open onboarding item.
+- Reconcile exact model availability and permissions; never guess an UNSET setting; with the launcher on, its jobs stay blocked until owner-approved routing and required verification. Offer the owner one recommended set of apps and models for the roles, as step 3 of [onboarding](ONBOARDING.md) describes, and record it where that step says. Until answered, list `model not chosen yet: ask the owner` as an open onboarding item.
 - Run relevant synchronization, memory, [installed-file integrity and permission checks](INSTALLED-CHECK.md), compatibility and application checks. Use independent reviewers to verify the actual diff, preserved behavior, approved scope and recovery plan.
 
 ## 7. Acceptance gate
